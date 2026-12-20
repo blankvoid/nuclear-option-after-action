@@ -37,9 +37,10 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | Space | Play / pause |
 | ← → | Back / forward 10 s (Shift: 60 s) |
 | [ ] | Slower / faster (¼× to 64×) |
-| Click a unit | Select it. **F** follows it, **Esc** lets go |
+| Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. Dragging or **Esc** lets go of it; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before) |
+| D | Demo: the looks take turns by themselves, a new one every 20 s |
 | G | The ground: wireframe + contours, wireframe, contours, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
 | T | Tilt on / off. Right-drag tilts and turns freely |
@@ -110,7 +111,9 @@ On all four: the coast, the roads (wide and bright, on a dark edge, so they neve
 
 ## Looks
 
-Seven, changed with **M**, after the Briefing Theatre's styles. Each sets the ground's colours, the screen's colours and type, the sides' colours, the aircraft symbol, the tilt and the screen effects (scanlines, grain, vignette).
+Seven, changed with **M** (or by themselves, with **D**), after the Briefing Theatre's styles. Each sets the ground's colours, the screen's colours and type, the sides' colours, the aircraft symbol, the tilt and the screen effects (scanlines, grain, vignette).
+
+**Players and AI:** players are drawn in the look's side colours; AI units in a muted shade of them, faded toward the background but never below a readable contrast, so the few players stand out among hundreds of AI vehicles. A player's missiles, gunfire and parachutes go with them, and players' rows in the roster are in their colour. **The selected unit** has the look's own accent colour (yellow, mint, or magenta ink on the Case File's paper): its icon, trail and label glow in it, it's drawn over everything else, and its roster row and card are marked with it.
 
 | Look | |
 | --- | --- |

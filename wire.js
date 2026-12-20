@@ -234,12 +234,16 @@
       }
       return best;
     };
+    const colsAt = [], rowsAt = [];
     for (let k = Math.floor((x0 + GRID.from) / lab); k * lab - GRID.from <= x1; k++) {
       const x = (k + 0.5) * lab - GRID.from;
       if (x < x0) continue;
       const p = edge(x, z0, z1, true, (p) => p[1]);
       if (!p) continue;
       const big = Math.floor((x + GRID.from) / GRID.size);
+      const txt = subLabels ? '' + big + Math.floor(((x + GRID.from) % GRID.size) / lab) : '' + big, tw = ctx.measureText(txt).width + 8;
+      if (colsAt.some((q) => Math.abs(q[0] - p[0]) < tw && Math.abs(q[1] - p[1]) < 14)) continue;   // where the grid bunches up toward the horizon
+      colsAt.push([p[0], p[1]]);
       ctx.fillText(subLabels ? '' + big + Math.floor(((x + GRID.from) % GRID.size) / lab) : '' + big, p[0], p[1] + 4);
     }
     ctx.textAlign = 'left';
@@ -250,6 +254,8 @@
       if (!p) continue;
       const r = Math.floor((GRID.from - z) / GRID.size);
       if (r < 0 || r >= ROWS.length) continue;
+      if (rowsAt.some((q) => Math.abs(q[1] - p[1]) < 13 && Math.abs(q[0] - p[0]) < 30)) continue;
+      rowsAt.push([p[0], p[1]]);
       ctx.fillText(subLabels ? ROWS[r] + SUBS[Math.floor(((GRID.from - z) % GRID.size) / lab)] : ROWS[r], p[0] + 2, p[1] + 4);
     }
   }

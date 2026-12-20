@@ -32,6 +32,11 @@ body.ink #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }
 #head h1 { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: var(--ui-hi); }
 #sub { color: var(--ui); opacity: .8; }
+#lookcard { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
+#lookcard.on { opacity: 1; }
+#lookcard b { display: block; font: 700 46px var(--head); letter-spacing: .3em; color: var(--ui-hi); text-shadow: 0 0 18px var(--bg), 0 0 4px var(--bg); }
+#lookcard small { display: block; margin-top: 6px; font: 13px var(--font); letter-spacing: .2em; color: var(--ui); text-shadow: 0 0 8px var(--bg); }
+body.bare #lookcard { display: none; }
 #gridref { position: absolute; right: 22px; bottom: 64px; z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
 body.bare #gridref { display: none; }
 #status { position: absolute; right: 22px; top: 16px; z-index: 5; text-align: right; color: var(--dim); font-size: 11px; line-height: 1.6; }

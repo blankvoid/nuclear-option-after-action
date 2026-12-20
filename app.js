@@ -81,7 +81,7 @@
     r.setProperty('--panel', u.panel); r.setProperty('--font', u.font); r.setProperty('--head', u.head);
     for (const [k, v] of Object.entries(look.side)) {
       r.setProperty('--' + k, v);
-      r.setProperty('--ai-' + k, (look.ai && look.ai[k]) || mix(v, u.bg, look.ink ? 0.45 : 0.4));
+      r.setProperty('--ai-' + k, (look.ai && look.ai[k]) || faded(v, u.bg, look.ink ? 3.0 : 3.2));
     }
     r.setProperty('--sel', look.selected || u.hi);
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
@@ -204,6 +204,31 @@
   function cycleLook(back) {
     const o = Looks.ORDER, i = o.indexOf(state.look);
     setLook(o[(i + (back ? o.length - 1 : 1)) % o.length]);
+    announceLook();
+    if (state.demo) startDemo();   // a look picked by hand gets its full turn
+  }
+  // The look's name across the screen for a moment when it changes
+  let lookCardTimer = 0;
+  function announceLook() {
+    const el = $('lookcard');
+    if (!el) return;
+    el.innerHTML = '<b></b><small></small>';
+    el.firstChild.textContent = look.name; el.lastChild.textContent = look.era;
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(lookCardTimer);
+    lookCardTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  }
+
+  // DEMO (D): the looks take turns by themselves, for showing it off
+  const DEMO_EVERY = 20000;
+  state.demo = false;
+  let demoTimer = 0;
+  function startDemo() { clearInterval(demoTimer); demoTimer = setInterval(() => cycleLook(false), DEMO_EVERY); }
+  function toggleDemo() {
+    state.demo = !state.demo;
+    clearInterval(demoTimer);
+    if (state.demo) { startDemo(); announceLook(); }
+    setStatus();
   }
   function cycleGround() {
     state.ground = GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length];
@@ -284,6 +309,21 @@
   function sideColor(o) {
     const k = o.disp || o.side;
     return (isPlayer(o) ? COLOR[k] : COLOR['ai-' + k]) || COLOR['ai-neutral'] || COLOR.neutral;
+  }
+  // A side colour faded toward the background as far as it can go and still read:
+  // no further than 40%, and never below the given contrast with the background
+  function faded(c, bg, least) {
+    for (let t = 0.4; t > 0.05; t -= 0.05) { const m = mix(c, bg, t); if (contrast(m, bg) >= least) return m; }
+    return mix(c, bg, 0.05);
+  }
+  function contrast(a, b) {
+    const L = (h) => {
+      const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return 99;
+    const x = L(a), y = L(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   }
   // a mixed a part of the way to b, both #rrggbb
   function mix(a, b, t) {
@@ -716,11 +756,18 @@
     rows.filter((r) => r[1]).forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = String(r[1]).toUpperCase(); });
   }
 
-  function select(o, fly) {
+  // Picking a unit follows it: the camera glides onto it, then keeps it in the middle
+  // (dragging the map, or Esc, lets go). Something not in the air now, or gone, is
+  // just shown where it last was.
+  let followZoom = null, followAt = 0;
+  function select(o, follow) {
     state.selected = o;
-    if (!o) state.follow = false;
-    if (o && fly) {
-      const s = ACMI.stateAt(o, state.t) || lastState(o);
+    state.follow = !!(o && follow && ACMI.stateAt(o, state.t));
+    // From the whole map, close in on it too
+    followZoom = state.follow && map.getZoom() < 10.5 ? 11.5 : null;
+    followAt = 0;
+    if (o && follow && !state.follow) {
+      const s = lastState(o);
       if (s) map.easeTo({ center: [s.lon, s.lat], duration: 600 });
     }
     lastCard = -1;
@@ -744,7 +791,13 @@
     }
     if (rec && state.follow && state.selected) {
       const s = ACMI.stateAt(state.selected, state.t);
-      if (s) map.jumpTo({ center: [s.lon, s.lat] });
+      if (s) {   // a glide onto it over about a quarter of a second, then right with it
+        const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
+        const c = map.getCenter(), z = map.getZoom(), to = { center: [c.lng + (s.lon - c.lng) * k, c.lat + (s.lat - c.lat) * k] };
+        if (followZoom !== null) { to.zoom = z + (followZoom - z) * k; if (Math.abs(followZoom - to.zoom) < 0.02) followZoom = null; }
+        map.jumpTo(to);
+      }
+      followAt = now;
     }
     drawGround();
     draw();
@@ -806,7 +859,8 @@
       const d = Math.hypot(s.x - x, s.y - y);
       if (d < bd) { bd = d; best = s.o; }
     }
-    if (best || !state.follow) select(best, false);
+    if (best) select(best, true);
+    else if (!state.follow) select(null);
   });
   // Where the pointer is, as the game's map would say it ("Da75")
   map.on('mousemove', (e) => {
@@ -827,11 +881,12 @@
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else select(null); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
+    else if (k === 'd' || k === 'D') toggleDemo();
     else if (k === 'g' || k === 'G') cycleGround();
     else if (k === 'v' || k === 'V') cycleExag();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
@@ -886,7 +941,7 @@
     const st = [];
     if (msg) st.push(msg);
     else if (state.rec) {
-      st.push(look.name + ' // ' + look.era + ' · M TO CHANGE');
+      st.push(look.name + ' // ' + look.era + (state.demo ? ' · DEMO: A NEW LOOK EVERY ' + DEMO_EVERY / 1000 + ' S · D TO STOP' : ' · M TO CHANGE'));
       const GW = {}, every = contourStep ? ' · EVERY ' + contourStep + ' M' : '';
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
