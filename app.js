@@ -11,7 +11,7 @@
   const css = getComputedStyle(document.documentElement);
   const COLOR = {};
   const SIDES = ['blue', 'red', 'green', 'orange', 'violet', 'neutral'];
-  for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
+  for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'squad', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   let MENUS = [];   // the bar's pick-lists (speed, look, ground), set up with the bar
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 3, marker: 0, other: 0 };
@@ -88,6 +88,7 @@
       r.setProperty('--ai-' + k, (look.ai && look.ai[k]) || faded(v, u.bg, look.ink ? 3.0 : 3.2));
     }
     r.setProperty('--sel', look.selected || u.hi);
+    r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     document.body.classList.toggle('ink', !!look.ink);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
@@ -370,6 +371,67 @@
 
   // A player's colour is the side's; an AI's, the muted shade. A weapon or a parachute
   // goes with whoever fired it or bailed out.
+  // Your squadron: pilots you've marked (right-click one), kept by name, so they're
+  // marked in every recording they turn up in, whichever aircraft they fly. One of
+  // them can be your wingman, with a line kept from you to them.
+  const squad = new Set(store.get('squad', []));
+  let wingman = store.get('wingman', null);
+  function toggleSquad(p) {
+    if (!p || p === state.rec.you) return;
+    if (squad.has(p.name)) { squad.delete(p.name); if (wingman === p.name) { wingman = null; store.set('wingman', null); } }
+    else squad.add(p.name);
+    store.set('squad', [...squad]);
+    setStatus((squad.has(p.name) ? 'SQUADRON: ' : 'OUT OF THE SQUADRON: ') + p.name.toUpperCase());
+    setTimeout(() => setStatus(), 2000);
+    markSquad(); lastCard = -1;
+  }
+  function toggleWingman(p) {
+    if (!p || p === state.rec.you) return;
+    wingman = wingman === p.name ? null : p.name;
+    if (wingman) squad.add(p.name);   // a wingman is in your squadron
+    store.set('wingman', wingman); store.set('squad', [...squad]);
+    markSquad(); lastCard = -1;
+  }
+  function markSquad() {
+    for (const r of rows) if (r.p) {
+      const on = squad.has(r.p.name);
+      r.el.classList.toggle('squad', on);
+      r.el.classList.toggle('wing', r.p.name === wingman);
+      r.el.style.setProperty('--row', on ? 'var(--squad)' : 'var(--' + (r.o.disp || r.o.side) + ')');
+    }
+  }
+  // you and your wingman, as you are at t, while you're both up
+  function wingPair(t) {
+    const rec = state.rec;
+    if (!rec || !rec.you || !wingman || !rec.pilots.has(wingman)) return null;
+    const a = lifeAt(rec.you, t), b = lifeAt(rec.pilots.get(wingman), t);
+    return stateOf(a, t) === 'up' && stateOf(b, t) === 'up' ? [a, b] : null;
+  }
+  // The squadron's colour in each look: the hue furthest from both sides' and the
+  // picked unit's, at the friendly side's own strength, so it reads like a side.
+  function squadColour() {
+    const hsl = (c) => {
+      const m = c.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+      if (!m) return null;
+      const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+      if (!d) return [0, 0, l];
+      const sat = d / (1 - Math.abs(2 * l - 1));
+      const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return [h * 60, sat, l];
+    };
+    // a squad mate must never pass for the enemy, so keep further from the hostile colour
+    const cols = [...Object.entries(look.side), ['sel', look.selected || look.ui.hi]].map(([k, c]) => [k, hsl(c)]).filter((c) => c[1]);
+    const avoid = cols.filter((c) => c[1][1] > 0.25).map(([k, c]) => [c[0], k === 'red' ? 0.6 : 1]);
+    const base = hsl(look.side.blue || look.side.violet || '#88ccff') || [0, 0.8, 0.6];
+    let best = 0, bd = -1;
+    for (let h = 0; h < 360; h += 5) {
+      const d = Math.min(...avoid.map(([a, w]) => Math.min(Math.abs(h - a), 360 - Math.abs(h - a)) * w), 999);
+      if (d > bd) { bd = d; best = h; }
+    }
+    return 'hsl(' + best + ', ' + Math.round(Math.max(base[1], 0.6) * 100) + '%, ' + Math.round(Math.min(Math.max(base[2], 0.3), 0.7) * 100) + '%)';
+  }
+
   function isPlayer(o) {
     if (o._player === undefined) {
       const from = o.shooter || o.ejectedFrom;
@@ -378,6 +440,7 @@
     return o._player;
   }
   function sideColor(o) {
+    if (o.pilot && squad.has(o.pilot.name)) return COLOR.squad;
     const k = o.disp || o.side;
     return (isPlayer(o) ? COLOR[k] : COLOR['ai-' + k]) || COLOR['ai-neutral'] || COLOR.neutral;
   }
@@ -762,6 +825,7 @@
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
     if (rec.meta.Author) bits.push(rec.meta.Author);
     bits.push(rec.objects.filter((o) => o.kind === 'air' || o.kind === 'heli').length + ' AIRCRAFT');
+    if (rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
     bits.push(fmtT(rec.end - rec.start));
     $('sub').textContent = bits.join(' // ').toUpperCase();
     $('len').textContent = fmtT(rec.end - rec.start);
@@ -832,10 +896,26 @@
     }
     rec.kills.sort((a, b) => a.t - b.t);
 
-    // You: the aircraft flown by the recording's author. Your side is drawn blue,
+    // Pilots: a respawn is a new aircraft (a new object) under the same name, so
+    // each pilot is the run of aircraft they flew, one life after another.
+    rec.pilots = new Map();
+    for (const o of rec.objects) {
+      const n = o.props.Pilot;
+      if (!n || !(o.kind === 'air' || o.kind === 'heli')) continue;
+      let p = rec.pilots.get(n);
+      if (!p) rec.pilots.set(n, p = { name: n, lives: [] });
+      p.lives.push(o); o.pilot = p;
+    }
+    for (const p of rec.pilots.values()) {
+      p.lives.sort((a, b) => a.t0 - b.t0);
+      p.lives.forEach((o, i) => { o.life = i + 1; });
+    }
+
+    // You: the pilot who made the recording. Your side is drawn blue,
     // whoever you fight red, the way a briefing screen would.
-    rec.player = rec.objects.find((o) => o.props.Pilot && rec.meta.Author && o.props.Pilot === rec.meta.Author) ||
-      (rec.objects.filter((o) => o.props.Pilot).length === 1 ? rec.objects.find((o) => o.props.Pilot) : null);
+    const mine = (rec.meta.Author && rec.pilots.get(rec.meta.Author)) || (rec.pilots.size === 1 ? [...rec.pilots.values()][0] : null);
+    rec.you = mine;
+    rec.player = mine ? mine.lives[0] : null;
     const friendly = rec.player ? rec.player.side : null;
     for (const o of rec.objects) {
       o.disp = !friendly || o.side === 'neutral' || o.side === 'green' ? o.side : (o.side === friendly ? 'blue' : 'red');
@@ -851,27 +931,37 @@
     const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && !['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind));
     const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
     if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
+    rows = []; groups = [];
     for (const side of sides) {
-      const us = units.filter((o) => o.side === side).sort((a, b) => (KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || a.name.localeCompare(b.name));
+      const us = units.filter((o) => o.side === side);
+      const pilots = [...new Set(us.filter((o) => o.pilot).map((o) => o.pilot))].sort((a, b) => (b === rec.you) - (a === rec.you) || a.name.localeCompare(b.name));
+      const ai = us.filter((o) => !o.pilot).sort((a, b) => (KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || a.name.localeCompare(b.name));
       const h = document.createElement('h3'); h.className = us[0].disp || side;
       const sideName = (us.find((o) => o.props.Coalition) || {}).props;
       const friend = rec.player ? (side === rec.player.side ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
-      h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend + ' · ' + us.length;
+      h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend;
       el.appendChild(h);
-      // A big multiplayer map has hundreds of vehicles: past 25, they're one line
-      const ground = us.filter((o) => o.kind === 'ground');
-      const many = ground.length > 25;
-      for (const o of many ? us.filter((u) => u.kind !== 'ground') : us) {
-        const d = document.createElement('div'); d.className = 'u' + (o === rec.player ? ' you' : '') + (isPlayer(o) ? ' pl' : '');
+      // Players first, one row each however many times they respawned: the row is
+      // whichever aircraft they're in at the time. Then the AI.
+      const box = document.createElement('div'); el.appendChild(box);
+      const add = (o, p) => {
+        const d = document.createElement('div'); d.className = 'u' + (p && p === rec.you ? ' you' : '') + (isPlayer(o) ? ' pl' : '');
         if (isPlayer(o)) d.style.setProperty('--row', 'var(--' + (o.disp || o.side) + ')');
         d.innerHTML = '<span></span><small></small>';
-        d.firstChild.textContent = label(o);
-        d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, '');
-        d.title = 'Object ' + o.id;
-        d.onclick = () => { select(o, true); };
-        o._row = d;
-        el.appendChild(d);
-      }
+        const row = { el: d, o, p, ai: !p, side, life: null };
+        d.onclick = () => { select(p ? lifeAt(p, state.t) : o, true); };
+        if (p) d.oncontextmenu = (e) => { e.preventDefault(); toggleSquad(p); };
+        if (!p) { d.firstChild.textContent = label(o); d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, ''); d.title = 'Object ' + o.id; }
+        rows.push(row);
+        return row;
+      };
+      const group = { box, h, rows: [], title: h.textContent };
+      for (const p of pilots) group.rows.push(add(p.lives[0], p));
+      // A big multiplayer map has hundreds of vehicles: past 25, they're one line
+      const ground = ai.filter((o) => o.kind === 'ground');
+      const many = ground.length > 25;
+      for (const o of many ? ai.filter((u) => u.kind !== 'ground') : ai) group.rows.push(add(o, null));
+      groups.push(group);
       if (many) {
         const d = document.createElement('div'); d.className = 'u more';
         d.innerHTML = '<span></span><small>GND</small>';
@@ -879,18 +969,72 @@
         el.appendChild(d);
       }
     }
+    rosterKey = '';
+    markSquad();
   }
+  let rows = [], groups = [], rosterKey = '';
+  const LOST_AFTER = 30;   // seconds an AI loss stays on the list
   function kindWord(o) { return { air: 'AIR', heli: 'HELO', sea: 'SEA', ground: 'GND', other: '' }[o.kind] || ''; }
+  // the aircraft a pilot is in at t: the last one they'd spawned in by then
+  function lifeAt(p, t) {
+    let o = p.lives[0];
+    for (const l of p.lives) if (l.t0 <= t + 0.05) o = l;
+    return o;
+  }
+  function stateOf(o, t) {
+    if (t < o.t0) return 'gone';
+    if (o.destroyedAt !== null && o.destroyedAt <= t) return 'dead';
+    return t > o.t1 ? 'gone' : 'up';
+  }
 
+  // Ten times a second: who's in, who's down. Players keep their place; the AI's
+  // dead sink to the bottom of their side, and what isn't in yet isn't listed,
+  // so a long game's roster stays the units that matter now.
   function updateRoster() {
     const t = state.t;
-    for (const o of state.rec.objects) {
-      if (!o._row) continue;
-      const dead = o.destroyedAt !== null && o.destroyedAt <= t;
-      const gone = !dead && (t < o.t0 || t > o.t1);
-      o._row.classList.toggle('dead', dead);
-      o._row.classList.toggle('gone', gone);
-      o._row.classList.toggle('sel', o === state.selected);
+    let key = '';
+    for (const r of rows) {
+      const o = r.p ? lifeAt(r.p, t) : r.o;
+      const st = stateOf(o, t);
+      if (r.p && o !== r.life) {
+        r.life = o; r.o = o;
+        r.el.firstChild.textContent = r.p.name + ' · ' + (shownName(o) || String(o.name).replace(/_/g, ' '));   // the name first: it's what you look for
+        r.el.lastChild.textContent = r.p.lives.length > 1 ? 'LIFE ' + o.life + '/' + r.p.lives.length : kindWord(o);
+        r.el.title = 'Object ' + o.id;
+      }
+      r.st = st;
+      r.el.classList.toggle('dead', st === 'dead');
+      r.el.classList.toggle('gone', st === 'gone');   // a player between lives, or gone home
+      r.el.classList.toggle('sel', o === state.selected);
+      key += r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : 'g') : st[0];
+    }
+    key += groups.map((g) => (g.open ? 1 : 0)).join('');
+    if (key === rosterKey) return;
+    rosterKey = key;
+    for (const g of groups) {
+      const shown = g.rows.filter((r) => !r.ai || (r.st !== 'gone' || t > r.o.t1));
+      const dead = shown.filter((r) => r.ai && r.st === 'dead');
+      // the AI's losses stay listed a little while, struck through; then they go
+      // into one line at the foot of the side (click it to see them all again)
+      const fresh = dead.filter((r) => t - r.o.destroyedAt <= LOST_AFTER), old = dead.filter((r) => !fresh.includes(r));
+      const order = shown.filter((r) => !r.ai).concat(shown.filter((r) => r.ai && r.st !== 'dead'), g.open ? dead : fresh);
+      const up = shown.filter((r) => r.st === 'up').length;
+      g.h.textContent = g.title + ' · ' + up + ' UP' + (dead.length ? ' · ' + dead.length + ' LOST' : '');
+      if (!g.lost) {
+        g.lost = document.createElement('div'); g.lost.className = 'u more lost';
+        g.lost.innerHTML = '<span></span><small></small>';
+        g.lost.onclick = () => { g.open = !g.open; };
+      }
+      const els = order.map((r) => r.el);
+      if (old.length || (g.open && dead.length)) {
+        const by = {};
+        for (const r of dead) { const n = shownName(r.o) || r.o.name; by[n] = (by[n] || 0) + 1; }
+        g.lost.firstChild.textContent = g.open ? '− hide the ' + dead.length + ' lost' : '+ ' + old.length + ' lost';
+        g.lost.lastChild.textContent = g.open ? '' : Object.keys(by).length + ' TYPES';
+        g.lost.title = 'Lost so far:\n' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([n, k]) => k + ' × ' + n).join('\n');
+        els.push(g.lost);
+      }
+      g.box.replaceChildren(...els);
     }
   }
 
@@ -935,7 +1079,9 @@
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
     const rows = [['TYPE', shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
-    if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '')]);
+    const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
+    const back = next ? ' · BACK ' + fmtT(next.t0 - state.rec.start) : '';
+    if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '') + back]);
     else if (s) {
       const tas = v('TAS'), mach = v('Mach'), agl = v('AGL'), aoa = v('AOA');
       rows.push(['ALT', fmtAlt(s.alt) + (agl !== null ? '  (' + fmtAlt(agl) + ' AGL)' : '')]);
@@ -945,15 +1091,53 @@
       const mode = v('LockedTargetMode'), tgt = state.rec.byId.get(ACMI.valueAt(o, 'LockedTarget', state.t));
       if (tgt && (mode === null || mode > 0)) rows.push(['LOCK', label(tgt)]);
     }
-    else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN' : 'LEFT']);
-    const kills = state.rec.kills.filter((k) => k.shooter === o && k.t <= state.t).length;
+    else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN · SPAWNS ' + fmtT(o.t0 - state.rec.start) : 'LEFT' + back]);
+    // a pilot's kills count across all their lives so far; LOST is how many aircraft they've lost
+    const p = o.pilot, mine = (k) => p ? k.shooter && k.shooter.pilot === p : k.shooter === o;
+    const kills = state.rec.kills.filter((k) => mine(k) && k.t <= state.t).length;
     if (kills) rows.push(['KILLS', String(kills)]);
+    if (p && p.lives.length > 1) {
+      const lost = p.lives.filter((l) => l.destroyedAt !== null && l.destroyedAt <= state.t).length;
+      rows.push(['LIFE', o.life + ' OF ' + p.lives.length + (lost ? ' · ' + lost + ' LOST' : '')]);
+    }
     el.innerHTML = '<div class="n"></div>' + rows.filter((r) => r[1]).map(() => '<div><span class="k"></span><span class="v"></span></div>').join('') +
       (state.follow ? '<div class="follow">FOLLOWING · ESC TO STOP</div>' : '<div class="k" style="width:auto">F TO FOLLOW</div>');
     el.querySelector('.n').textContent = label(o).toUpperCase();
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
     rows.filter((r) => r[1]).forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = String(r[1]).toUpperCase(); });
+    if (p && p !== state.rec.you && state.rec.you) {   // make them your wingman (or not)
+      const w = document.createElement('div'); w.className = 'lives';
+      const b = document.createElement('button'); b.className = 'wingbtn' + (wingman === p.name ? ' on' : '');
+      b.textContent = wingman === p.name ? 'WINGMAN ✓' : 'MAKE WINGMAN';
+      b.title = 'Keep a line from you to ' + p.name + ', with range, bearing and closure';
+      const q = document.createElement('button'); q.className = 'sqbtn' + (squad.has(p.name) ? ' on' : '');
+      q.textContent = squad.has(p.name) ? 'SQUADRON ✓' : 'SQUADRON';
+      q.title = 'Mark ' + p.name + ' in the squadron\'s colour, in every recording (or right-click them)';
+      w.append(b, q);
+      el.insertBefore(w, el.lastChild);
+    }
+    if (p && p.lives.length > 1) {   // one button a life: to the moment it spawned
+      const bar = document.createElement('div'); bar.className = 'lives';
+      for (const l of p.lives) {
+        const b = document.createElement('button'); b.textContent = l.life;
+        b.dataset.t = l.t0; b.className = (l === o ? 'on' : '') + (stateOf(l, state.t) === 'dead' ? ' lost' : '');
+        b.title = 'Life ' + l.life + ': ' + l.name + ', in at ' + fmtT(l.t0 - state.rec.start) + (l.destroyedAt !== null ? ', lost at ' + fmtT(l.destroyedAt - state.rec.start) : '');
+        bar.appendChild(b);
+      }
+      el.insertBefore(bar, el.lastChild);
+    }
   }
+
+  // the card is rebuilt as it plays, so its life buttons are heard on the card itself
+  $('card').addEventListener('mousedown', (e) => {
+    const b = e.target.closest('.lives button');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const p = state.selected && state.selected.pilot;
+    if (b.classList.contains('wingbtn')) toggleWingman(p);
+    else if (b.classList.contains('sqbtn')) toggleSquad(p);
+    else seek(+b.dataset.t + 0.1);
+  });
 
   // Picking a unit follows it: the camera glides onto it, then keeps it in the middle
   // (dragging the map, or Esc, lets go). Something not in the air now, or gone, is
@@ -1007,7 +1191,15 @@
     map.jumpTo({ bearing: map.getBearing() + db, pitch: Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + dp)) });
   });
   window.addEventListener('mouseup', () => { turning = null; });
-  map.getCanvasContainer().addEventListener('contextmenu', (e) => e.preventDefault());
+  // a right-click that didn't turn the camera marks the pilot under it as squadron
+  let rightAt = null;
+  map.getCanvasContainer().addEventListener('mousedown', (e) => { if (e.button === 2) rightAt = { x: e.clientX, y: e.clientY }; }, true);
+  map.getCanvasContainer().addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!rightAt || Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) > 5) return;
+    const o = unitAt(e);
+    if (o && o.pilot) toggleSquad(o.pilot);
+  });
 
   // Camera sensitivity (in the ? panel): the turn above, and the wheel's zoom
   state.sensitivity = store.get('sensitivity', 0.7);
@@ -1059,6 +1251,12 @@
       if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
     }
     stepTilt(now);
+    // A picked pilot stays picked through a respawn (and following them goes on to
+    // the new aircraft); scrub back and it's their earlier life again.
+    if (rec && state.selected && state.selected.pilot) {
+      const cur = lifeAt(state.selected.pilot, state.t);
+      if (cur !== state.selected) { state.selected = cur; lastCard = -1; followAt = 0; }
+    }
     followMode();
     if (rec && state.follow && state.selected && !userMoving()) {
       const s = ACMI.stateAt(state.selected, state.t);
@@ -1163,6 +1361,7 @@
   // The mission and the tools for looking at a fight (tools.js)
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
+    wingPair,
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),

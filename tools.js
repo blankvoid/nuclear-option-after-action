@@ -436,6 +436,7 @@
     drawRanges(env);
     drawLines(env);
     drawAxes(env);
+    drawWing(env);
     drawMeasure(env);
     updateBrief(false);
   }
@@ -629,18 +630,27 @@
     if (!measure) return;
     const B = measure.b || (tool === 'measure' ? (hover && hover !== measure.a.o ? { o: hover } : pointer ? { p: pointer } : null) : null);
     if (!B) return;
-    const A = endAt(env, measure.a), E = endAt(env, B);
+    drawSpan(env, endAt(env, measure.a), endAt(env, B), inkOf(env), measure.b ? [9, 4] : [4, 4], null);
+  }
+  // You to your wingman, whichever aircraft each of you is in: the same readout, in
+  // the squadron's colour, for as long as you're both up
+  function drawWing(env) {
+    const w = app.wingPair && app.wingPair(env.t);
+    if (!w) return;
+    drawSpan(env, endAt(env, { o: w[0] }), endAt(env, { o: w[1] }), app.colorOf('squad', true), [12, 3, 2, 3], 'WINGMAN');
+  }
+  function drawSpan(env, A, E, col, dash, title) {
     if (!A || !E || !A.s[2] || !E.s[2]) return;
-    const { ctx } = env, col = inkOf(env), units = !!(A.o || E.o);
+    const { ctx } = env, units = !!(A.o || E.o);
     ctx.save();
     ctx.beginPath();
     if (units) { ctx.moveTo(A.s[0], A.s[1]); ctx.lineTo(E.s[0], E.s[1]); } else groundPath(env, [A.ll, E.ll], 150);
     ctx.setLineDash([]); ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
-    ctx.setLineDash(measure.b ? [9, 4] : [4, 4]); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
     for (const p of [A, E]) { ctx.beginPath(); ctx.arc(p.s[0], p.s[1], p.o ? 6 : 3.5, 0, Math.PI * 2); if (p.o) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); } }
     const flat = metres(A.ll, E.ll), dz = E.alt - A.alt;
     const d = A.o && E.o ? Math.hypot(flat, dz) : flat;
-    const out = [fmtLen(d) + ' · ' + fmtBrg(bearingOf(A.ll, E.ll))];
+    const out = [(title ? title + ' · ' : '') + fmtLen(d) + ' · ' + fmtBrg(bearingOf(A.ll, E.ll))];
     if (app.gridRef && !(A.o && E.o)) out.push(app.gridRef(A.ll) + ' → ' + app.gridRef(E.ll));
     if (A.o && E.o) {
       const a0 = ACMI.stateAt(A.o, env.t - 1), b0 = ACMI.stateAt(E.o, env.t - 1);
@@ -648,7 +658,7 @@
         const close = Math.hypot((b0.lon - a0.lon) * DEG, (b0.lat - a0.lat) * DEG, (b0.alt || 0) - (a0.alt || 0)) - d;
         if (Math.abs(close) > 1) out.push((close > 0 ? 'CLOSING ' : 'OPENING ') + app.fmtSpd(Math.abs(close)).toUpperCase());
       }
-      if (Math.abs(dz) > 15) out.push(String(app.shownName(E.o) || 'IT').toUpperCase() + ' ' + app.fmtAlt(Math.abs(dz)).toUpperCase() + (dz > 0 ? ' HIGHER' : ' LOWER'));
+      if (Math.abs(dz) > 15) out.push(String((E.o.pilot && E.o.pilot.name) || app.shownName(E.o) || 'IT').toUpperCase() + ' ' + app.fmtAlt(Math.abs(dz)).toUpperCase() + (dz > 0 ? ' HIGHER' : ' LOWER'));
     } else {
       // how long to get there: at the speed of the unit at one end, or else the selected one's
       const mover = A.o ? A.st : E.o ? E.st : (app.state.selected && ACMI.stateAt(app.state.selected, env.t));

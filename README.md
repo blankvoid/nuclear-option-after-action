@@ -45,6 +45,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
 | G | The ground: wireframe + contours, wireframe, contours, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
+| Right-click a player | Mark them as your **squadron** (or unmark them). On the map, a right-click without moving the camera; in the roster, right-click their row. The card has the same as a button, and **MAKE WINGMAN** |
 | T | Tilt on / off (not in the 2D looks). Right-drag tilts and turns freely |
 | W | Weapons on / off |
 | L | Labels on / off |
@@ -93,7 +94,13 @@ Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **
 
 It's a good guess, not a record. The top right says so when kills were worked out this way.
 
-**Sides:** the aircraft flown by the recording's author is **you**. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
+**Respawns:** in a multiplayer game a respawn is a new aircraft under the same pilot name, so After Action follows the **pilot**. The roster has one row per player, which is always the aircraft they're in at that moment, with **LIFE 2/4**. Selecting or following a pilot carries on to their next aircraft when they respawn (the camera goes with them), and scrubbing back returns you to the earlier one. The card gives their life and aircraft lost so far, counts their kills across all their lives, shows when they're back between lives, and has a button for each life that jumps to its spawn.
+
+**Losses:** an AI unit that goes down stays in the roster, struck through, for 30 seconds. After that it folds into a **+ N lost** line at the foot of its side. Hover over the line for the losses by type, or click it to list them again. Each side's heading counts what's up and what's lost.
+
+**Squadron and wingman:** right-click a player (on the map or in the roster) to mark them as your squadron. They're drawn in the squadron's colour in every recording they turn up in, whichever aircraft they fly. Each look works out its own squadron colour, as far as it can be from both sides and the selected colour, and furthest of all from the enemy's. **MAKE WINGMAN** on a player's card keeps a line from you to them, showing range, bearing, closing or opening speed and the height between you, for as long as you're both up, through respawns. The squadron and wingman are kept by name in the browser.
+
+**Sides:** the pilot who made the recording is **you**, in all their lives. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
 
 ## Maps and names
 

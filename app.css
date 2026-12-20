@@ -53,6 +53,8 @@ body.bare #gridref { display: none; }
 #roster h3.blue { color: var(--blue); } #roster h3.red { color: var(--red); }
 #roster h3.green { color: var(--green); } #roster h3.orange { color: var(--orange); } #roster h3.violet { color: var(--violet); } #roster h3.neutral { color: var(--neutral); }
 #roster div.u.you span:first-child::after { content: ' ◀ YOU'; color: var(--ui-hi); }
+#roster div.u.wing span:first-child::before { content: '◆ '; }
+#card .lives button.wingbtn.on, #card .lives button.sqbtn.on { color: var(--squad); border-color: var(--squad); background: none; }
 #roster div.u { padding: 2px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
 #roster div.u span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #roster div.u small { color: var(--dim); }
@@ -62,6 +64,8 @@ body.bare #gridref { display: none; }
 #roster div.u.gone { opacity: .35; }
 #roster div.u.more { cursor: default; color: var(--dim); }
 #roster div.u.more:hover { background: none; }
+#roster div.u.more.lost { cursor: pointer; }
+#roster div.u.more.lost:hover { background: var(--wash); color: var(--ui-hi); }
 #roster div.u.dead { opacity: .45; text-decoration: line-through; }
 
 #card { position: absolute; left: 22px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
@@ -69,6 +73,11 @@ body.bare #gridref { display: none; }
 #card .n { font: 700 18px var(--head); color: var(--sel); letter-spacing: .1em; }
 #card .k { color: var(--dim); display: inline-block; width: 52px; }
 #card .follow { color: var(--orange); }
+#card .lives { display: flex; gap: 4px; margin: 4px 0 2px; flex-wrap: wrap; max-width: 260px; }
+#card .lives button { min-width: 24px; height: 22px; padding: 0 5px; font: inherit; font-size: 11px; color: var(--dim); background: none; border: 1px solid var(--dim); cursor: pointer; }
+#card .lives button:hover { color: var(--ui-hi); border-color: var(--ui-hi); }
+#card .lives button.on { color: var(--sel); border-color: var(--sel); background: var(--wash-hi); }
+#card .lives button.lost { text-decoration: line-through; }
 
 #feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
 #feed li { padding: 2px 8px; margin-top: 3px; background: var(--panel); border-left: 2px solid var(--ui); }
