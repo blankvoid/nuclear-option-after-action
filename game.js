@@ -17,7 +17,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 5;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 6;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -208,6 +208,24 @@
     return { maps, names, missions, stats, made: Date.now() };
   }
 
+  // Some of the game's missions are saved the other way the editor has: the type as a
+  // number beside its name (TypeName), and what the objective is about as a list of
+  // general-purpose values (Data). Before the list, a value or two that set how it's
+  // completed (how many, what share), with no name and no place; then each target:
+  // a unit's or a base's name, or a place with its range. This puts one of those into
+  // the same fields as the rest: Type, targetUnits, targetAirbases, waypoints, seconds.
+  function older(o) {
+    if (typeof o.Type === 'string' || !Array.isArray(o.Data)) return o;
+    const t = o.TypeName || '', d = o.Data, x = Object.assign({}, o, { Type: t || 'Objective' });
+    const named = d.filter((v) => v && v.StringValue).map((v) => v.StringValue);
+    const placed = d.filter((v) => v && !v.StringValue && v.VectorValue && (v.VectorValue.x || v.VectorValue.z));
+    if (t === 'CaptureAirbase') x.targetAirbases = named;
+    else if (named.length) x.targetUnits = named;   // DestroyUnits, SpotUnit, ReachUnits
+    if (placed.length) x.waypoints = placed.map((v) => ({ Position: v.VectorValue, Range: v.FloatValue || 0 }));
+    if (t === 'WaitSeconds' && d[0]) x.seconds = d[0].FloatValue;
+    return x;
+  }
+
   // ---------- the game's missions, and its own table of unit values ----------
   // Both are text assets in resources.assets: each mission as the JSON the mission
   // editor saves (beside a second asset of the same name holding the editor's layout),
@@ -266,8 +284,9 @@
     const used = new Set();
     const unitSpot = (u) => { const x = units[u]; if (x) { used.add(u); return { at: x.at, unit: u, type: x.type, faction: x.faction }; } return { unit: u }; };
     const objs = Array.isArray(M.objectives) ? M.objectives : arr(M.objectives && M.objectives.Objectives);
-    for (const o of objs) {
+    for (let o of objs) {
       if (!o) continue;
+      o = older(o);
       const ob = { id: o.UniqueName || o.objectiveName || '', name: o.DisplayName || o.UniqueName || o.objectiveName || '', type: (typeof o.Type === 'string' && o.Type) || (o.positionTrigger ? 'Position' : 'Objective'), faction: o.Faction || '', hidden: !!o.Hidden, spots: [] };
       for (const u of arr(o.targetUnits)) ob.spots.push(unitSpot(u));
       for (const t of arr(o.targets)) ob.spots.push(Object.assign(unitSpot(t.TargetUnit), { r: t.Range || 0 }));
@@ -281,7 +300,11 @@
       out.objectives.push(ob);
     }
     const outs = Array.isArray(M.outcomes) ? M.outcomes : arr(M.objectives && M.objectives.Outcomes);
-    for (const o of outs) if (o && o.Message) out.messages.push(o.Message);
+    for (const o of outs) {
+      if (o && o.Message) out.messages.push(o.Message);
+      // (the other way: what a ShowMessage says is its first piece of data)
+      else if (o && o.TypeName === 'ShowMessage' && Array.isArray(o.Data) && o.Data[0] && o.Data[0].StringValue) out.messages.push(o.Data[0].StringValue);
+    }
     // Routes: units sent somewhere, from where they start through their waypoints
     for (const k of ['vehicles', 'ships', 'aircraft']) {
       for (const u of arr(M[k])) {

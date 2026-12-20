@@ -161,7 +161,7 @@
   function tidy(n) { return String(n || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); }
   const TYPE_SAY = {
     DestroyUnits: 'DESTROY', SpotUnit: 'SPOT', CaptureAirbase: 'CAPTURE', ReachUnits: 'REACH', ReachWaypoints: 'REACH',
-    Position: 'REACH', FactionScore: 'SCORE', SuccessfulSortie: 'RETURN SAFELY', Objective: 'OBJECTIVE',
+    Position: 'REACH', FactionScore: 'SCORE', SuccessfulSortie: 'RETURN SAFELY', Objective: 'OBJECTIVE', WaitSeconds: 'WAIT', None: 'START',
   };
   // "DESTROY · TBM LAUNCHERS", not "DESTROY · DESTROY TBM LAUNCHERS"
   function say(ob) {
