@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AFTER ACTION</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+<canvas id="units"></canvas>
+<div class="fx" id="fx-scan"></div>
+<div class="fx" id="fx-vignette"></div>
+
+<header id="head">
+  <div class="kicker">AFTER ACTION // REPLAY</div>
+  <h1 id="title">NO RECORDING</h1>
+  <div id="sub"></div>
+</header>
+<div id="status"></div>
+
+<aside id="roster" class="panel"></aside>
+
+<div id="card" class="panel" hidden></div>
+
+<ol id="feed"></ol>
+
+<footer id="bar">
+  <button id="play" title="Play / pause (Space)">▶</button>
+  <div id="clock"><span id="elapsed">00:00</span><small id="zulu"></small></div>
+  <div id="track">
+    <div id="ticks"></div>
+    <input id="scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Time">
+  </div>
+  <div id="len">00:00</div>
+  <button id="speed" title="Speed ([ and ])">1×</button>
+  <button id="open" title="Open a recording (O)">OPEN</button>
+</footer>
+
+<div id="picker" hidden>
+  <div class="panel inner">
+    <h2>RECORDINGS</h2>
+    <p class="hint">Nuclear Option saves one each flight once <b>auto-start recording</b> is on in its TACVIEW settings. Drop an <code>.acmi</code> file anywhere on this page to open it.</p>
+    <ul id="files"></ul>
+    <div class="row">
+      <label class="btn">OPEN A FILE…<input id="file" type="file" accept=".acmi,.zip,.txt" hidden></label>
+      <button id="close-picker" class="btn">CLOSE</button>
+    </div>
+    <p class="hint" id="folders"></p>
+  </div>
+</div>
+
+<div id="drop" hidden>DROP TO REPLAY</div>
+
+<div id="help" class="panel" hidden>
+  <h2>KEYS</h2>
+  <table>
+    <tr><td>Space</td><td>Play / pause</td></tr>
+    <tr><td>← →</td><td>Back / forward 10 s (Shift: 60 s)</td></tr>
+    <tr><td>[ ]</td><td>Slower / faster</td></tr>
+    <tr><td>Click a unit</td><td>Select it; F follows it</td></tr>
+    <tr><td>Esc</td><td>Let go of it</td></tr>
+    <tr><td>Home</td><td>Frame the whole fight</td></tr>
+    <tr><td>T</td><td>Tilt on / off</td></tr>
+    <tr><td>W</td><td>Show weapons on / off</td></tr>
+    <tr><td>L</td><td>Labels on / off</td></tr>
+    <tr><td>R</td><td>Roster on / off</td></tr>
+    <tr><td>U</td><td>Metric / imperial</td></tr>
+    <tr><td>O</td><td>Open a recording</td></tr>
+    <tr><td>H</td><td>Hide everything but the map</td></tr>
+    <tr><td>?</td><td>This list</td></tr>
+  </table>
+</div>
+
+<script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="acmi.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

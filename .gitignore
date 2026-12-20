@@ -1,0 +1,25 @@
+# What git should leave alone in After Action.
+
+# Your own recordings, if you keep any in the project. Only the made-up sample is part of it.
+*.acmi
+!samples/sample-furball.zip.acmi
+
+# Terrain taken from your own copy of the game. It belongs to the game's makers: never commit it.
+terrain/
+terrain-src/
+
+# Half-written files
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Claude Code: personal settings stay on this machine (launch.json is shared)
+.claude/settings.local.json
+
+# Windows and editors
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
