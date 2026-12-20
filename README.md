@@ -55,7 +55,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | H | Hide everything but the map, for presenting |
 | ? | The key list |
 
-**Tools** (the **TOOLS** button beside the look, or the keys):
+**Tools**, from the icon pane down the left of the screen (hover for the name; each shows its key) or the keys. Your own marks (the ruler, lines and range rings) are amber, burnt orange on Case File's paper, so they never pass for a road or a side:
 
 | Key | |
 | --- | --- |
@@ -63,7 +63,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | S | Ruler: click two points for the distance, bearing and grid references, and how long the selected unit takes to fly it at its present speed |
 | A | Tape: with a unit selected, click another. A line between them, moving with them, with the distance, bearing, how fast they close or open, and how far one is above the other |
 | P | Lines and curves: click to add points, Enter or a double-click ends it, Backspace takes the last point back. Drag a point to move it; drag the small ring in the middle of a stretch to bend it there (that adds a point, and the line runs as a smooth curve through them all); double-click a point to remove it. Each shows its length. Kept per recording, in the browser |
-| I | Range rings, 5, 10, 20 and 40 km about the selected unit |
+| I | Range rings, 5, 10, 20 and 40 km about the selected unit, dashed amber on a dark edge so they show on any ground |
 | E | Radar and visual ranges: radar rings round every radar on the ground and at sea, and round the selected unit with its visual range too |
 | X | Clear the ruler, the tape and the lines |
 

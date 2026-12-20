@@ -31,7 +31,7 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 body.ink #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #5a4a30 150%); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0 24px rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
-body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint { display: none !important; }
+body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint, body.bare #toolrail { display: none !important; }
 
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
 body.ink #head { text-shadow: none; }
@@ -132,14 +132,16 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 @media (prefers-reduced-motion: reduce) { #fx-scan { opacity: calc(var(--scan) * .6); } }
 
 /* The tools (tools.js): their menu, the hint while one is in use, and the briefing */
-#toolsbtn.on { color: var(--ui-hi); border-color: var(--ui-hi); }
-#toolsmenu { left: 0; transform: none; }
-#toolsmenu button { display: flex; justify-content: space-between; gap: 18px; text-align: left; padding-left: 10px; padding-right: 10px; }
-#toolsmenu button:disabled { opacity: .35; }
-#toolsmenu kbd { font: inherit; color: var(--dim); }
+#toolrail { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 3px; padding: 5px; }
+#toolrail button { position: relative; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; color: var(--ui); background: transparent; border: 1px solid transparent; cursor: pointer; }
+#toolrail button:hover { color: var(--ui-hi); background: var(--wash-hi); }
+#toolrail button.on { color: var(--ui-hi); border-color: var(--ui-hi); background: var(--wash-hi); }
+#toolrail button:disabled { opacity: .3; cursor: default; background: transparent; }
+#toolrail kbd { position: absolute; right: 2px; bottom: 0; font: 9px var(--font); color: var(--dim); }
+#toolrail hr { width: 70%; margin: 3px auto; border: 0; border-top: 1px solid var(--line); }
 #toolhint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
 #toolhint[hidden] { display: none; }
-#brief { position: absolute; left: 270px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
+#brief { position: absolute; left: 72px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
 #brief[hidden] { display: none; }
 #brief h2 { margin: 0 0 4px; font: 700 16px var(--head); color: var(--ui-hi); letter-spacing: .08em; }
 #brief h3 { margin: 12px 0 4px; font: 700 12px var(--head); color: var(--dim); letter-spacing: .12em; }

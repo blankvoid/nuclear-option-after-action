@@ -1156,8 +1156,8 @@
     l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }
-  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; if ($('toolsmenu')) $('toolsmenu').hidden = true; }
-  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden) || ($('toolsmenu') && !$('toolsmenu').hidden); }
+  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; }
+  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden); }
   addEventListener('mousedown', (e) => { if (menuOpen() && !e.target.closest('.menuwrap')) closeMenus(); });
   markMenus();
   // The mission and the tools for looking at a fight (tools.js)

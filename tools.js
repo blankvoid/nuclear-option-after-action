@@ -28,11 +28,9 @@
     app = a;
     Object.assign(show, app.store.get('missionShow', {}));
     opts.rings = !!app.store.get('tool.rings', false); opts.radar = !!app.store.get('tool.radar', false);
-    const bar = $('bar'), before = $('lookbtn') && $('lookbtn').parentElement;
-    const wrap = document.createElement('div');
-    wrap.className = 'menuwrap';
-    wrap.innerHTML = '<button id="toolsbtn" title="Tools: ruler, tape, lines, rings, radar">TOOLS</button><div id="toolsmenu" class="panel menu" hidden></div>';
-    bar.insertBefore(wrap, before);
+    const rail = document.createElement('div');
+    rail.id = 'toolrail'; rail.className = 'panel';
+    document.body.appendChild(rail);
     const brief = document.createElement('div');
     brief.id = 'brief'; brief.className = 'panel'; brief.hidden = true;
     document.body.appendChild(brief);
@@ -40,27 +38,33 @@
     hint.id = 'toolhint';
     document.body.appendChild(hint);
     buildMenu();
-    $('toolsbtn').onclick = () => { const l = $('toolsmenu'), open = l.hidden; app.closeMenus(); l.hidden = !open; };
-    $('toolsmenu').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('toolsmenu').hidden = true; pick(b.dataset.v); };
+    rail.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; app.closeMenus(); pick(b.dataset.v); b.blur(); };
     listen();
   }
+  // the icon pane down the left: [what it is, its name, its key, its icon (20×20, drawn in the look's colour)], '-' a gap between groups
   const TOOLS = [
-    ['ruler', 'RULER', 'S'], ['tape', 'TAPE · UNIT TO UNIT', 'A'], ['pen', 'LINES AND CURVES', 'P'],
-    ['rings', 'RANGE RINGS', 'I'], ['radar', 'RADAR AND EYES', 'E'], ['brief', 'BRIEFING', 'B'], ['clear', 'CLEAR DRAWINGS', 'X'],
+    ['ruler', 'Ruler', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
+    ['tape', 'Tape: from the selected unit to another', 'A', '<circle cx="4" cy="16" r="2.2"/><circle cx="16" cy="4" r="2.2"/><path d="M5.8 14.2 14.2 5.8" stroke-dasharray="2.2 2"/>'],
+    ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
+    '-',
+    ['rings', 'Range rings about the selected unit', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
+    ['radar', 'Radar and visual ranges', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
+    '-',
+    ['brief', 'Mission briefing and objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
+    '-',
+    ['clear', 'Clear the ruler, tape and lines', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
   ];
   function buildMenu() {
-    $('toolsmenu').innerHTML = TOOLS.map(([v, t, k]) => '<button data-v="' + v + '"><span>' + t + '</span><kbd>' + k + '</kbd></button>').join('');
+    $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
+      '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('');
     mark();
   }
   function mark() {
-    for (const b of $('toolsmenu').children) {
+    for (const b of $('toolrail').querySelectorAll('button')) {
       const v = b.dataset.v;
       b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && opts.radar) || (v === 'brief' && !$('brief').hidden));
       if (v === 'brief') b.disabled = !mission;
     }
-    const names = { ruler: 'RULER', tape: 'TAPE', pen: 'LINES' };
-    $('toolsbtn').textContent = names[tool] || 'TOOLS';
-    $('toolsbtn').classList.toggle('on', !!tool);
     if (app.map.doubleClickZoom) app.map.doubleClickZoom[tool === 'pen' ? 'disable' : 'enable']();   // a double-click ends a line there
     hint();
   }
@@ -482,11 +486,14 @@
     if (opts.rings && sel) {
       const s = ACMI.stateAt(sel, t);
       if (s) {
-        ctx.strokeStyle = env.look.ui.hi; ctx.lineWidth = 1;
+        const ink = inkOf(env), casing = casingOf(env);
         for (const km of RINGS_KM) {
-          ctx.globalAlpha = 0.55; ring(env, s.lon, s.lat, km * 1000); ctx.stroke();
+          ring(env, s.lon, s.lat, km * 1000);
+          ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.strokeStyle = casing; ctx.lineWidth = 3.2; ctx.stroke();
+          ctx.setLineDash([10, 4]); ctx.strokeStyle = ink; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.setLineDash([]);
           const p = env.P(s.lon, s.lat + km * 1000 / DEG, gz(env, s.lon, s.lat + km * 1000 / DEG));
-          if (p[2]) label(env, app.state.imperial ? (km / 1.852).toFixed(1) + ' NM' : km + ' KM', p[0], p[1] - 4, env.look.ui.hi);
+          if (p[2]) label(env, app.state.imperial ? (km / 1.852).toFixed(1) + ' NM' : km + ' KM', p[0], p[1] - 4, ink);
         }
       }
     }
