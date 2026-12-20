@@ -619,6 +619,19 @@
       ctx.globalAlpha = fade; ctx.fill(top[q]);
       ctx.globalAlpha = fade * 0.4; ctx.fill(under[q]);
     }
+    // and on into the notch at the arrow's back (a chevron's V), so the trail fills it
+    const sh = SHAPES[look.air] || SHAPES.chevron, notch = sh.fill && sh.fill.find(([x, y]) => x === 0 && y > 0);
+    if (notch && R[n - 1][2] && L[n - 1][2]) {
+      // the V's point is on the centre line, so the bank doesn't move it
+      const fwd = (tailPx() - notch[1]) * back / tailPx();   // metres from the back line forward to it
+      const v = P(pts[n - 1].lon + Math.sin(hn) * fwd / D, pts[n - 1].lat + Math.cos(hn) * fwd / D, zNow);
+      if (v[2]) {
+        const A = R[n - 1], B = L[n - 1];
+        const area = (A[0] - v[0]) * (B[1] - v[1]) - (B[0] - v[0]) * (A[1] - v[1]);
+        ctx.globalAlpha = 0.56 * (area <= 0 ? 1 : 0.4);
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(v[0], v[1]); ctx.lineTo(B[0], B[1]); ctx.closePath(); ctx.fill();
+      }
+    }
     // its wingtip edges, faintly, so it reads as a surface
     ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.35;
     for (const side of [L, R]) {
