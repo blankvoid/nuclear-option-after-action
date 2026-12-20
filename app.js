@@ -576,9 +576,17 @@
   // hard bank, a twist through a roll, and darker where its underside faces you
   function ribbon(o, from, t, now, col, flying, raised, baseZ, ground) {
     const pts = ACMI.track(o, from, t);
-    pts.push({ lon: now.lon, lat: now.lat, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
-    if (pts.length < 2) return;
     const P = Wire.projector(map), E = heightE(), D = Wire.DEG;
+    // It comes out of the arrow's tail, not its middle: the last stretch, as long as the
+    // arrow reaches behind its centre on screen, is left off
+    const zNow = !flying ? baseZ : raised ? Math.max(now.alt, Math.max(0, Wire.heightAt(relief, terrainMap, now.lon, now.lat))) * E : Math.max(0, now.alt - ground) * E;
+    const c0 = P(now.lon, now.lat, zNow), ce = P(now.lon + 50 / D, now.lat, zNow), cn = P(now.lon, now.lat + 50 / D, zNow);
+    const back = tailPx() * 50 / Math.max(1e-6, Math.hypot(ce[0] - c0[0], ce[1] - c0[1]), Math.hypot(cn[0] - c0[0], cn[1] - c0[1]));   // metres
+    const far = (p) => Math.hypot((p.lon - now.lon) * D, (p.lat - now.lat) * D) >= back;
+    while (pts.length && !far(pts[pts.length - 1])) pts.pop();
+    const hn = now.hdg * Math.PI / 180;
+    pts.push({ lon: now.lon - Math.sin(hn) * back / D, lat: now.lat - Math.cos(hn) * back / D, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
+    if (pts.length < 2) return;
     // As wide as the look's arrow, wingtip to wingtip, wherever it is on screen
     const span = look.ribbon;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
@@ -629,6 +637,11 @@
     arrow: { lines: [[[0, 8], [0, -8]], [[-5, -2], [0, -8], [5, -2]]] },
     chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
   };
+  // How far the look's arrow reaches behind its centre, in px: where its ribbon starts
+  function tailPx() {
+    const sh = SHAPES[look.air] || SHAPES.chevron;
+    return Math.max(...(sh.fill || sh.lines.flat()).map((v) => v[1]));
+  }
   // The arrow laid in 3D like the ribbon behind it: along the heading, its wings across
   // at the recorded roll, the same size on screen as the flat one, then projected. So a
   // bank tips one wing up and the other down, the way the trail twists.
