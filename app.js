@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id);
   const css = getComputedStyle(document.documentElement);
   const COLOR = {};
-  for (const k of ['blue', 'red', 'green', 'orange', 'neutral', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
+  for (const k of ['blue', 'red', 'green', 'orange', 'violet', 'neutral', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 0, marker: 0, other: 0 };
   const WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);
@@ -25,6 +25,7 @@
     rec: null, t: 0, playing: false, speedIdx: store.get('speedIdx', 2),
     selected: null, follow: false, tilt: true,
     weapons: store.get('weapons', true), labels: store.get('labels', true), imperial: store.get('imperial', false),
+    locks: store.get('locks', true),
   };
 
   // ---------- map ----------
@@ -68,7 +69,7 @@
   }
   addEventListener('resize', resize); resize();
 
-  function sideColor(o) { return COLOR[o.side] || COLOR.neutral; }
+  function sideColor(o) { return COLOR[o.disp || o.side] || COLOR.neutral; }
 
   // How many screen pixels a metre of altitude gets at this point and zoom
   function pxPerMetre(lat) {
@@ -109,7 +110,7 @@
       const s = ACMI.stateAt(o, t);
       if (!s) continue;
       const g = map.project([s.lon, s.lat]);
-      const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb';
+      const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'para';
       const h = flying ? Math.max(0, s.alt) * pxPerMetre(s.lat) * lift : 0;
       const col = sideColor(o);
 
@@ -148,7 +149,7 @@
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11, y - 11, 22, 22);
       }
-      if (state.labels && !WEAPON.has(o.kind) && o.kind !== 'building') {
+      if (state.labels && !WEAPON.has(o.kind) && o.kind !== 'building' && o.kind !== 'para') {
         ctx.font = '11px "Share Tech Mono", monospace';
         const text = label(o), w = ctx.measureText(text).width + 4;
         // Two units side by side would print over each other: move the later label down a line
@@ -162,6 +163,26 @@
         ctx.globalAlpha = 1;
       }
       shown.push({ o, x, y });
+    }
+
+    // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
+    // Missiles get a fainter one to their target.
+    if (state.locks) {
+      const where = new Map(shown.map((s) => [s.o.id, s]));
+      ctx.setLineDash([4, 5]); ctx.lineWidth = 1;
+      for (const s of shown) {
+        const o = s.o;
+        const isWeapon = o.kind === 'missile' || o.kind === 'bomb';
+        if (!isWeapon && o.kind !== 'air' && o.kind !== 'heli' && o.kind !== 'ground' && o.kind !== 'sea') continue;
+        const mode = ACMI.valueAt(o, 'LockedTargetMode', t);
+        if (!isWeapon && mode !== null && !(+mode > 0)) continue;
+        const tgt = where.get(ACMI.valueAt(o, 'LockedTarget', t));
+        if (!tgt || tgt.o === o) continue;
+        ctx.strokeStyle = sideColor(o);
+        ctx.globalAlpha = isWeapon ? 0.25 : (o === state.selected || tgt.o === state.selected ? 0.8 : 0.35);
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
+      }
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
   }
 
@@ -196,7 +217,9 @@
       case 'sea':
         ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(3, 7); ctx.lineTo(-3, 7); ctx.lineTo(-4, 0); ctx.closePath(); ctx.stroke(); break;
       case 'building':
-        ctx.globalAlpha = 0.5; ctx.fillRect(-2, -2, 4, 4); break;
+        ctx.globalAlpha = 0.3; ctx.fillRect(-1.5, -1.5, 3, 3); break;
+      case 'para':   // a canopy over a dot
+        ctx.beginPath(); ctx.arc(0, -3, 5, Math.PI, 0); ctx.stroke(); ctx.fillRect(-1, 2, 2, 2); break;
       default:
         ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.stroke();
     }
@@ -205,8 +228,9 @@
 
   function label(o) {
     const p = o.props;
-    if (p.Pilot && p.Pilot !== o.name) return o.name + ' · ' + p.Pilot;
-    return o.name;
+    const n = o.kind === 'para' ? 'PILOT' : String(o.name).replace(/_/g, ' ');
+    if (p.Pilot && p.Pilot !== o.name) return n + ' · ' + p.Pilot;
+    return n;
   }
 
   // ---------- units & time ----------
@@ -230,7 +254,7 @@
     try { rec = await ACMI.load(bytes); }
     catch (e) { setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
     inferShooters(rec);
-    state.rec = rec; state.t = rec.start; state.selected = null; state.follow = false;
+    state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
     $('title').textContent = rec.title.toUpperCase();
     const bits = [];
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
@@ -255,53 +279,84 @@
     await openBytes(new Uint8Array(await r.arrayBuffer()), f.name);
   }
 
-  // Who shot whom: a weapon that ends next to a target as it's destroyed, and whose
-  // Parent is the shooter. Tacview does the same guess.
+  // Who fired each weapon, and who killed whom. A recording may say neither:
+  // Nuclear Option gives weapons no Parent and writes no Destroyed events. So:
+  //  - the shooter is the Parent, or else the nearest unit on the weapon's side
+  //    where it first appears;
+  //  - the kill goes to the weapon that ended closest to the victim just before
+  //    it went, favouring one that was locked on to it.
+  function at(o, t) { return ACMI.stateAt(o, Math.max(o.t0, Math.min(t, o.t1))) || lastState(o); }
+  function dist3(a, b) { return Math.hypot(ACMI.metres(a.lon, a.lat, b.lon, b.lat), (a.alt || 0) - (b.alt || 0)); }
+
   function inferShooters(rec) {
-    const weapons = rec.objects.filter((o) => WEAPON.has(o.kind) && o.kind !== 'decoy');
-    rec.kills = [];
-    for (const e of rec.events) {
-      if (e.type !== 'Destroyed') continue;
-      for (const id of e.ids) {
-        const v = rec.byId.get(id);
-        if (!v || WEAPON.has(v.kind)) continue;
-        const vs = ACMI.stateAt(v, Math.min(e.t, v.t1)) || lastState(v);
-        let best = null, bestD = 1500;
-        for (const w of weapons) {
-          if (Math.abs(w.t1 - e.t) > 3 || !vs) continue;
-          const ws = lastState(w);
-          const d = Math.hypot((ws.lon - vs.lon) * 111320 * Math.cos(vs.lat * Math.PI / 180), (ws.lat - vs.lat) * 110574);
-          if (d < bestD) { bestD = d; best = w; }
-        }
-        const shooter = best && best.props.Parent ? rec.byId.get(best.props.Parent) : null;
-        rec.kills.push({ t: e.t, victim: v, weapon: best, shooter });
-      }
-    }
-    // Weapons take the side of who fired them when they don't say
+    const launchers = rec.objects.filter((o) => ['air', 'heli', 'ground', 'sea'].includes(o.kind));
+    const weapons = rec.objects.filter((o) => o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'shell');
     for (const w of weapons) {
-      if (w.side === 'neutral' && w.props.Parent && rec.byId.get(w.props.Parent)) w.side = rec.byId.get(w.props.Parent).side;
+      let s = w.props.Parent ? rec.byId.get(w.props.Parent) : null;
+      if (!s) {
+        const w0 = { lon: w.slon[0], lat: w.slat[0], alt: w.salt[0] };
+        let bd = w.kind === 'shell' ? 2500 : 1500;
+        for (const o of launchers) {
+          if (w.side !== 'neutral' && o.side !== w.side) continue;
+          if (w.t0 < o.t0 || w.t0 > o.t1 + 0.5) continue;
+          const d = dist3(at(o, w.t0), w0);
+          if (d < bd) { bd = d; s = o; }
+        }
+      }
+      w.shooter = s || null;
+      if (w.side === 'neutral' && s) w.side = s.side;   // shells don't say whose they are
+      w.target = rec.byId.get(ACMI.valueAt(w, 'LockedTarget', w.t1)) || null;
+    }
+    rec.kills = [];
+    for (const v of rec.objects) {
+      if (v.destroyedAt === null || WEAPON.has(v.kind) || v.kind === 'para' || v.kind === 'marker') continue;
+      let best = null, bestScore = Infinity;
+      for (const w of weapons) {
+        const dt = v.destroyedAt - w.t1;
+        if (dt < -1.5 || dt > 12 || w.shooter === v) continue;
+        const d = dist3(lastState(w), at(v, w.t1));
+        const locked = w.target === v;
+        if (d > (locked ? 1500 : w.kind === 'shell' ? 200 : 400)) continue;
+        const score = d + Math.max(0, dt) * 40 - (locked ? 400 : 0);
+        if (score < bestScore) { bestScore = score; best = w; }
+      }
+      if (v.kind === 'building' && !best) continue;   // scenery that just went: not news
+      rec.kills.push({ t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill });
+    }
+    rec.kills.sort((a, b) => a.t - b.t);
+
+    // You: the aircraft flown by the recording's author. Your side is drawn blue,
+    // whoever you fight red, the way a briefing screen would.
+    rec.player = rec.objects.find((o) => o.props.Pilot && rec.meta.Author && o.props.Pilot === rec.meta.Author) ||
+      (rec.objects.filter((o) => o.props.Pilot).length === 1 ? rec.objects.find((o) => o.props.Pilot) : null);
+    const friendly = rec.player ? rec.player.side : null;
+    for (const o of rec.objects) {
+      o.disp = !friendly || o.side === 'neutral' || o.side === 'green' ? o.side : (o.side === friendly ? 'blue' : 'red');
     }
   }
 
   // ---------- roster, ticks, feed, card ----------
-  const SIDE_ORDER = ['blue', 'red', 'green', 'orange', 'neutral'];
+  const SIDE_ORDER = ['blue', 'red', 'orange', 'violet', 'green', 'neutral'];
   const KIND_ORDER = { air: 0, heli: 1, sea: 2, ground: 3, building: 4, other: 5 };
   function buildRoster() {
     const el = $('roster'); el.innerHTML = '';
     const rec = state.rec;
-    const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && o.kind !== 'marker' && o.kind !== 'building');
-    for (const side of SIDE_ORDER) {
+    const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && !['marker', 'building', 'para'].includes(o.kind));
+    const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
+    if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
+    for (const side of sides) {
       const us = units.filter((o) => o.side === side).sort((a, b) => (KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || a.name.localeCompare(b.name));
-      if (!us.length) continue;
-      const h = document.createElement('h3'); h.className = side;
+      const h = document.createElement('h3'); h.className = us[0].disp || side;
       const sideName = (us.find((o) => o.props.Coalition) || {}).props;
-      h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + ' · ' + us.length;
+      const friend = rec.player ? (side === rec.player.side ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
+      h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend + ' · ' + us.length;
       el.appendChild(h);
       for (const o of us) {
-        const d = document.createElement('div'); d.className = 'u';
+        const d = document.createElement('div'); d.className = 'u' + (o === rec.player ? ' you' : '');
         d.innerHTML = '<span></span><small></small>';
         d.firstChild.textContent = label(o);
-        d.lastChild.textContent = (o.props.Name && o.props.Type ? kindWord(o) : '');
+        d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, '');
+        d.title = 'Object ' + o.id;
         d.onclick = () => { select(o, true); };
         o._row = d;
         el.appendChild(d);
@@ -328,7 +383,7 @@
     for (const k of rec.kills) {
       const i = document.createElement('i');
       i.style.left = ((k.t - rec.start) / len * 100) + '%';
-      if (k.victim.side === 'red') i.className = 'blue';   // a kill by blue shows blue
+      if (k.victim.disp === 'red') i.className = 'blue';   // a kill by your side shows blue
       i.title = fmtT(k.t - rec.start) + '  ' + k.victim.name;
       el.appendChild(i);
     }
@@ -344,11 +399,13 @@
     const el = $('feed'); el.innerHTML = '';
     for (const k of recent) {
       const li = document.createElement('li');
-      li.className = k.victim.side === 'red' ? 'ally-kill' : 'kill';
-      const by = k.shooter ? k.shooter.name + (k.weapon ? ' (' + k.weapon.name + ')' : '') : (k.weapon ? k.weapon.name : '');
+      li.className = k.victim.disp === 'red' ? 'ally-kill' : 'kill';
+      const gun = k.weapon && k.weapon.kind === 'shell';
+      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : k.weapon.name) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : k.weapon.name) : 'CAUSE UNKNOWN');
       li.innerHTML = '<span class="t"></span><span class="m"></span>';
       li.firstChild.textContent = fmtT(k.t - rec.start);
-      li.lastChild.textContent = 'SPLASH ' + k.victim.name + (by ? ' — ' + by : '');
+      li.lastChild.textContent = (k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'SPLASH ' : 'DESTROYED ') + label(k.victim) +
+        ' — ' + by + (k.victim.ejectedAt != null ? ' · PILOT EJECTED' : '');
       el.appendChild(li);
     }
   }
@@ -360,8 +417,16 @@
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
     const rows = [['TYPE', o.props.Type || o.kind], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
-    if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start)]);
-    else if (s) rows.push(['ALT', fmtAlt(s.alt)], ['SPD', fmtSpd(s.spd)], ['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '°']);
+    const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
+    if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '')]);
+    else if (s) {
+      const tas = v('TAS'), mach = v('Mach'), agl = v('AGL'), aoa = v('AOA');
+      rows.push(['ALT', fmtAlt(s.alt) + (agl !== null ? '  (' + fmtAlt(agl) + ' AGL)' : '')]);
+      rows.push(['SPD', fmtSpd(tas !== null ? tas : s.spd) + (mach !== null ? '  M' + mach.toFixed(2) : '')]);
+      rows.push(['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '°' + (aoa !== null ? '  AOA ' + aoa.toFixed(1) + '°' : '')]);
+      const mode = v('LockedTargetMode'), tgt = state.rec.byId.get(ACMI.valueAt(o, 'LockedTarget', state.t));
+      if (tgt && (mode === null || mode > 0)) rows.push(['LOCK', label(tgt)]);
+    }
     else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN' : 'LEFT']);
     const kills = state.rec.kills.filter((k) => k.shooter === o && k.t <= state.t).length;
     if (kills) rows.push(['KILLS', String(kills)]);
@@ -478,6 +543,7 @@
     else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? 50 : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
+    else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
     else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
     else if (k === 'o' || k === 'O') showPicker();
@@ -531,6 +597,8 @@
     else if (state.rec) {
       st.push('TERRAIN: NOT LOADED · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
+      if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
+      if (state.rec.meta.Theater) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
       st.push('? FOR KEYS');
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');

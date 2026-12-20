@@ -16,6 +16,9 @@
   'use strict';
 
   const M_PER_DEG_LAT = 110574, M_PER_DEG_LON = 111320;
+  // Properties that change over a flight. Nuclear Option writes all of these
+  // with "advanced telemetry" on. TAS is in m/s, AGL in metres, AOA in degrees.
+  const SERIES = new Set(['TAS', 'IAS', 'Mach', 'AGL', 'AOA', 'Throttle', 'LockedTarget', 'LockedTargetMode', 'RadarMode', 'LandingGear', 'Visible']);
 
   // ---------- zip (only what a .zip.acmi needs: one entry, stored or deflated) ----------
   async function unzipFirst(bytes) {
@@ -72,6 +75,7 @@
       return 'missile';
     }
     if (has('Decoy') || has('Flare') || has('Chaff')) return 'decoy';
+    if (has('Parachutist') || has('Human')) return 'para';   // Nuclear Option: Ground+Light+Human+Air+Parachutist
     if (has('Air')) return has('Rotorcraft') ? 'heli' : 'air';
     if (has('Sea')) return 'sea';
     if (has('Ground') || has('Static')) return (has('Building') || has('Bullseye') || has('Aerodrome')) ? 'building' : 'ground';
@@ -110,7 +114,7 @@
           id, props: {}, kind: 'other', t0: t, t1: null, destroyedAt: null,
           // the last full T, so an empty field means "unchanged"
           cur: [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN], flat: false,
-          st: [], slon: [], slat: [], salt: [], shdg: [],
+          st: [], slon: [], slat: [], salt: [], shdg: [], series: {},
         };
         objects.set(id, o);
       }
@@ -148,7 +152,7 @@
       if (c0 === '#') { t = parseFloat(line.slice(1)) || 0; if (t > tMax) tMax = t; continue; }
       if (c0 === '-') {
         const o = objects.get(line.slice(1).trim());
-        if (o && o.t1 === null) o.t1 = t;
+        if (o && o.t1 === null) { o.t1 = t; o.removedAt = t; }
         continue;
       }
       if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); continue; }
@@ -182,6 +186,10 @@
         if (k === 'T') applyT(o, fv.slice(eq + 1));
         else {
           o.props[k] = fv.slice(eq + 1);
+          if (SERIES.has(k)) {   // values that change in flight: keep their history
+            const s = o.series[k] || (o.series[k] = { t: [], v: [] });
+            s.t.push(t); s.v.push(o.props[k]);
+          }
           if (k === 'Type') o.kind = kindOf(o.props.Type);
         }
       }
@@ -192,6 +200,7 @@
     for (const e of events) {
       if (e.type === 'Destroyed') for (const id of e.ids) { const o = objects.get(id); if (o && o.destroyedAt === null) o.destroyedAt = e.t; }
     }
+    const hasDestroyedEvents = events.some((e) => e.type === 'Destroyed');
 
     const list = [];
     for (const o of objects.values()) {
@@ -217,7 +226,37 @@
     }
 
     if (!isFinite(tMin)) tMin = 0;
-    const bounds = boundsOf(list);
+
+    // Nuclear Option writes no Destroyed events: a unit that's shot down just
+    // leaves the recording. So with no events at all, a unit that leaves before
+    // the end is taken as destroyed, unless it was sitting on the ground (landed
+    // and despawned, or a player who left).
+    if (!hasDestroyedEvents) {
+      for (const o of list) {
+        if (o.removedAt == null || o.removedAt >= tMax - 0.5 || o.destroyedAt !== null) continue;
+        if (!['air', 'heli', 'ground', 'sea', 'building'].includes(o.kind)) continue;
+        const n = o.st.length - 1;
+        const agl = valueAt(o, 'AGL', o.removedAt);
+        const parked = (o.kind === 'air' || o.kind === 'heli') && agl !== null && +agl < 3 && speedAt(o, Math.max(0, n - 1)) < 15;
+        if (!parked) { o.destroyedAt = o.removedAt; o.inferredKill = true; }
+      }
+    }
+    // A parachutist is the pilot of the nearest aircraft on their side as they appear
+    for (const p of list) {
+      if (p.kind !== 'para') continue;
+      let best = null, bd = 2000;
+      for (const o of list) {
+        if ((o.kind !== 'air' && o.kind !== 'heli') || o.side !== p.side) continue;
+        const s = stateAt(o, Math.min(Math.max(p.t0, o.t0), o.t1));
+        if (!s || p.t0 < o.t0 - 1 || p.t0 > o.t1 + 2) continue;
+        const d = metres(s.lon, s.lat, p.slon[0], p.slat[0]);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best) { p.ejectedFrom = best; best.ejectedAt = p.t0; }
+    }
+
+    const fight = list.filter((o) => o.kind !== 'building' && o.kind !== 'marker');
+    const bounds = boundsOf(fight.length ? fight : list);
     return {
       meta, events, objects: list, byId: new Map(list.map((o) => [o.id, o])),
       start: tMin, end: Math.max(tMax, tMin), bounds,
@@ -231,8 +270,9 @@
     if (/blue|ally|allies|boscali|bdf/.test(s)) return 'blue';
     if (/red|enemy|enemies|primeva|pala/.test(s)) return 'red';
     if (/green/.test(s)) return 'green';
-    if (/orange|yellow/.test(s)) return 'orange';
-    return 'neutral';
+    if (/orange/.test(s)) return 'orange';
+    if (/violet|purple/.test(s)) return 'violet';
+    return 'neutral';   // Grey buildings, Yellow flares, #FFFF80 shells
   }
 
   function bearing(lon1, lat1, lon2, lat2) {
@@ -292,6 +332,21 @@
     return Math.sqrt(dx * dx + dy * dy + dz * dz) / dt;
   }
 
+  // A changing property (TAS, LockedTarget...) as it stood at time t, or null
+  function valueAt(o, k, t) {
+    const s = o.series && o.series[k];
+    if (!s || !s.t.length) return o.props[k] !== undefined ? o.props[k] : null;
+    if (t < s.t[0]) return null;
+    let lo = 0, hi = s.t.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s.t[m] <= t) lo = m; else hi = m - 1; }
+    return s.v[lo];
+  }
+
+  function metres(lon1, lat1, lon2, lat2) {
+    const dx = (lon2 - lon1) * M_PER_DEG_LON * Math.cos((lat1 + lat2) / 2 * Math.PI / 180), dy = (lat2 - lat1) * M_PER_DEG_LAT;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
   // The track an object flew between t-from and t, for trails: [[lon,lat], ...]
   function trail(o, from, t) {
     const out = [];
@@ -302,5 +357,5 @@
     return out;
   }
 
-  window.ACMI = { load, parse, stateAt, trail, kindOf };
+  window.ACMI = { load, parse, stateAt, trail, kindOf, valueAt, metres };
 })();

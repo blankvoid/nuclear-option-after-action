@@ -42,6 +42,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | T | Tilt on / off. Right-drag tilts and turns freely |
 | W | Weapons on / off |
 | L | Labels on / off |
+| K | Radar lock lines on / off |
 | R | Roster on / off |
 | U | Metric / imperial |
 | O | Open a recording |
@@ -57,7 +58,18 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | `app.js` | The map (MapLibre), the units drawn on a canvas over it, the timeline and panels |
 | `tools/make_sample.py` | Writes the sample recording |
 
-**Who shot whom:** a recording says what was destroyed and when, but not by whom. Like Tacview, it guesses: the weapon that ends near the target as it's destroyed is the one, and the weapon's `Parent` is the shooter.
+**What Nuclear Option writes** (game 0.35, checked against a real recording): positions in degrees near 0°,0° with metres alongside; sides as `Color=Orange` and `Color=Violet`; aircraft by type (`Fighter1`, `trainer`, `COIN`) with a `Pilot` only on the player; airspeed, Mach, height above ground, angle of attack and radar locks with advanced telemetry on; every building on the map, which is why towns show as clusters of dots. It writes **no kill events** and gives **weapons no `Parent`**.
+
+**Who shot whom**, then, is worked out:
+
+- A unit that leaves the recording before it ends was destroyed, unless it was sitting on the ground.
+- A parachutist (`pilotDismounted`) is the pilot of the nearest aircraft on their side: that's an ejection.
+- A weapon's shooter is its `Parent` if it has one, or else the nearest unit on its side where it first appears.
+- The kill goes to the weapon that ended closest to the victim in the 12 seconds before it went, favouring one locked on to it. A missile that cripples an aircraft which falls a few seconds later still counts.
+
+It's a good guess, not a record. The top right says so when kills were worked out this way.
+
+**Sides:** the aircraft flown by the recording's author is **you**. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
 
 ## Offline
 
@@ -68,4 +80,5 @@ Everything runs from this folder: MapLibre and the fonts are in `vendor/`. Nothi
 - **Terrain.** The maps are the game's own, made-up places, so for now the fight is drawn over a 10 km grid. Next is drawing the land from your own copy of the game, kept in a folder git ignores so it never goes in the repo.
 - **The Theatre's other looks** (RETRO, FLAT, SLAB…). There's one look so far, TACTICAL's holo table.
 - **Live view**, following a game as it's played (for example from the NOTacMap mod).
-- The reader was written from the format's documentation and tested on the sample. A real recording from the game may still turn up something it doesn't handle yet.
+- Proper names for the game's aircraft types (it writes `Fighter1`, not what the menu calls it).
+- Multiplayer recordings are untested: other players may also carry a `Pilot`, and a player who leaves the server would count as shot down.

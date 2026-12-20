@@ -1,7 +1,7 @@
 /* After Action. A tilted holo table: dark navy, cyan type, crimson and blue sides. */
 :root {
   --bg: #02070d; --ui: #8fe3ff; --ui-hi: #e6fbff; --dim: #3f6d80; --line: rgba(143, 227, 255, .28);
-  --blue: #4aa8ff; --red: #ff4646; --green: #5dff9a; --orange: #ffb347; --neutral: #b8c4cc;
+  --blue: #4aa8ff; --red: #ff4646; --green: #5dff9a; --orange: #ffb347; --violet: #c58bff; --neutral: #b8c4cc;
   --panel: rgba(4, 16, 26, .82);
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ui); }
@@ -29,7 +29,8 @@ body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare 
 #roster.off, #roster:empty { display: none; }
 #roster h3 { margin: 10px 12px 4px; font: 600 12px 'Rajdhani', sans-serif; letter-spacing: .16em; }
 #roster h3.blue { color: var(--blue); } #roster h3.red { color: var(--red); }
-#roster h3.green { color: var(--green); } #roster h3.orange { color: var(--orange); } #roster h3.neutral { color: var(--neutral); }
+#roster h3.green { color: var(--green); } #roster h3.orange { color: var(--orange); } #roster h3.violet { color: var(--violet); } #roster h3.neutral { color: var(--neutral); }
+#roster div.u.you span:first-child::after { content: ' ◀ YOU'; color: var(--ui-hi); }
 #roster div.u { padding: 2px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
 #roster div.u span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #roster div.u small { color: var(--dim); }
