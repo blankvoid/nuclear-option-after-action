@@ -32,6 +32,8 @@ body.ink #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }
 #head h1 { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: var(--ui-hi); }
 #sub { color: var(--ui); opacity: .8; }
+#gridref { position: absolute; right: 22px; bottom: 64px; z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
+body.bare #gridref { display: none; }
 #status { position: absolute; right: 22px; top: 16px; z-index: 5; text-align: right; color: var(--dim); font-size: 11px; line-height: 1.6; }
 
 #roster { position: absolute; right: 16px; top: 64px; bottom: 84px; width: 240px; z-index: 5; overflow: auto; padding: 8px 0; }

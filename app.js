@@ -88,23 +88,26 @@
   }
   function styleGrid() {
     if (!map.getLayer('grid-minor')) return;
-    const on = !!painted, a = look.grid[1];
+    // With a map from the game, the game's own grid is drawn on the ground instead
+    const on = !!painted, a = terrainMap ? 0 : look.grid[1];
     map.setPaintProperty('grid-minor', 'line-opacity', a * (on ? 0.3 : 0.5));
     map.setPaintProperty('grid-major', 'line-opacity', a * (on ? 0.8 : 1.1));
     map.setPaintProperty('area', 'line-opacity', Math.min(1, a * 2.2));
   }
 
-  // The ground, four ways (G changes it):
-  //  WIRE      the terrain's real heights as a raised wireframe, with its roads, targets,
-  //            runways and airbases: shapes, heights and names from the game, none of its pictures
-  //  CONTOURS  the same, with contour lines instead of the mesh: best for the flat looks
-  //  PICTURE   the map's pictures, flat, coloured by the look, with faint contours
-  //  GRID      the grid with faint flat contours, the targets and airbases
-  const GROUNDS = ['wire', 'contour', 'picture', 'grid'];
-  let contourStep = 0;   // the contour interval last drawn, for the status line
-  state.ground = GROUNDS.includes(store.get('ground', 'wire')) ? store.get('ground', 'wire') : 'wire';
+  // The ground, four ways (G changes it), each with the game's own map grid on it:
+  //  BOTH      the terrain's real heights as a raised wireframe, with contour lines
+  //  WIRE      the wireframe alone
+  //  CONTOURS  the contour lines alone: best for the flat looks
+  //  PICTURE   the map's pictures, coloured by the look, with faint contours
+  // Roads, targets, runways and airbases are on all of them: shapes, heights and names
+  // from the game, none of its pictures but PICTURE's.
+  const GROUNDS = ['both', 'wire', 'contour', 'picture'];
+  const GROUND_NAME = { both: 'WIREFRAME + CONTOURS', wire: 'WIREFRAME', contour: 'CONTOURS', picture: 'PICTURE' };
+  state.ground = GROUNDS.includes(store.get('ground', 'both')) ? store.get('ground', 'both') : 'both';
   state.exag = store.get('exag', 2);   // heights drawn taller than life, so low flying shows
   let relief = null, groundSig = '';
+  let contourStep = 0;   // the contour interval last drawn, for the status line
 
   async function loadTerrain(rec) {
     terrainMap = Game.mapFor(rec.meta.Theater);
@@ -143,9 +146,44 @@
       map.addSource('ground', { type: 'canvas', canvas: painted, animate: false, coordinates: [[-x, y], [x, y], [x, -y], [-x, -y]] });
       map.addLayer({ id: 'ground', type: 'raster', source: 'ground', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'grid-minor');
     }
+    drape();
     groundSig = '';
     styleGrid();
     setStatus();
+  }
+
+  // PICTURE lies over the real heights: MapLibre's own 3D terrain, fed from the same
+  // height grid as the wireframe, as tiles made here on request (nothing is fetched).
+  // Off in the other modes, where the ground is drawn by hand.
+  let draped = false;
+  maplibregl.addProtocol('aar-dem', async (params) => {
+    const [z, x, y] = params.url.split('/').slice(-3).map(Number);
+    const S = 256, can = new OffscreenCanvas(S, S), c2 = can.getContext('2d'), img = c2.createImageData(S, S);
+    const n = Math.pow(2, z);
+    for (let j = 0; j < S; j++) {
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + 0.5) / S) / n))) * 180 / Math.PI;
+      for (let i = 0; i < S; i++) {
+        const lon = (x + (i + 0.5) / S) / n * 360 - 180;
+        const h = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) : 0;
+        const v = h + 32768, k = (j * S + i) * 4;   // Terrarium: red, green, blue = height + 32768
+        img.data[k] = Math.floor(v / 256); img.data[k + 1] = Math.floor(v) % 256; img.data[k + 2] = Math.floor((v % 1) * 256); img.data[k + 3] = 255;
+      }
+    }
+    c2.putImageData(img, 0, 0);
+    return { data: await (await can.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+  });
+  function drape() {
+    const want = state.ground === 'picture' && !!relief && !!terrainMap;
+    const id = want ? 'dem-' + terrainMap.key : null;
+    if (map.getTerrain()) map.setTerrain(null);
+    for (const src of Object.keys(map.getStyle().sources)) if (src.startsWith('dem-') && src !== id) map.removeSource(src);
+    draped = false;
+    if (!want) return;
+    if (!map.getSource(id)) {
+      map.addSource(id, { type: 'raster-dem', tiles: ['aar-dem://' + terrainMap.key + '/{z}/{x}/{y}'], tileSize: 256, encoding: 'terrarium', maxzoom: 13 });
+    }
+    map.setTerrain({ source: id, exaggeration: state.exag });
+    draped = true;
   }
 
   function setLook(key) {
@@ -166,11 +204,13 @@
     groundSig = '';
     if (state.ground === 'picture' && state.rec) loadPicture(state.rec);
     else paintGround();
+    drape();
   }
   function cycleExag() {
     const E = [1, 2, 4];
     state.exag = E[(E.indexOf(state.exag) + 1) % E.length];
     store.set('exag', state.exag); groundSig = ''; setStatus();
+    if (draped) map.setTerrain({ source: 'dem-' + terrainMap.key, exaggeration: state.exag });
   }
 
   // The wireframe, roads and airbases, on their own canvas under the units. Drawn again
@@ -184,7 +224,7 @@
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!terrainMap) return;
-    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label });
+    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label, draped });
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
   }
@@ -231,7 +271,7 @@
     const placed = [], zoom = map.getZoom();
     // Everything goes through one 3D projection. On the raised wireframe, heights are
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
-    const P = Wire.projector(map), E = state.exag, raised = (state.ground === 'wire' || state.ground === 'contour') && !!relief;
+    const P = Wire.projector(map), E = state.exag, raised = !!relief && (state.ground !== 'picture' || draped);
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
 
     // Wrecks first, under everything
@@ -624,6 +664,7 @@
       rows.push(['ALT', fmtAlt(s.alt) + (agl !== null ? '  (' + fmtAlt(agl) + ' AGL)' : '')]);
       rows.push(['SPD', fmtSpd(tas !== null ? tas : s.spd) + (mach !== null ? '  M' + mach.toFixed(2) : '')]);
       rows.push(['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '°' + (aoa !== null ? '  AOA ' + aoa.toFixed(1) + '°' : '')]);
+      if (terrainMap) rows.push(['GRID', Wire.gridRef(s.lon * Wire.DEG, s.lat * Wire.DEG)]);
       const mode = v('LockedTargetMode'), tgt = state.rec.byId.get(ACMI.valueAt(o, 'LockedTarget', state.t));
       if (tgt && (mode === null || mode > 0)) rows.push(['LOCK', label(tgt)]);
     }
@@ -729,6 +770,13 @@
     }
     if (best || !state.follow) select(best, false);
   });
+  // Where the pointer is, as the game's map would say it ("Da75")
+  map.on('mousemove', (e) => {
+    const el = $('gridref');
+    if (!el) return;
+    el.textContent = terrainMap ? Wire.gridRef(e.lngLat.lng * Wire.DEG, e.lngLat.lat * Wire.DEG) : '';
+  });
+  map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });
 
   addEventListener('keydown', (e) => {
@@ -801,9 +849,9 @@
     if (msg) st.push(msg);
     else if (state.rec) {
       st.push(look.name + ' // ' + look.era + ' · M TO CHANGE');
-      const every = contourStep ? 'CONTOURS EVERY ' + contourStep + ' M' : 'CONTOURS';
-      const GW = { wire: 'WIREFRAME · HEIGHTS ×' + state.exag, contour: every + ' · HEIGHTS ×' + state.exag, picture: 'PICTURE' + (contourStep ? ' · ' + every : ''), grid: 'GRID' + (contourStep ? ' · ' + every : '') };
-      if (terrainMap && (relief || painted || state.ground === 'grid')) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
+      const GW = {}, every = contourStep ? ' · EVERY ' + contourStep + ' M' : '';
+      for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
+      if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
       else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');

@@ -5,11 +5,12 @@
  * Everything is placed in 3D with the map's own camera, so the units, the wireframe
  * and the roads share one projection, and an aircraft over a hill stands over it.
  *
- * Three ways to show the ground's shape (app.js picks):
- *   wire     a raised mesh of the heights
+ * Ways to show the ground's shape (app.js picks):
+ *   both     a raised mesh of the heights, with contour lines on it
+ *   wire     the mesh alone
  *   contour  raised contour lines, every 10 to 500 m by what's in view, each fifth heavier
- *   picture  the same contours, flat and faint, over the map picture
- *   grid     those flat, faint contours on their own, over the grid
+ *   picture  faint contours over the map picture (draped over the heights when MapLibre can)
+ * and in every one the game's own map grid, lettered and numbered as the game does it.
  *
  * window.Wire = { projector(map), heightAt(R, m, lon, lat), draw(ctx, map, R, m, look, opt) }
  */
@@ -170,6 +171,89 @@
     ctx.stroke();
   }
 
+  // ---------- the game's map grid ----------
+  // 10 km squares counted from 80 km west and north of the map's centre: rows lettered
+  // A, B, C... going south, columns numbered 0, 1, 2... going east. Each splits into
+  // 1 km squares: sub-rows a to j, sub-columns 0 to 9. "Da75": row D, sub-row a,
+  // column 7, sub-column 5. (Checked against the game's own map of Inverno.)
+  const GRID = { from: 80000, size: 10000, sub: 10 };
+  const ROWS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', SUBS = 'abcdefghij';
+  function gridRef(x, z) {
+    const gx = (x + GRID.from) / GRID.size, gz = (GRID.from - z) / GRID.size;
+    if (gx < 0 || gz < 0 || gz >= ROWS.length) return '';
+    const c = Math.floor(gx), r = Math.floor(gz);
+    return ROWS[r] + SUBS[Math.floor((gz - r) * GRID.sub)] + c + Math.floor((gx - c) * GRID.sub);
+  }
+
+  function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh) {
+    const b = map.getBounds(), pad = 0.2 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
+    const x0 = Math.max(-m.size[0] / 2, (b.getWest() - pad) * DEG), x1 = Math.min(m.size[0] / 2, (b.getEast() + pad) * DEG);
+    const z0 = Math.max(-m.size[1] / 2, (b.getSouth() - pad) * DEG), z1 = Math.min(m.size[1] / 2, (b.getNorth() + pad) * DEG);
+    if (x1 <= x0 || z1 <= z0) return;
+    // How big a 1 km square looks here decides whether the small squares show
+    const c = map.getCenter(), a = P(c.lng, c.lat, 0), q = P(c.lng + 1000 / DEG, c.lat, 0);
+    const subPx = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    const subs = subPx >= 9, subLabels = subPx >= 34;
+    const unit = subs ? GRID.size / GRID.sub : GRID.size;
+    const span = Math.max(x1 - x0, z1 - z0), every = Math.max(R ? m.size[0] / R.w : 100, span / 160);
+    const at = (x, z) => P(x / DEG, z / DEG, raised && R ? Math.max(0, heightAt(R, m, x / DEG, z / DEG)) * E : 0);
+    const major = new Path2D(), minor = new Path2D();
+    const run = (path, fixed, along0, along1, vertical) => {
+      let first = true;
+      for (let t = along0; ; t = Math.min(along1, t + every)) {
+        const p = vertical ? at(fixed, t) : at(t, fixed);
+        if (!p[2]) first = true;
+        else { if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]); first = false; }
+        if (t >= along1) break;
+      }
+    };
+    const k0 = Math.ceil((x0 + GRID.from) / unit), k1 = Math.floor((x1 + GRID.from) / unit);
+    for (let k = k0; k <= k1; k++) {
+      const x = k * unit - GRID.from, isMajor = Math.abs(x + GRID.from) % GRID.size < 1;
+      run(isMajor ? major : minor, x, z0, z1, true);
+    }
+    const j0 = Math.ceil((GRID.from - z1) / unit), j1 = Math.floor((GRID.from - z0) / unit);
+    for (let j = j0; j <= j1; j++) {
+      const z = GRID.from - j * unit, isMajor = Math.abs(GRID.from - z) % GRID.size < 1;
+      run(isMajor ? major : minor, z, x0, x1, false);
+    }
+    const col = look.ui.ui;
+    ctx.lineWidth = 0.7; ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);
+    ctx.lineWidth = strong ? 1.8 : 1.3; ctx.strokeStyle = rgba(col, strong ? 0.5 : 0.38); ctx.stroke(major);
+
+    // Labels along the top and left of the screen, in the middle of each square, as the
+    // game does: big squares' when far out, the small ones' when close in
+    const top = 92, left = 14, lab = subLabels ? GRID.size / GRID.sub : GRID.size;
+    ctx.font = look.label; ctx.fillStyle = rgba(look.ui.hi, 0.8); ctx.textAlign = 'center';
+    const edge = (fixed, along0, along1, vertical, pick) => {
+      let best = null;
+      for (let t = along0; t <= along1; t += every) {
+        const p = vertical ? at(fixed, t) : at(t, fixed);
+        if (!p[2] || p[0] < left || p[0] > W - 10 || p[1] < top || p[1] > Hh - 70) continue;
+        if (!best || pick(p) < pick(best)) best = p;
+      }
+      return best;
+    };
+    for (let k = Math.floor((x0 + GRID.from) / lab); k * lab - GRID.from <= x1; k++) {
+      const x = (k + 0.5) * lab - GRID.from;
+      if (x < x0) continue;
+      const p = edge(x, z0, z1, true, (p) => p[1]);
+      if (!p) continue;
+      const big = Math.floor((x + GRID.from) / GRID.size);
+      ctx.fillText(subLabels ? '' + big + Math.floor(((x + GRID.from) % GRID.size) / lab) : '' + big, p[0], p[1] + 4);
+    }
+    ctx.textAlign = 'left';
+    for (let j = Math.floor((GRID.from - z1) / lab); GRID.from - j * lab >= z0; j++) {
+      const z = GRID.from - (j + 0.5) * lab;
+      if (z > z1) continue;
+      const p = edge(z, x0, x1, false, (p) => p[0]);
+      if (!p) continue;
+      const r = Math.floor((GRID.from - z) / GRID.size);
+      if (r < 0 || r >= ROWS.length) continue;
+      ctx.fillText(subLabels ? ROWS[r] + SUBS[Math.floor(((GRID.from - z) % GRID.size) / lab)] : ROWS[r], p[0] + 2, p[1] + 4);
+    }
+  }
+
   function rgba(hex, a) {
     if (hex[0] !== '#') return hex;
     const n = parseInt(hex.slice(1), 16);
@@ -178,14 +262,14 @@
 
   // opt: { mode: 'wire' | 'contour' | 'picture', exag, font }
   function draw(ctx, map, R, m, look, opt) {
-    const flat = opt.mode === 'picture' || opt.mode === 'grid';
-    opt = Object.assign({ raised: !flat, roads: !flat, bases: true }, opt);
+    const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'both' || opt.mode === 'wire';
+    opt = Object.assign({ raised: !flat, roads: true, bases: true }, opt);
     let used = 0;
     const P = projector(map), E = opt.exag, W = ctx.canvas.clientWidth || innerWidth, Hh = ctx.canvas.clientHeight || innerHeight;
     const ui = look.wire || look.ui.ui, hi = look.ui.hi, coast = look.terrain.coast || look.ui.hi;
     const on = (p) => p[2] && p[0] > -200 && p[1] > -200 && p[0] < W + 200 && p[1] < Hh + 200;
 
-    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, flat, opt.mode === 'grid');
+    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', false);
     if (opt.raised && R) {
       // What's in view, about 130 grid lines across
       const V = inView(map, R, m, 130);
@@ -203,7 +287,7 @@
         }
         // Land lines, brighter the higher they run; nothing over the sea but its coast
         const BANDS = 4, paths = [];
-        for (let q = 0; q < BANDS && opt.mode === 'wire'; q++) paths.push(new Path2D());
+        for (let q = 0; q < BANDS && mesh; q++) paths.push(new Path2D());
         const seg = (a, c) => {
           if (!paths.length || !ok[a] || !ok[c] || (Z[a] <= 0 && Z[c] <= 0)) return;
           const band = Math.min(BANDS - 1, Math.floor(Math.max(0, (Z[a] + Z[c]) / 2) / span * BANDS * 1.3));
@@ -215,7 +299,8 @@
           if (j + 1 < nr) seg(k, k + nc);
         }
         ctx.lineWidth = 1;
-        for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, 0.10 + q * 0.09); ctx.stroke(paths[q]); }
+        const dim = opt.mode === 'both' ? 0.6 : 1;   // under contours the mesh steps back
+        for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, (0.10 + q * 0.09) * dim); ctx.stroke(paths[q]); }
         // The coast: where the ground crosses sea level, between grid points
         const cp = new Path2D();
         const cross = (a, c) => { const t = Z[a] / (Z[a] - Z[c]); return [X[a] + (X[c] - X[a]) * t, Y[a] + (Y[c] - Y[a]) * t]; };
@@ -233,6 +318,8 @@
         ctx.shadowBlur = 0;
       }
     }
+
+    grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh);
 
     const z = (h) => (opt.raised ? Math.max(0, h) * E : 0);
     // Sea lanes, faint and dashed; then the roads at their own heights
@@ -259,7 +346,11 @@
       ctx.setLineDash([3, 6]); ctx.strokeStyle = rgba(ui, 0.22); ctx.lineWidth = 1; ctx.stroke(lanes); ctx.setLineDash([]);
       const roads = new Path2D();
       for (const r of R.roads) if (near(r.pts)) line(roads, r.pts);
-      ctx.strokeStyle = rgba(look.road || ui, 0.55); ctx.lineWidth = 1.2; ctx.stroke(roads);
+      // Roads stand apart from the contours: wider, brighter, on a dark edge of the screen's own colour
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = rgba(look.ui.bg, 0.75); ctx.lineWidth = 4.2; ctx.stroke(roads);
+      ctx.strokeStyle = rgba(look.road || hi, 0.8); ctx.lineWidth = 2; ctx.stroke(roads);
+      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     }
 
     // Labels never print over each other: the airbases' go down first, then the targets',
@@ -320,5 +411,5 @@
     return { interval: used };
   }
 
-  window.Wire = { projector, heightAt, draw, DEG };
+  window.Wire = { projector, heightAt, draw, gridRef, DEG };
 })();

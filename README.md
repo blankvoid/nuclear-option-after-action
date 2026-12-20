@@ -40,7 +40,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | Click a unit | Select it. **F** follows it, **Esc** lets go |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before) |
-| G | The ground: wireframe, contours, picture, or grid |
+| G | The ground: wireframe + contours, wireframe, contours, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
 | T | Tilt on / off. Right-drag tilts and turns freely |
 | W | Weapons on / off |
@@ -91,10 +91,12 @@ The first time takes a few seconds per map. After that it comes from the browser
 
 **The ground, four ways** (G changes it):
 
-- **WIREFRAME**, the default: the terrain's real heights as a raised mesh, with its coast, roads and sea lanes, runways and airbases by name. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make), the roads and sea lanes from the networks its convoys and ships follow, the airbases and runways from the objects placed in each level. Shapes, heights and names: none of the game's pictures, and nothing big to load. Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
-- **CONTOURS**: the same, with raised contour lines in place of the mesh. Best in the flat looks (Case File reads as a topographic map).
-- **PICTURE**: the map-screen picture, coloured by the look, flat, with faint contours over it.
-- **GRID**: the grid, the coast and faint flat contours.
+- **WIREFRAME + CONTOURS**, the default: the terrain's real heights as a raised mesh with contour lines on it. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make). Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
+- **WIREFRAME**: the mesh alone.
+- **CONTOURS**: the contour lines alone. Best in the flat looks: Case File reads as a topographic map.
+- **PICTURE**: the map-screen picture, coloured by the look, laid over the real heights (MapLibre's own 3D terrain, fed from the same height grid, nothing fetched), with faint contours.
+
+On all four: the coast, the roads (wide and bright, on a dark edge, so they never read as contours), the sea lanes, the targets, runways and airbases, and **the game's own map grid**: 10 km squares lettered A, B, C... from the north and numbered 0, 1, 2... from the west, counted from 80 km out from the map's centre, each split into 1 km squares (sub-rows a to j, sub-columns 0 to 9). Far out the big squares are labelled, close in the small ones, as in the game. The pointer's grid reference shows at the bottom right ("Da75") and a selected unit's on its card. Checked against the game's map of Inverno, where the coast crosses the grid within 40 m of where the game shows it. Heartland and Ignus use the same grid, as far as the game's files show; not yet checked against the game's map.
 
 **Contours** are spaced by what's in view: every 10, 20, 25, 50, 100, 200, 250 or 500 m, whichever gives about 20 lines across most of the land in view (a lone peak doesn't thin them all), with every fifth line heavier. The status line says which.
 
