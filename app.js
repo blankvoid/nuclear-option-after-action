@@ -94,12 +94,14 @@
     map.setPaintProperty('area', 'line-opacity', Math.min(1, a * 2.2));
   }
 
-  // The ground, three ways (G changes it):
-  //  WIRE     the terrain's real heights as a raised wireframe, with its roads, runways
-  //           and airbases: shapes, heights and names from the game, none of its pictures
-  //  PICTURE  the map's pictures, flat, coloured by the look
-  //  GRID     neither
-  const GROUNDS = ['wire', 'picture', 'grid'];
+  // The ground, four ways (G changes it):
+  //  WIRE      the terrain's real heights as a raised wireframe, with its roads, targets,
+  //            runways and airbases: shapes, heights and names from the game, none of its pictures
+  //  CONTOURS  the same, with contour lines instead of the mesh: best for the flat looks
+  //  PICTURE   the map's pictures, flat, coloured by the look, with faint contours
+  //  GRID      the grid with faint flat contours, the targets and airbases
+  const GROUNDS = ['wire', 'contour', 'picture', 'grid'];
+  let contourStep = 0;   // the contour interval last drawn, for the status line
   state.ground = GROUNDS.includes(store.get('ground', 'wire')) ? store.get('ground', 'wire') : 'wire';
   state.exag = store.get('exag', 2);   // heights drawn taller than life, so low flying shows
   let relief = null, groundSig = '';
@@ -181,10 +183,10 @@
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gctx.clearRect(0, 0, innerWidth, innerHeight);
-    if (!terrainMap || state.ground === 'grid') return;
-    Wire.draw(gctx, map, relief, terrainMap, look, {
-      raised: state.ground === 'wire', exag: state.exag, roads: state.ground === 'wire', bases: true, font: look.label,
-    });
+    if (!terrainMap) return;
+    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label });
+    const step = state.ground === 'wire' ? 0 : r.interval;
+    if (step !== contourStep) { contourStep = step; setStatus(); }
   }
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)
@@ -229,7 +231,7 @@
     const placed = [], zoom = map.getZoom();
     // Everything goes through one 3D projection. On the raised wireframe, heights are
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
-    const P = Wire.projector(map), E = state.exag, raised = state.ground === 'wire' && !!relief;
+    const P = Wire.projector(map), E = state.exag, raised = (state.ground === 'wire' || state.ground === 'contour') && !!relief;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
 
     // Wrecks first, under everything
@@ -799,7 +801,8 @@
     if (msg) st.push(msg);
     else if (state.rec) {
       st.push(look.name + ' // ' + look.era + ' · M TO CHANGE');
-      const GW = { wire: 'WIREFRAME · HEIGHTS ×' + state.exag, picture: 'PICTURE', grid: 'GRID ONLY' };
+      const every = contourStep ? 'CONTOURS EVERY ' + contourStep + ' M' : 'CONTOURS';
+      const GW = { wire: 'WIREFRAME · HEIGHTS ×' + state.exag, contour: every + ' · HEIGHTS ×' + state.exag, picture: 'PICTURE' + (contourStep ? ' · ' + every : ''), grid: 'GRID' + (contourStep ? ' · ' + every : '') };
       if (terrainMap && (relief || painted || state.ground === 'grid')) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
       else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');

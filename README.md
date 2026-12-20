@@ -40,7 +40,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | Click a unit | Select it. **F** follows it, **Esc** lets go |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before) |
-| G | The ground: wireframe, picture, or grid only |
+| G | The ground: wireframe, contours, picture, or grid |
 | V | Heights drawn ×1, ×2 or ×4 |
 | T | Tilt on / off. Right-drag tilts and turns freely |
 | W | Weapons on / off |
@@ -61,7 +61,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | `unity.js` | Reads the game's Unity files: textures, meshes, the scene's objects and where they sit, and the settings objects that describe each map |
 | `game.js` | Finds the maps and unit names in your game files, builds each map's layers, and keeps them in the browser |
 | `looks.js` | The looks, and how each one colours the ground |
-| `wire.js` | The raised wireframe, roads, runways and airbases, placed in 3D with the map's own camera |
+| `wire.js` | The raised wireframe, contours, roads, targets, runways and airbases, placed in 3D with the map's own camera |
 | `app.js` | The map (MapLibre), the units drawn on a canvas over it, the timeline and panels |
 | `tools/make_sample.py` | Writes the sample recording |
 
@@ -89,11 +89,16 @@ The first time takes a few seconds per map. After that it comes from the browser
 
 **How it finds the maps:** the way the game does. Every level with a `MapSettings` gives the map's size, its name and the key a recording names it by (`Theater=NuclearOption.Terrain1` is Heartland), its map-screen picture, water depth and ground colour. So it finds all three of today's maps (Heartland, Inverno, Ignus Archipelago) and should find any new or custom map made the same way.
 
-**The ground, three ways** (G changes it):
+**The ground, four ways** (G changes it):
 
 - **WIREFRAME**, the default: the terrain's real heights as a raised mesh, with its coast, roads and sea lanes, runways and airbases by name. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make), the roads and sea lanes from the networks its convoys and ships follow, the airbases and runways from the objects placed in each level. Shapes, heights and names: none of the game's pictures, and nothing big to load. Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
-- **PICTURE**: the map-screen picture, coloured by the look, flat, as before.
-- **GRID ONLY**: neither.
+- **CONTOURS**: the same, with raised contour lines in place of the mesh. Best in the flat looks (Case File reads as a topographic map).
+- **PICTURE**: the map-screen picture, coloured by the look, flat, with faint contours over it.
+- **GRID**: the grid, the coast and faint flat contours.
+
+**Contours** are spaced by what's in view: every 10, 20, 25, 50, 100, 200, 250 or 500 m, whichever gives about 20 lines across most of the land in view (a lone peak doesn't thin them all), with every fifth line heavier. The status line says which.
+
+**Targets**, from the buildings placed in each level, each with its own mark and named when you're close: factories, radar stations, vehicle depots, munitions bunkers, fuel (storage tanks, the refinery), Baftan Dam, and one-offs such as the Orbital Rocket. An airbase's own hangars, shelters, helipads and tower aren't marked: the airbase stands for them. Labels never print over each other: airbases come first, and several targets of one kind close together share a label.
 
 **What PICTURE builds:** four layers per map at up to 4096 px: the map picture's brightness, the water's depth, where the land is, and the ground's colour (from the terrain's own colour tiles where it has them). Each look colours those, which is why changing look takes a moment rather than a rebuild.
 
@@ -125,7 +130,7 @@ Everything runs from this folder: MapLibre and the fonts are in `vendor/`. Nothi
 
 - **The Theatre's moving effects**: its depth-of-field blur, lens flare and style-change wipe.
 - **Live view**, following a game as it's played (for example from the NOTacMap mod).
-- **Bridges, factories and other targets** marked from the game's data, as the airbases are.
+- **Bridges** as targets: the game draws them as part of the terrain, not as buildings of their own.
 - In multiplayer, every player carries a `Pilot`; "you" is the one matching the recording's `Author`. A player who swaps aircraft at spawn isn't counted as shot down, but one who leaves the server mid-flight still would be.
 
 ## Sharing

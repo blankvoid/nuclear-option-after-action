@@ -14,7 +14,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 3;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 4;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -190,6 +190,16 @@
       if (!names[key]) names[key] = e;
       if (!names[b.name]) names[b.name] = e;
     }
+    // The targets' names, now they're known: "radarStation1" is "Radar Station"
+    for (const m of Object.values(maps)) {
+      for (const t of m.targets || []) {
+        const n = [t.key, t.key.replace(/_\d+$/, ''), t.key.replace(/\d+$/, ''), t.key.replace(/\d+$/, '1'), t.go, t.go.replace(/\d+$/, '1')]
+          .map((k) => names[k]).find(Boolean);
+        t.name = t.name || (n && n.name) || '';
+        delete t.go;
+      }
+      m.targets = (m.targets || []).filter((t) => t.name);
+    }
     return { maps, names, made: Date.now() };
   }
 
@@ -223,12 +233,40 @@
         ground.push({ name, vcount: info.vcount, stream: info.stream, stride: info.stream.size / info.vcount, matrix: sc.world(g && g.t) });
       }
     }
-    // Airbases: the name the game shows, and where the base is
-    const bases = [];
-    for (const b of await f.behaviours((b) => scriptOf(f, b) === 'Airbase')) {
-      const name = strings(b.data).find((x) => / /.test(x) && x.length > 3);
-      const p = sc.posOf(b.go);
-      if (name && p) bases.push({ name: name.trim(), x: p[0], y: p[1], z: p[2], go: b.go });
+    // Every script on every object, by object: what each building is and does
+    const roles = new Map(), keys = new Map(), bases = [];
+    for (const b of await f.behaviours(() => true)) {
+      const cls = scriptOf(f, b);
+      if (!cls) continue;
+      if (!roles.has(b.go)) roles.set(b.go, new Set());
+      roles.get(b.go).add(cls);
+      if (cls === 'Building' || cls === 'Bridge') {
+        const k = /<MAP_UNIT>\+\+([\w.-]+)/.exec(new TextDecoder('latin1').decode(b.data));
+        if (k) keys.set(b.go, k[1]);
+        if (cls === 'Bridge') { const nm = strings(b.data).find((x) => / /.test(x) && x.length > 3); if (nm) keys.set(b.go, '=' + nm.trim()); }
+      }
+      // Airbases: the name the game shows, and where the base is
+      if (cls === 'Airbase') {
+        const name = strings(b.data).find((x) => / /.test(x) && x.length > 3);
+        const p = sc.posOf(b.go);
+        if (name && p) bases.push({ name: name.trim(), x: p[0], y: p[1], z: p[2], go: b.go });
+      }
+    }
+    // Targets: what a strike would go for. Not the airbases' own hangars, shelters,
+    // helipads and towers: the airbase stands for those.
+    const targets = [];
+    const KIND = [['Factory', 'factory'], ['Radar', 'radar'], ['VehicleDepot', 'depot'], ['Dam', 'dam'], ['Bridge', 'dam'], ['Rearmer', 'munitions']];
+    for (const [go, rs] of roles) {
+      if (!rs.has('Building') && !rs.has('Bridge')) continue;
+      const goName = sc.nameOf(go).replace(/\s*\(\d+\)$/, '');
+      const key = keys.get(go) || goName;
+      let kind = (KIND.find(([c]) => rs.has(c)) || [])[1];
+      if (!kind) {
+        if (rs.has('Hangar') || rs.has('WarheadStorage') || /tower|helipad|revetment|habitat/i.test(key)) continue;
+        kind = /tank|refiner|fuel/i.test(key) ? 'fuel' : 'other';
+      }
+      const p = sc.posOf(go);
+      if (p) targets.push({ kind, key: key.replace(/^=/, ''), name: key.startsWith('=') ? key.slice(1) : '', go: goName, x: p[0], y: p[1], z: p[2] });
     }
     // Runways: "runwayStart" and "runwayEnd", "runway03_start" and "runway03_end"... in pairs
     const ends = new Map();
@@ -254,7 +292,7 @@
       delete b.go;
     }
     for (const r of runways) r.length = 6;
-    return { ground, bases, runways };
+    return { ground, bases, runways, targets };
   }
 
   // ---------- a map's shape ----------
