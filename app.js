@@ -393,7 +393,7 @@
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
-      if (tl && look.ribbon && (o.kind === 'air' || o.kind === 'heli')) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground);
+      if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground);
       else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
         if (pts.length > 1) {
@@ -431,7 +431,7 @@
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
-      icon(o.kind, x, y, rot);
+      icon(o.kind, x, y, rot, look.ribbon && o.kind === 'air' && flying ? s.roll || 0 : 0);
       ctx.shadowBlur = 0;
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
@@ -506,14 +506,16 @@
     pts.push({ lon: now.lon, lat: now.lat, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
     if (pts.length < 2) return;
     const P = Wire.projector(map), E = state.exag, D = Wire.DEG;
-    // about 7 px each side of the track wherever you are zoomed, but never under 8 m
-    const c = map.getCenter(), a = P(c.lng, c.lat, 0), b = P(c.lng + 100 / D, c.lat, 0);
-    const hw = Math.max(8, 7 / Math.max(1e-6, Math.hypot(b[0] - a[0], b[1] - a[1]) / 100));
+    // As wide as the look's arrow, wingtip to wingtip, wherever it is on screen
+    const span = look.ribbon;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
     const L = [], R = [];
     for (const p of pts) {
       const z = !flying ? baseZ : raised ? Math.max(p.alt, gh(p.lon, p.lat)) * E : Math.max(0, p.alt - ground) * E;
       const h = p.hdg * Math.PI / 180, r = p.roll * Math.PI / 180;
+      const o0 = P(p.lon, p.lat, z), oe = P(p.lon + 50 / D, p.lat, z), on = P(p.lon, p.lat + 50 / D, z);
+      const pxm = Math.max(Math.hypot(oe[0] - o0[0], oe[1] - o0[1]), Math.hypot(on[0] - o0[0], on[1] - o0[1])) / 50;
+      const hw = span / Math.max(1e-6, pxm);   // metres
       const ex = Math.cos(h) * Math.cos(r) * hw, ny = -Math.sin(h) * Math.cos(r) * hw, up = -Math.sin(r) * hw;   // right wing tip
       R.push(P(p.lon + ex / D, p.lat + ny / D, z + up));
       L.push(P(p.lon - ex / D, p.lat - ny / D, z - up));
@@ -557,11 +559,14 @@
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
 
-  function icon(kind, x, y, rot) {
+  function icon(kind, x, y, rot, roll) {
     ctx.save(); ctx.translate(x, y);
     switch (kind) {
       case 'air':   // pointing where it flies, in the look's own shape
-        ctx.rotate(rot); ctx.beginPath();
+        ctx.rotate(rot);
+        // banked: the wings seen edge-on, as the ribbon behind shows them
+        if (roll) ctx.scale(Math.max(0.2, Math.abs(Math.cos(roll * Math.PI / 180))), 1);
+        ctx.beginPath();
         if (look.air === 'dart') { ctx.moveTo(0, -10); ctx.lineTo(4.5, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-4.5, 7); ctx.closePath(); ctx.fill(); }
         else if (look.air === 'delta') { ctx.moveTo(0, -9); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); }
         else if (look.air === 'arrow') { ctx.lineWidth = 2; ctx.moveTo(0, 8); ctx.lineTo(0, -8); ctx.moveTo(-5, -2); ctx.lineTo(0, -8); ctx.lineTo(5, -2); ctx.stroke(); }

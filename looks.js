@@ -17,6 +17,7 @@
     tactical: {
       name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
       selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
+      ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#96dcff', red: '#ff508c', green: '#6effa0', orange: '#ffdc6e', violet: '#c58bff', neutral: '#dcebf5' },
       fx: { scan: 0, grain: 0.08, vignette: 0.7 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
@@ -29,6 +30,7 @@
     slab: {
       name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
       selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
+      ribbon: 7,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#03060b', ui: '#b8cce0', hi: '#f2f8ff', dim: '#5d6f82', panel: 'rgba(8, 14, 22, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#aad7ff', red: '#ff6034', green: '#78f582', orange: '#ffdc78', violet: '#c9a4ff', neutral: '#e1ebf5' },
       fx: { scan: 0, grain: 0.08, vignette: 0.65 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
@@ -65,6 +67,7 @@
     fusion: {
       name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
+      ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffd65c', violet: '#b6a8ff', neutral: '#c8dccd' },
       fx: { scan: 0.12, grain: 0.16, vignette: 0.75 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
@@ -92,6 +95,7 @@
     colour: {
       name: 'COLOUR', era: 'THE GROUND AS IT IS // HOLO TABLE', pitch: 50, bearing: 0,
       selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
+      ribbon: 6,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02070d', ui: '#8fe3ff', hi: '#e6fbff', dim: '#3f6d80', panel: 'rgba(4, 16, 26, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#4aa8ff', red: '#ff4646', green: '#5dff9a', orange: '#ffb347', violet: '#c58bff', neutral: '#b8c4cc' },
       fx: { scan: 0, grain: 0.05, vignette: 0.6 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',
