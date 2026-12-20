@@ -93,7 +93,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks { position: absolute; inset: 0; pointer-events: none; }
 #ticks i { position: absolute; top: 4px; width: 2px; height: 8px; background: var(--red); opacity: .8; }
 #ticks i.blue { background: var(--blue); }
-#speed { width: 56px; }
+#speed { width: 70px; padding: 6px 0; text-align: center; white-space: nowrap; }   /* fits 0.25×, the widest */
 #speedwrap { position: relative; }
 #speeds { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 4px; z-index: 7; }
 #speeds[hidden] { display: none; }
