@@ -13,7 +13,7 @@
   const SIDES = ['blue', 'red', 'green', 'orange', 'violet', 'neutral'];
   for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
-  const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 0, marker: 0, other: 0 };
+  const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 3, marker: 0, other: 0 };
   const WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);
   // Drawn at their own height: everything that flies, gunfire and flares included
   const FLYING = new Set(['air', 'heli', 'missile', 'bomb', 'shell', 'decoy', 'para', 'explosion']);
@@ -480,6 +480,15 @@
         const age = t - o.t0;   // where it went off, in the air or on the ground
         ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2; ctx.globalAlpha = Math.max(0, 1 - age / 3);
         ctx.beginPath(); ctx.arc(tp[0], tp[1], 4 + age * 12, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
+      if (o.kind === 'decoy') {   // a flare: burning white-hot, a warm glow, fading as it burns out
+        const left = o.t1 - t, a = Math.max(0.15, Math.min(1, left / 1.5)), fx = tp[0], fy = tp[1];
+        ctx.globalAlpha = 0.28 * a; ctx.fillStyle = COLOR.orange;
+        ctx.beginPath(); ctx.arc(fx, fy, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = a; ctx.fillStyle = look.ink ? COLOR.orange : '#fffbe8';
+        ctx.beginPath(); ctx.arc(fx, fy, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
         continue;
       }
       const x = tp[0], y = tp[1];
