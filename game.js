@@ -14,7 +14,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 2;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 3;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -166,7 +166,13 @@
         const grid = tiles.length ? Math.max(...tiles.map((t) => t.x)) + 1 : 0;
         if (grid && tiles.length === grid * grid) m.base = { grid, tiles };
       }
-      if (m.tex.picture || m.tex.ground) maps[m.key.toLowerCase()] = m;
+      // Roads: the road network the game's convoys drive, and the sea lanes ships follow
+      const roads = ref(f, v, 40), lanes = ref(f, v, 52);
+      if (roads) m.roads = roads;
+      if (lanes) m.lanes = lanes;
+      progress && progress('LOOKING FOR MAPS · ' + lv.toUpperCase() + ' · GROUND AND AIRBASES');
+      Object.assign(m, await sceneOf(f, scriptOf));
+      if (m.tex.picture || m.tex.ground || m.ground.length) maps[m.key.toLowerCase()] = m;
     }
     progress && progress('READING UNIT NAMES…');
     const res = await open('resources.assets');
@@ -185,6 +191,158 @@
       if (!names[b.name]) names[b.name] = e;
     }
     return { maps, names, made: Date.now() };
+  }
+
+  // From the level's scene: the meshes the ground is made of, the airbases by name, and
+  // their runways (each a start and an end point, named so in the scene)
+  async function sceneOf(f, scriptOf) {
+    const sc = await f.scene();
+    const ground = [];
+    const GROUND = /(quadrant\d+|_x\d+y\d+|island\d+)$/i, NOT = /road|tree|decal|light|water|ocean|cloud|field|farland/i;
+    // Which meshes the scene draws, by file, named in one pass per file
+    const byFile = new Map();
+    for (const mf of sc.meshes) {
+      if (!mf.file || mf.file > f.externals.length) continue;
+      const file = f.externals[mf.file - 1];
+      if (file.startsWith('Library/')) continue;
+      if (!byFile.has(file)) byFile.set(file, []);
+      byFile.get(file).push(mf);
+    }
+    for (const [file, mfs] of byFile) {
+      const mf2 = await open(file);
+      const objs = [...new Set(mfs.map((x) => x.pathId))].map((id) => mf2.object(id)).filter((o) => o && o.classId === 43);
+      const names = await mf2.namesOf(objs);
+      const done = new Set();
+      for (const mf of mfs) {
+        const name = names.get(mf.pathId);
+        if (!name || !GROUND.test(name) || NOT.test(name) || done.has(mf.pathId)) continue;
+        done.add(mf.pathId);
+        const info = await mf2.meshInfo(mf2.object(mf.pathId));
+        if (!info.stream || !info.vcount || info.stream.size % info.vcount) continue;
+        const g = sc.G.get(mf.go);
+        ground.push({ name, vcount: info.vcount, stream: info.stream, stride: info.stream.size / info.vcount, matrix: sc.world(g && g.t) });
+      }
+    }
+    // Airbases: the name the game shows, and where the base is
+    const bases = [];
+    for (const b of await f.behaviours((b) => scriptOf(f, b) === 'Airbase')) {
+      const name = strings(b.data).find((x) => / /.test(x) && x.length > 3);
+      const p = sc.posOf(b.go);
+      if (name && p) bases.push({ name: name.trim(), x: p[0], y: p[1], z: p[2], go: b.go });
+    }
+    // Runways: "runwayStart" and "runwayEnd", "runway03_start" and "runway03_end"... in pairs
+    const ends = new Map();
+    for (const [go, g] of sc.G) {
+      const mm = /^(.*?)_?(start|end)$/i.exec(g.name || '');
+      if (!mm || !/runway/i.test(g.name)) continue;
+      const key = sc.fatherOf(go) + '|' + mm[1].toLowerCase();
+      const e = ends.get(key) || {};
+      e[mm[2].toLowerCase()] = sc.posOf(go);
+      e.father = sc.fatherOf(go);
+      ends.set(key, e);
+    }
+    const runways = [];
+    for (const e of ends.values()) if (e.start && e.end) runways.push([e.start[0], e.start[1], e.start[2], e.end[0], e.end[1], e.end[2], e.father]);
+    // A base's label goes at the middle of its own runways, or of its buildings if it has none
+    for (const b of bases) {
+      const mine = runways.filter((r) => r[6] === b.go || sc.ancestors(r[6]).includes(b.go));
+      let pts = mine.map((r) => [(r[0] + r[3]) / 2, (r[2] + r[5]) / 2]);
+      if (!pts.length) {
+        for (const [go] of sc.G) if (sc.ancestors(go).includes(b.go)) { const p = sc.posOf(go); if (p) pts.push([p[0], p[2]]); }
+      }
+      if (pts.length) { b.x = pts.reduce((s, p) => s + p[0], 0) / pts.length; b.z = pts.reduce((s, p) => s + p[1], 0) / pts.length; }
+      delete b.go;
+    }
+    for (const r of runways) r.length = 6;
+    return { ground, bases, runways };
+  }
+
+  // ---------- a map's shape ----------
+  // The ground's height on a grid (metres, at most 1024 points across), from the meshes
+  // the game draws it with; and the roads and sea lanes as lines with their heights.
+  const shaped = new Map();
+  async function relief(m, progress) {
+    const key = 'relief:' + m.key + ':' + (index && index.stamp);
+    if (shaped.has(key)) return shaped.get(key);
+    const job = (async () => {
+      const cached = await dbGet(key);
+      if (cached) return cached;
+      if (!source || !m.ground) return null;
+      const R = await buildRelief(m, progress);
+      await dbPut(key, R);
+      return R;
+    })();
+    shaped.set(key, job);
+    job.catch(() => shaped.delete(key));
+    return job;
+  }
+
+  async function buildRelief(m, progress) {
+    const N = 1024, a = m.size[0] / m.size[1];
+    const w = a >= 1 ? N : Math.round(N * a), h = a >= 1 ? Math.round(N / a) : N;
+    const sum = new Float32Array(w * h), cnt = new Uint16Array(w * h);
+    const hx = m.size[0] / 2, hz = m.size[1] / 2;
+    let k = 0;
+    for (const g of m.ground) {
+      progress && progress('BUILDING ' + m.name + ' · GROUND ' + (++k) + '/' + m.ground.length);
+      const buf = await source.read(g.stream.path, g.stream.offset, g.stream.size);
+      const dv = new DataView(buf), M = g.matrix;
+      for (let i = 0; i < g.vcount; i++) {
+        const o = i * g.stride;
+        const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
+        const wx = M[0] * x + M[1] * y + M[2] * z + M[3];
+        const wy = M[4] * x + M[5] * y + M[6] * z + M[7];
+        const wz = M[8] * x + M[9] * y + M[10] * z + M[11];
+        const c = Math.floor((wx + hx) / m.size[0] * w), r = Math.floor((hz - wz) / m.size[1] * h);
+        if (c < 0 || r < 0 || c >= w || r >= h) continue;
+        sum[r * w + c] += wy; cnt[r * w + c]++;
+      }
+    }
+    const H = new Float32Array(w * h).fill(NaN);
+    for (let i = 0; i < H.length; i++) if (cnt[i]) H[i] = sum[i] / cnt[i];
+    // Gaps between vertices take their neighbours' height; past the last mesh is open sea
+    for (let pass = 0; pass < 4; pass++) {
+      const next = H.slice();
+      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+        const i = r * w + c;
+        if (!Number.isNaN(H[i])) continue;
+        let s = 0, n = 0;
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const rr = r + dr, cc = c + dc;
+          if (rr >= 0 && cc >= 0 && rr < h && cc < w && !Number.isNaN(H[rr * w + cc])) { s += H[rr * w + cc]; n++; }
+        }
+        if (n) next[i] = s / n;
+      }
+      H.set(next);
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < H.length; i++) { if (Number.isNaN(H[i])) H[i] = -50; lo = Math.min(lo, H[i]); hi = Math.max(hi, H[i]); }
+    progress && progress('BUILDING ' + m.name + ' · ROADS');
+    const lines = async (ref) => {
+      if (!ref) return [];
+      const f = await open(ref.file), o = f.object(ref.pathId);
+      if (!o) return [];
+      const [b] = await f.behaviours((x) => x.object === o);
+      return b ? roadNetwork(b.data) : [];
+    };
+    return { w, h, heights: H, lo, hi, roads: await lines(m.roads), lanes: await lines(m.lanes) };
+  }
+
+  // A RoadNetworkSO: a count, then per road its bounds (centre, radius), two numbers, a
+  // type, its points (x, height, z) and one number more
+  function roadNetwork(u8) {
+    const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
+    let p = 0;
+    const n = v.getInt32(p, true); p += 4;
+    for (let i = 0; i < n && p + 32 <= v.byteLength; i++) {
+      const type = v.getInt32(p + 24, true), k = v.getInt32(p + 28, true); p += 32;
+      if (k < 0 || p + k * 12 + 4 > v.byteLength) break;
+      const pts = new Float32Array(k * 3);
+      for (let j = 0; j < k * 3; j++) pts[j] = v.getFloat32(p + j * 4, true);
+      p += k * 12 + 4;
+      out.push({ type, pts });
+    }
+    return out;
   }
 
   function mapFor(theater) {
@@ -347,5 +505,5 @@
     return L;
   }
 
-  window.Game = { init, setFolder, forget, mapFor, layers, names, ready, status, blurGrey, hasSource: () => !!source };
+  window.Game = { init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, hasSource: () => !!source };
 })();

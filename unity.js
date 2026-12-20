@@ -138,6 +138,15 @@
         i = j;
       }
     }
+    // The names of many objects at once (every named object starts with its name)
+    async namesOf(objects) {
+      const out = new Map();
+      await this.each(objects, 260, (o, buf) => {
+        const r = new Reader(buf), n = r.i32();
+        out.set(Number(o.pathId), n > 0 && n < 250 ? new TextDecoder().decode(new Uint8Array(buf, 4, n)) : '');
+      });
+      return out;
+    }
     async textures() {
       const out = [];
       await this.each(this.objects.filter((o) => o.classId === TEXTURE2D), 260, (o, buf) => {
@@ -151,11 +160,11 @@
       const out = [];
       await this.each(this.objects.filter((o) => o.classId === MONOBEHAVIOUR), 0, (o, buf) => {
         const r = new Reader(buf);
-        r.skip(12); r.u8(); r.align();
+        r.i32(); const go = Number(r.i64()); r.u8(); r.align();
         const file = r.i32(), pathId = r.i64();
         let name = '';
         try { name = r.str(); } catch (e) { return; }
-        const b = { object: o, name, script: { file, pathId }, data: new Uint8Array(buf, r.p) };
+        const b = { object: o, go, name, script: { file, pathId }, data: new Uint8Array(buf, r.p) };
         if (!filter || filter(b)) out.push(b);
       });
       return out;
@@ -193,6 +202,79 @@
       }
       return t;
     }
+    // The scene's objects: their names, where they are (world position, from the chain
+    // of transforms up to the root) and which mesh each draws.
+    async scene() {
+      const T = new Map(), G = new Map(), meshes = [];
+      await this.each(this.objects.filter((o) => o.classId === 1 || o.classId === 4 || o.classId === 33 || o.classId === 224), 0, (o, buf) => {
+        const r = new Reader(buf), id = Number(o.pathId);
+        try {
+          if (o.classId === 1) {
+            const n = r.i32(); r.skip(n * 12); r.u32();
+            G.set(id, Object.assign(G.get(id) || {}, { name: r.str() }));
+          } else if (o.classId === 33) {
+            r.i32(); const go = Number(r.i64()); const file = r.i32(), pathId = Number(r.i64());
+            meshes.push({ go, file, pathId });
+          } else {
+            r.i32(); const go = Number(r.i64());
+            const q = [r.f32(), r.f32(), r.f32(), r.f32()], p = [r.f32(), r.f32(), r.f32()], sc = [r.f32(), r.f32(), r.f32()];
+            const nc = r.i32(); r.skip(nc * 12); r.i32(); const father = Number(r.i64());
+            T.set(id, { go, q, p, s: sc, father });
+            G.set(go, Object.assign(G.get(go) || {}, { t: id }));
+          }
+        } catch (e) { /* one we can't read */ }
+      });
+      const memo = new Map();
+      // 3x4 world matrix of a transform, row-major [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz]
+      const world = (tid) => {
+        if (memo.has(tid)) return memo.get(tid);
+        const t = T.get(tid);
+        if (!t) return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+        const [x, y, z, w] = t.q, [sx, sy, sz] = t.s;
+        const L = [
+          (1 - 2 * (y * y + z * z)) * sx, (2 * (x * y - z * w)) * sy, (2 * (x * z + y * w)) * sz, t.p[0],
+          (2 * (x * y + z * w)) * sx, (1 - 2 * (x * x + z * z)) * sy, (2 * (y * z - x * w)) * sz, t.p[1],
+          (2 * (x * z - y * w)) * sx, (2 * (y * z + x * w)) * sy, (1 - 2 * (x * x + y * y)) * sz, t.p[2],
+        ];
+        const P = T.has(t.father) ? world(t.father) : null, M = P ? mul(P, L) : L;
+        memo.set(tid, M);
+        return M;
+      };
+      const ancestors = (go) => { const out = []; let g = G.get(go), t = g && T.get(g.t); while (t && T.get(t.father)) { t = T.get(t.father); out.push(t.go); } return out; };
+      const fatherOf = (go) => { const g = G.get(go), t = g && T.get(g.t); const f = t && T.get(t.father); return f ? f.go : null; };
+      const posOf = (go) => { const g = G.get(go), M = g ? world(g.t) : null; return M ? [M[3], M[7], M[11]] : null; };
+      return { T, G, meshes, world, posOf, fatherOf, ancestors, nameOf: (go) => (G.get(go) || {}).name || '' };
+    }
+
+    // What a Mesh needs for its shape: name, vertex count, bounds, and where its vertex
+    // data is streamed from. Reads only its start and end, not the (big) index buffer.
+    async meshInfo(o) {
+      const head = new Reader(await this.source.read(this.name, o.start, Math.min(o.size, 4096)));
+      const name = head.str();
+      const subs = head.i32();
+      let vcount = 0;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < subs && i < 64; i++) {
+        head.skip(16); const first = head.u32(), n = head.u32();
+        const c = [head.f32(), head.f32(), head.f32()], e = [head.f32(), head.f32(), head.f32()];
+        vcount = Math.max(vcount, first + n);
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c[k] - e[k]); hi[k] = Math.max(hi[k], c[k] + e[k]); }
+      }
+      // m_StreamData is the last field: offset (8), size (4), then the .resS file's name
+      const tailLen = Math.min(o.size, 512);
+      const tail = new Uint8Array(await this.source.read(this.name, o.start + o.size - tailLen, tailLen));
+      const txt = new TextDecoder('latin1').decode(tail);
+      const at = txt.lastIndexOf('.resS');
+      let stream = null;
+      if (at > 0) {
+        let s = at; while (s > 0 && tail[s - 1] >= 0x20 && tail[s - 1] < 0x7f) s--;
+        const v = new DataView(tail.buffer);
+        const len = v.getInt32(s - 4, true);
+        const path = txt.slice(s, s + len);
+        if (path.endsWith('.resS')) stream = { offset: Number(v.getBigUint64(s - 16, true)), size: v.getUint32(s - 8, true), path: path.split('/').pop() };
+      }
+      return { name, vcount, lo, hi, stream };
+    }
     // A MonoBehaviour's own fields, after its name, and the class name of its script
     async behaviour(o, scriptName) {
       const buf = await this.raw(o);
@@ -201,6 +283,16 @@
       const name = r.str();
       return { name, script: scriptName, data: new Uint8Array(buf, r.p), view: new DataView(buf, r.p) };
     }
+  }
+
+  function mul(A, B) {   // 3x4 by 3x4, as 4x4 with a last row of 0 0 0 1
+    const o = new Array(12);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        o[r * 4 + c] = A[r * 4] * B[c] + A[r * 4 + 1] * B[4 + c] + A[r * 4 + 2] * B[8 + c] + (c === 3 ? A[r * 4 + 3] : 0);
+      }
+    }
+    return o;
   }
 
   // ---------- texture formats ----------

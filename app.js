@@ -14,7 +14,6 @@
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 0, marker: 0, other: 0 };
   const WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);
-  const ALT_EXAGGERATION = 2.5;   // stalks are drawn taller than life, so low flying still shows
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('aar.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -65,7 +64,6 @@
   // Theatre's styles). Without the game's files the fight sits on the grid.
   let terrainMap = null, layers = null, painted = null, paintJob = 0;
   state.look = Looks.LOOKS[store.get('look', 'tactical')] ? store.get('look', 'tactical') : 'tactical';
-  state.terrain = store.get('terrain', true);
   let look = Looks.get(state.look);
 
   function shownName(o) {
@@ -96,20 +94,39 @@
     map.setPaintProperty('area', 'line-opacity', Math.min(1, a * 2.2));
   }
 
+  // The ground, three ways (G changes it):
+  //  WIRE     the terrain's real heights as a raised wireframe, with its roads, runways
+  //           and airbases: shapes, heights and names from the game, none of its pictures
+  //  PICTURE  the map's pictures, flat, coloured by the look
+  //  GRID     neither
+  const GROUNDS = ['wire', 'picture', 'grid'];
+  state.ground = GROUNDS.includes(store.get('ground', 'wire')) ? store.get('ground', 'wire') : 'wire';
+  state.exag = store.get('exag', 2);   // heights drawn taller than life, so low flying shows
+  let relief = null, groundSig = '';
+
   async function loadTerrain(rec) {
     terrainMap = Game.mapFor(rec.meta.Theater);
-    layers = null; painted = null;
+    layers = null; painted = null; relief = null; groundSig = '';
     showGround();
     if (!terrainMap) return;
-    try { layers = await Game.layers(terrainMap, (m) => setStatus(m)); }
-    catch (e) { console.error(e); setStatus('COULD NOT BUILD THE TERRAIN: ' + e.message); }
+    try { relief = await Game.relief(terrainMap, (m) => setStatus(m)); }
+    catch (e) { console.error(e); setStatus('COULD NOT READ THE GROUND: ' + e.message); }
+    if (state.rec !== rec) return;
+    groundSig = ''; setStatus();
+    if (state.ground === 'picture') await loadPicture(rec);
+  }
+  async function loadPicture(rec) {
+    if (!layers && terrainMap) {
+      try { layers = await Game.layers(terrainMap, (m) => setStatus(m)); }
+      catch (e) { console.error(e); setStatus('COULD NOT BUILD THE PICTURE: ' + e.message); }
+    }
     if (state.rec === rec) await paintGround();
   }
 
-  // Recolours the map's layers in the current look; a moment's work, so it waits a frame
+  // Recolours the map's pictures in the current look; a moment's work, so it waits a frame
   async function paintGround() {
     const job = ++paintJob;
-    if (!layers || !state.terrain) { painted = null; showGround(); return; }
+    if (!layers || state.ground !== 'picture') { painted = null; showGround(); return; }
     setStatus('DRAWING ' + terrainMap.name + ' · ' + look.name + '…');
     await new Promise((r) => setTimeout(r, 30));
     if (job !== paintJob) return;
@@ -124,6 +141,7 @@
       map.addSource('ground', { type: 'canvas', canvas: painted, animate: false, coordinates: [[-x, y], [x, y], [x, -y], [-x, -y]] });
       map.addLayer({ id: 'ground', type: 'raster', source: 'ground', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'grid-minor');
     }
+    groundSig = '';
     styleGrid();
     setStatus();
   }
@@ -133,15 +151,40 @@
     styleScreen();
     if (state.tilt) map.easeTo({ pitch: look.pitch || 0, bearing: look.bearing || 0, duration: 700 });
     else map.easeTo({ bearing: look.bearing || 0, duration: 700 });
+    groundSig = '';
     paintGround();
   }
   function cycleLook(back) {
     const o = Looks.ORDER, i = o.indexOf(state.look);
     setLook(o[(i + (back ? o.length - 1 : 1)) % o.length]);
   }
-  function toggleGround() {
-    state.terrain = !state.terrain; store.set('terrain', state.terrain);
-    paintGround();
+  function cycleGround() {
+    state.ground = GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length];
+    store.set('ground', state.ground);
+    groundSig = '';
+    if (state.ground === 'picture' && state.rec) loadPicture(state.rec);
+    else paintGround();
+  }
+  function cycleExag() {
+    const E = [1, 2, 4];
+    state.exag = E[(E.indexOf(state.exag) + 1) % E.length];
+    store.set('exag', state.exag); groundSig = ''; setStatus();
+  }
+
+  // The wireframe, roads and airbases, on their own canvas under the units. Drawn again
+  // only when the camera, the look or the ground changes, not every frame.
+  const gcv = $('groundcv'), gctx = gcv.getContext('2d');
+  function drawGround() {
+    const c = map.getCenter();
+    const sig = [c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), innerWidth, innerHeight, state.look, state.ground, state.exag, !!relief, !!terrainMap].join();
+    if (sig === groundSig) return;
+    groundSig = sig;
+    gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (!terrainMap || state.ground === 'grid') return;
+    Wire.draw(gctx, map, relief, terrainMap, look, {
+      raised: state.ground === 'wire', exag: state.exag, roads: state.ground === 'wire', bases: true, font: look.label,
+    });
   }
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)
@@ -165,17 +208,15 @@
   let dpr = 1;
   function resize() {
     dpr = window.devicePixelRatio || 1;
-    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-    cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+    for (const c of [cv, $('groundcv')]) {
+      c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+      c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
+    }
+    groundSig = '';
   }
   addEventListener('resize', resize); resize();
 
   function sideColor(o) { return COLOR[o.disp || o.side] || COLOR.neutral; }
-
-  // How many screen pixels a metre of altitude gets at this point and zoom
-  function pxPerMetre(lat) {
-    return (512 * Math.pow(2, map.getZoom())) / (40075016.686 * Math.cos(lat * Math.PI / 180));
-  }
 
   let shown = [];   // what was drawn this frame, for clicking: {o, x, y}
   function draw() {
@@ -185,15 +226,18 @@
     const rec = state.rec;
     if (!rec) return;
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
-    const lift = Math.sin(pitch) * ALT_EXAGGERATION;
     const placed = [], zoom = map.getZoom();
+    // Everything goes through one 3D projection. On the raised wireframe, heights are
+    // above the sea, like the ground's; on a flat picture or grid, above the ground.
+    const P = Wire.projector(map), E = state.exag, raised = state.ground === 'wire' && !!relief;
+    const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
 
     // Wrecks first, under everything
     for (const o of rec.objects) {
       if (o.destroyedAt === null || o.destroyedAt > t || WEAPON.has(o.kind)) continue;
       const s = ACMI.stateAt(o, Math.min(o.destroyedAt, o.t1)) || lastState(o);
       if (!s) continue;
-      const p = map.project([s.lon, s.lat]);
+      const pp = P(s.lon, s.lat, raised ? gh(s.lon, s.lat) * E : 0), p = { x: pp[0], y: pp[1] };
       const age = t - o.destroyedAt;
       ctx.strokeStyle = sideColor(o); ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5;
       cross(p.x, p.y, 5);
@@ -210,12 +254,15 @@
       if (o.destroyedAt !== null && o.destroyedAt <= t && !WEAPON.has(o.kind)) continue;
       const s = ACMI.stateAt(o, t);
       if (!s) continue;
-      const g = map.project([s.lon, s.lat]);
-      const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'para';
-      // Stalks stand on the ground, so they show height above it, not above the sea:
-      // on Inverno a parked aircraft is 1,100 m above sea level.
-      const ground = flying ? groundAt(o, t, s.alt) : 0;
-      const h = flying ? Math.max(0, s.alt - ground) * pxPerMetre(s.lat) * lift : 0;
+      const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'para' || o.kind === 'explosion';
+      // Stalks stand on the ground, so they show height above it: on Inverno a parked
+      // aircraft is 1,100 m above sea level.
+      let ground, baseZ, topZ;
+      if (raised) { ground = gh(s.lon, s.lat); baseZ = ground * E; topZ = (flying ? Math.max(s.alt, ground) : ground) * E; }
+      else { ground = flying ? groundAt(o, t, s.alt, s.lon, s.lat) : 0; baseZ = 0; topZ = flying ? Math.max(0, s.alt - ground) * E : 0; }
+      const gp = P(s.lon, s.lat, baseZ), tp = P(s.lon, s.lat, topZ);
+      if (!gp[2] || !tp[2]) continue;
+      const g = { x: gp[0], y: gp[1] }, h = o.kind === 'explosion' ? 0 : gp[1] - tp[1];
       const col = sideColor(o);
 
       // trail, lifted to its own altitude
@@ -226,13 +273,14 @@
           ctx.strokeStyle = col; ctx.lineWidth = WEAPON.has(o.kind) ? 1.2 : 1.5;
           ctx.beginPath();
           for (let i = 0; i < pts.length; i++) {
-            const q = map.project(pts[i]);
-            const qa = flying ? Math.max(0, altAtIndex(o, t - tl, i) - ground) * pxPerMetre(pts[i][1]) * lift : 0;
+            const a = altAtIndex(o, t - tl, i);
+            const qz = !flying ? baseZ : raised ? Math.max(a, gh(pts[i][0], pts[i][1])) * E : Math.max(0, a - ground) * E;
+            const q = P(pts[i][0], pts[i][1], qz);
             ctx.globalAlpha = 0.15 + 0.6 * (i / pts.length);
-            if (i) { ctx.lineTo(q.x, q.y - qa); ctx.stroke(); ctx.beginPath(); }
-            ctx.moveTo(q.x, q.y - qa);
+            if (i) { ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.beginPath(); }
+            ctx.moveTo(q[0], q[1]);
           }
-          ctx.lineTo(g.x, g.y - h); ctx.stroke();
+          ctx.lineTo(tp[0], tp[1]); ctx.stroke();
           ctx.globalAlpha = 1;
         }
       }
@@ -246,12 +294,12 @@
       }
 
       if (o.kind === 'explosion') {   // a flash that spreads and fades over three seconds
-        const age = t - o.t0, ea = 0;   // no height above ground to stand it on, so it flashes on the map
+        const age = t - o.t0;   // where it went off, in the air or on the ground
         ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2; ctx.globalAlpha = Math.max(0, 1 - age / 3);
-        ctx.beginPath(); ctx.arc(g.x, g.y - ea, 4 + age * 12, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(tp[0], tp[1], 4 + age * 12, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
         continue;
       }
-      const x = g.x, y = g.y - h;
+      const x = tp[0], y = tp[1];
       const rot = (s.hdg - bearing) * Math.PI / 180;
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
@@ -301,11 +349,12 @@
   }
 
   // The ground's height under something flying: its altitude less its height above
-  // ground (AGL), when the recording has it. Weapons and parachutists have no AGL of
-  // their own, so they take the ground under whoever launched them, or ejected.
-  function groundAt(o, t, alt) {
+  // ground (AGL), when the recording has it; else the map's own heights. Without either,
+  // weapons and parachutists take the ground under whoever launched them, or ejected.
+  function groundAt(o, t, alt, lon, lat) {
     const agl = ACMI.valueAt(o, 'AGL', t);
     if (agl !== null && agl !== '') return alt - +agl;
+    if (relief && lon !== undefined) return Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
     if (o._ground === undefined) {
       o._ground = 0;
       const p = o.shooter || o.ejectedFrom;
@@ -616,6 +665,7 @@
       const s = ACMI.stateAt(state.selected, state.t);
       if (s) map.jumpTo({ center: [s.lon, s.lat] });
     }
+    drawGround();
     draw();
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
@@ -694,7 +744,8 @@
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
-    else if (k === 'g' || k === 'G') toggleGround();
+    else if (k === 'g' || k === 'G') cycleGround();
+    else if (k === 'v' || k === 'V') cycleExag();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
     else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
@@ -748,9 +799,9 @@
     if (msg) st.push(msg);
     else if (state.rec) {
       st.push(look.name + ' // ' + look.era + ' · M TO CHANGE');
-      if (terrainMap && painted) st.push(terrainMap.name);
-      else if (terrainMap && !state.terrain) st.push(terrainMap.name + ' · GRID ONLY · G FOR THE GROUND');
-      else if (terrainMap && !layers && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
+      const GW = { wire: 'WIREFRAME · HEIGHTS ×' + state.exag, picture: 'PICTURE', grid: 'GRID ONLY' };
+      if (terrainMap && (relief || painted || state.ground === 'grid')) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
+      else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');

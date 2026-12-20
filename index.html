@@ -10,6 +10,7 @@
 </head>
 <body>
 <div id="map"></div>
+<canvas id="groundcv"></canvas>
 <canvas id="units"></canvas>
 <div class="fx" id="fx-scan"></div>
 <div class="fx" id="fx-grain"></div>
@@ -70,7 +71,8 @@
     <tr><td>Esc</td><td>Let go of it</td></tr>
     <tr><td>Home</td><td>Frame the whole fight</td></tr>
     <tr><td>M</td><td>Next look (Shift: the one before)</td></tr>
-    <tr><td>G</td><td>Ground on / off (grid only)</td></tr>
+    <tr><td>G</td><td>Ground: wireframe / picture / grid only</td></tr>
+    <tr><td>V</td><td>Heights ×1 / ×2 / ×4</td></tr>
     <tr><td>T</td><td>Tilt on / off</td></tr>
     <tr><td>W</td><td>Show weapons on / off</td></tr>
     <tr><td>L</td><td>Labels on / off</td></tr>
@@ -88,6 +90,7 @@
 <script src="unity.js"></script>
 <script src="game.js"></script>
 <script src="looks.js"></script>
+<script src="wire.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

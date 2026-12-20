@@ -11,8 +11,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ui); }
 body { font-family: var(--font); letter-spacing: .06em; font-size: 13px; }
 h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; letter-spacing: .12em; }
-#map, #units { position: absolute; inset: 0; }
+#map, #units, #groundcv { position: absolute; inset: 0; }
 #units { pointer-events: none; z-index: 2; }
+#groundcv { pointer-events: none; z-index: 1; }
 .maplibregl-canvas { outline: 0; }
 .maplibregl-ctrl-attrib { display: none; }
 
