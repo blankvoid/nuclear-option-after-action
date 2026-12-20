@@ -268,7 +268,7 @@
     const objs = Array.isArray(M.objectives) ? M.objectives : arr(M.objectives && M.objectives.Objectives);
     for (const o of objs) {
       if (!o) continue;
-      const ob = { id: o.UniqueName || o.objectiveName || '', name: o.DisplayName || o.UniqueName || o.objectiveName || '', type: o.Type || (o.positionTrigger ? 'Position' : 'Objective'), faction: o.Faction || '', hidden: !!o.Hidden, spots: [] };
+      const ob = { id: o.UniqueName || o.objectiveName || '', name: o.DisplayName || o.UniqueName || o.objectiveName || '', type: (typeof o.Type === 'string' && o.Type) || (o.positionTrigger ? 'Position' : 'Objective'), faction: o.Faction || '', hidden: !!o.Hidden, spots: [] };
       for (const u of arr(o.targetUnits)) ob.spots.push(unitSpot(u));
       for (const t of arr(o.targets)) ob.spots.push(Object.assign(unitSpot(t.TargetUnit), { r: t.Range || 0 }));
       for (const b of arr(o.targetAirbases)) ob.spots.push({ base: b });

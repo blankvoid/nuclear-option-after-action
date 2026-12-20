@@ -165,7 +165,8 @@
   };
   // "DESTROY · TBM LAUNCHERS", not "DESTROY · DESTROY TBM LAUNCHERS"
   function say(ob) {
-    const verb = TYPE_SAY[ob.type] || ob.type.toUpperCase();
+    // (newer missions number their types, which say nothing to the reader)
+    const verb = TYPE_SAY[ob.type] || (typeof ob.type === 'string' && ob.type ? ob.type.toUpperCase() : 'OBJECTIVE');
     let n = (ob.name || '').toUpperCase().replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
     if (!n || /^(AIRBASE|FACTION ?SCORE)$/.test(n)) return verb;
     return verb + ' · ' + n;
