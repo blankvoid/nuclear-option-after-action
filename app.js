@@ -33,7 +33,10 @@
   // ---------- map ----------
   const map = new maplibregl.Map({
     container: 'map',
-    style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#02070d' } }] },
+    // its background is see-through: the page behind gives the look's colour. (Painted
+    // onto the 3D terrain, a colour would be kept in tiles it has drawn, and a change of
+    // look would leave patches of the old one.)
+    style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }] },
     center: [0, 0], zoom: 8, pitch: 50, maxPitch: 75, attributionControl: false, dragRotate: true,
   });
   map.on('load', () => { addGrid([[-1, -1], [1, 1]]); boot(); });
@@ -87,7 +90,6 @@
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     document.body.classList.toggle('ink', !!look.ink);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
-    if (map.getLayer('bg')) map.setPaintProperty('bg', 'background-color', u.bg);
     if (map.getLayer('grid-minor')) {
       for (const id of ['grid-minor', 'grid-major', 'area']) map.setPaintProperty(id, 'line-color', look.grid[0]);
     }
@@ -217,7 +219,7 @@
       if (f) {
         f.width = cv.width; f.height = cv.height;
         const g = f.getContext('2d');
-        g.clearRect(0, 0, f.width, f.height);
+        g.fillStyle = look.ui.bg; g.fillRect(0, 0, f.width, f.height);   // the map's own is see-through
         g.drawImage(map.getCanvas(), 0, 0, f.width, f.height);
         g.drawImage($('groundcv'), 0, 0, f.width, f.height);
         g.drawImage(cv, 0, 0, f.width, f.height);
@@ -292,7 +294,7 @@
   // A button held on the map counts too: a drag isn't "active" until it has moved a few
   // pixels, and a camera move in that moment resets it, so it would never start.
   let buttonsDown = 0;
-  map.getCanvasContainer().addEventListener('mousedown', () => { buttonsDown++; });
+  map.getCanvasContainer().addEventListener('mousedown', () => { if (!turning) buttonsDown++; });   // (a turn about a followed plane is its own)
   window.addEventListener('mouseup', () => { buttonsDown = 0; });
   window.addEventListener('blur', () => { buttonsDown = 0; });
   function userMoving() {
@@ -916,9 +918,9 @@
     const on = !!(state.follow && state.selected);
     if (on === followWheel) return;
     followWheel = on;
-    if (on) { map.scrollZoom.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
+    if (on) { map.scrollZoom.disable(); map.dragRotate.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
     else {
-      map.scrollZoom.enable();
+      map.scrollZoom.enable(); map.dragRotate.enable(); turning = null;
       // back to the ground under the middle (MapLibre's own, where it has the heights),
       // with the camera left exactly where it is, so letting go doesn't move the view
       if (draped && map.setCenterClampedToGround) {
@@ -927,6 +929,22 @@
       }
     }
   }
+  // And a right-drag (or Ctrl+left) turns and tilts about it, at MapLibre's own rates,
+  // put into the follow's own camera move so nothing cuts it short
+  let turning = null, turnBy = { bearing: 0, pitch: 0 };
+  map.getCanvasContainer().addEventListener('mousedown', (e) => {
+    if (!followWheel || !(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+    turning = { x: e.clientX, y: e.clientY };
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  window.addEventListener('mousemove', (e) => {
+    if (!turning) return;
+    turnBy.bearing += (e.clientX - turning.x) * 0.8;
+    turnBy.pitch += (e.clientY - turning.y) * -0.5;
+    turning = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('mouseup', () => { turning = null; });
+  map.getCanvasContainer().addEventListener('contextmenu', (e) => { if (followWheel) e.preventDefault(); });
   map.getCanvasContainer().addEventListener('wheel', (e) => {
     if (!followWheel) return;
     e.preventDefault();
@@ -975,6 +993,12 @@
         const want = Math.max(s.alt, relief && terrainMap ? Wire.heightAt(relief, terrainMap, s.lon, s.lat) : 0, 0) * state.exag;
         if (map.getCenterElevation) to.elevation = map.getCenterElevation() + (want - map.getCenterElevation()) * k;
         if (followZoom !== null) { to.zoom = z + (followZoom - z) * k; if (Math.abs(followZoom - to.zoom) < 0.01) followZoom = null; }
+        if (turnBy.bearing || turnBy.pitch) {
+          to.bearing = map.getBearing() + turnBy.bearing;
+          to.pitch = Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + turnBy.pitch));
+          turnBy = { bearing: 0, pitch: 0 };
+          tilt = null;   // a look's tilt glide gives way to your hand
+        }
         map.jumpTo(to);
       }
       followAt = now;
