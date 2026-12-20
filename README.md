@@ -40,6 +40,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. Dragging or **Esc** lets go of it; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before) |
+| C | The map grid's letters and numbers, on or off (or the **A1** button) |
 | N | Turn the map north (or click the compass by the speed, which turns with the map) |
 | D | Demo: the looks take turns by themselves, a new one every 5 s |
 | G | The ground: wireframe + contours, wireframe, contours, or picture |

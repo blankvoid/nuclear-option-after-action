@@ -98,46 +98,73 @@
 
   // Marching squares over what's in view. Each level's lines sit at that height when
   // raised. Returns the interval used, or 0 when there's no land in view.
-  function contours(ctx, map, R, m, P, look, raised, E, faint, coast) {
-    const V = inView(map, R, m, 320);
-    if (!V) return 0;
-    const S = smooth(R), { cs, rs } = V, nc = cs.length, nr = rs.length;
-    const Z = new Float32Array(nc * nr);
-    const land = [];
-    for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
-      const v = S[rs[j] * R.w + cs[i]];
-      Z[j * nc + i] = v;
-      if (v > 0 && ((i | j) & 3) === 0) land.push(v);
-    }
-    const I = interval(land), big = I * 5;
-    if (!I) return 0;
-    const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D();
-    const pt = (ci, rj, level) => P(lonOf(R, m, ci), latOf(R, m, rj), raised ? level * E : 0);
-    const edge = (za, zb, ca, ra, cb, rb, level) => {
-      const t = (level - za) / (zb - za);
-      return pt(ca + (cb - ca) * t, ra + (rb - ra) * t, level);
-    };
-    for (let j = 0; j + 1 < nr; j++) {
-      for (let i = 0; i + 1 < nc; i++) {
-        const k = j * nc + i;
-        const a = Z[k], b = Z[k + 1], c = Z[k + nc + 1], d = Z[k + nc];
+  // Contour lines are the same whichever way you look at them: they're traced once, in
+  // blocks of the height grid, and kept (as grid positions and heights), so moving the
+  // camera only has to project them. A block is BLOCK points of the given step across.
+  const BLOCK = 32, traced = new WeakMap();
+  function block(R, S, step, I, coast, bi, bj) {
+    let cache = traced.get(R);
+    if (!cache) { cache = new Map(); traced.set(R, cache); }
+    const key = step + '|' + I + '|' + (coast ? 1 : 0) + '|' + bi + '|' + bj;
+    let out = cache.get(key);
+    if (out) return out;
+    const big = I * 5, seg = [];   // c1, r1, c2, r2, level, kind (0 thin, 1 heavy, 2 shore)
+    const c0 = bi * BLOCK * step, r0 = bj * BLOCK * step;
+    const at = (c, r) => S[Math.min(R.h - 1, r) * R.w + Math.min(R.w - 1, c)];
+    for (let j = 0; j < BLOCK; j++) {
+      const ra = r0 + j * step, rb = ra + step;
+      if (ra >= R.h - 1) break;
+      for (let i = 0; i < BLOCK; i++) {
+        const ca = c0 + i * step, cb = ca + step;
+        if (ca >= R.w - 1) break;
+        const a = at(ca, ra), b = at(cb, ra), c = at(cb, rb), d = at(ca, rb);
         const mn = Math.min(a, b, c, d), mx = Math.max(a, b, c, d);
-        if (mx <= (coast ? 0 : I) || mn > mx) continue;
-        const ca = cs[i], cb = cs[i + 1], ra = rs[j], rb = rs[j + 1];
-        for (let L = Math.max(coast ? 0 : I, Math.ceil(mn / I) * I); L < mx; L += I) {
-          // corners above the level: a (top left), b (top right), c (bottom right), d (bottom left)
+        const lo = coast ? 0 : I;
+        if (mx <= lo) continue;
+        for (let L = Math.max(lo, Math.ceil(mn / I) * I); L < mx; L += I) {
           const pts = [];
-          if ((a >= L) !== (b >= L)) pts.push(edge(a, b, ca, ra, cb, ra, L));
-          if ((b >= L) !== (c >= L)) pts.push(edge(b, c, cb, ra, cb, rb, L));
-          if ((c >= L) !== (d >= L)) pts.push(edge(c, d, cb, rb, ca, rb, L));
-          if ((d >= L) !== (a >= L)) pts.push(edge(d, a, ca, rb, ca, ra, L));
-          if (pts.length < 2) continue;
-          const path = L === 0 ? shore : L % big === 0 ? heavy : thin;
-          for (let q = 0; q + 1 < pts.length; q += 2) {
-            if (!pts[q][2] || !pts[q + 1][2]) continue;
-            path.moveTo(pts[q][0], pts[q][1]); path.lineTo(pts[q + 1][0], pts[q + 1][1]);
-          }
+          const edge = (za, zb, xa, ya, xb, yb) => { const t = (L - za) / (zb - za); pts.push(xa + (xb - xa) * t, ya + (yb - ya) * t); };
+          if ((a >= L) !== (b >= L)) edge(a, b, ca, ra, cb, ra);
+          if ((b >= L) !== (c >= L)) edge(b, c, cb, ra, cb, rb);
+          if ((c >= L) !== (d >= L)) edge(c, d, cb, rb, ca, rb);
+          if ((d >= L) !== (a >= L)) edge(d, a, ca, rb, ca, ra);
+          const kind = L === 0 ? 2 : L % big === 0 ? 1 : 0;
+          for (let q = 0; q + 3 < pts.length; q += 4) seg.push(pts[q], pts[q + 1], pts[q + 2], pts[q + 3], L, kind);
         }
+      }
+    }
+    out = Float32Array.from(seg);
+    if (cache.size > 3000) cache.clear();   // a few hundred MB never: start again past this
+    cache.set(key, out);
+    return out;
+  }
+
+  function contours(ctx, map, R, m, P, look, raised, E, faint, coast) {
+    const V = inView(map, R, m, 240);
+    if (!V) return 0;
+    const S = smooth(R), { cs, rs, step } = V;
+    const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
+    const off = (a, b) => (a[0] < 0 && b[0] < 0) || (a[1] < 0 && b[1] < 0) || (a[0] > W && b[0] > W) || (a[1] > H && b[1] > H);
+    // the interval, from a sample of the land in view
+    const land = [];
+    for (let j = 0; j < rs.length; j += 4) for (let i = 0; i < cs.length; i += 4) { const v = S[rs[j] * R.w + cs[i]]; if (v > 0) land.push(v); }
+    const I = interval(land);
+    if (!I) return 0;
+    const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
+    const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
+    const span = BLOCK * step;
+    const bi0 = Math.floor(cs[0] / span), bi1 = Math.floor(cs[cs.length - 1] / span);
+    const bj0 = Math.floor(rs[0] / span), bj1 = Math.floor(rs[rs.length - 1] / span);
+    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) {
+      const seg = block(R, S, step, I, coast, bi, bj);
+      for (let q = 0; q < seg.length; q += 6) {
+        const z = raised ? seg[q + 4] * E : 0;
+        const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
+        if (!p1[2]) continue;
+        const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
+        if (!p2[2] || off(p1, p2)) continue;
+        const path = paths[seg[q + 5]];
+        path.moveTo(p1[0], p1[1]); path.lineTo(p2[0], p2[1]);
       }
     }
     const col = look.terrain.contour || look.ui.ui;
@@ -185,7 +212,8 @@
     return ROWS[r] + SUBS[Math.floor((gz - r) * GRID.sub)] + c + Math.floor((gx - c) * GRID.sub);
   }
 
-  function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh) {
+  const gridState = { subs: false, subLabels: false };
+  function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh, labels = true) {
     const b = map.getBounds(), pad = 0.2 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
     const x0 = Math.max(-m.size[0] / 2, (b.getWest() - pad) * DEG), x1 = Math.min(m.size[0] / 2, (b.getEast() + pad) * DEG);
     const z0 = Math.max(-m.size[1] / 2, (b.getSouth() - pad) * DEG), z1 = Math.min(m.size[1] / 2, (b.getNorth() + pad) * DEG);
@@ -193,9 +221,13 @@
     // How big a 1 km square looks here decides whether the small squares show
     const c = map.getCenter(), a = P(c.lng, c.lat, 0), q = P(c.lng + 1000 / DEG, c.lat, 0);
     const subPx = Math.hypot(q[0] - a[0], q[1] - a[1]);
-    const subs = subPx >= 9, subLabels = subPx >= 34;
+    // Each comes in a little closer than it goes, so a zoom right on the edge can't make
+    // the small squares (or their labels) flick on and off
+    gridState.subs = gridState.subs ? subPx >= 8 : subPx >= 10;
+    gridState.subLabels = gridState.subLabels ? subPx >= 32 : subPx >= 36;
+    const subs = gridState.subs, subLabels = gridState.subLabels;
     const unit = subs ? GRID.size / GRID.sub : GRID.size;
-    const span = Math.max(x1 - x0, z1 - z0), every = Math.max(R ? m.size[0] / R.w : 100, span / 160);
+    const span = Math.max(x1 - x0, z1 - z0), every = Math.max(R ? m.size[0] / R.w : 100, span / 110);
     const at = (x, z) => P(x / DEG, z / DEG, raised && R ? Math.max(0, heightAt(R, m, x / DEG, z / DEG)) * E : 0);
     const major = new Path2D(), minor = new Path2D();
     const run = (path, fixed, along0, along1, vertical) => {
@@ -221,13 +253,14 @@
     ctx.lineWidth = 0.7; ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);
     ctx.lineWidth = strong ? 1.8 : 1.3; ctx.strokeStyle = rgba(col, strong ? 0.5 : 0.38); ctx.stroke(major);
 
+    if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
     // game does: big squares' when far out, the small ones' when close in
     const top = 92, left = 14, lab = subLabels ? GRID.size / GRID.sub : GRID.size;
     ctx.font = look.label; ctx.fillStyle = rgba(look.ui.hi, 0.8); ctx.textAlign = 'center';
     const edge = (fixed, along0, along1, vertical, pick) => {
       let best = null;
-      for (let t = along0; t <= along1; t += every) {
+      for (let t = along0; t <= along1; t += every * 3) {   // a label only needs to be about there
         const p = vertical ? at(fixed, t) : at(t, fixed);
         if (!p[2] || p[0] < left || p[0] > W - 10 || p[1] < top || p[1] > Hh - 70) continue;
         if (!best || pick(p) < pick(best)) best = p;
@@ -275,7 +308,9 @@
     const ui = look.wire || look.ui.ui, hi = look.ui.hi, coast = look.terrain.coast || look.ui.hi;
     const on = (p) => p[2] && p[0] > -200 && p[1] > -200 && p[0] < W + 200 && p[1] < Hh + 200;
 
+    const T = timing, t0 = performance.now();
     if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', false);
+    const t1 = performance.now();
     if (opt.raised && R) {
       // What's in view, about 130 grid lines across
       const V = inView(map, R, m, 130);
@@ -318,14 +353,20 @@
           if (pts.length >= 2) { cp.moveTo(pts[0][0], pts[0][1]); cp.lineTo(pts[1][0], pts[1][1]); }
           if (pts.length === 4) { cp.moveTo(pts[2][0], pts[2][1]); cp.lineTo(pts[3][0], pts[3][1]); }
         }
+        // its glow as wide faint strokes under it (a canvas shadow blur on a line this
+        // long costs more than everything else on the ground put together)
+        if (look.glow) {
+          ctx.strokeStyle = rgba(coast, 0.10); ctx.lineWidth = 7; ctx.stroke(cp);
+          ctx.strokeStyle = rgba(coast, 0.18); ctx.lineWidth = 3.5; ctx.stroke(cp);
+        }
         ctx.strokeStyle = rgba(coast, 0.85); ctx.lineWidth = 1.4;
-        if (look.glow) { ctx.shadowColor = rgba(coast, 0.8); ctx.shadowBlur = 6; }
         ctx.stroke(cp);
-        ctx.shadowBlur = 0;
       }
     }
 
-    grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh);
+    const t2 = performance.now();
+    grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh, opt.gridLabels !== false);
+    const t3 = performance.now();
 
     const z = (h) => (opt.raised ? Math.max(0, h) * E : 0);
     // Sea lanes, faint and dashed; then the roads at their own heights
@@ -414,8 +455,11 @@
       }
       ctx.textAlign = 'left';
     }
+    const t4 = performance.now();
+    T.contours = t1 - t0; T.mesh = t2 - t1; T.grid = t3 - t2; T.rest = t4 - t3;
     return { interval: used };
   }
+  const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, heightAt, draw, gridRef, DEG };
+  window.Wire = { projector, heightAt, draw, gridRef, DEG, timing };
 })();

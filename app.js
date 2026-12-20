@@ -125,6 +125,7 @@
     catch (e) { console.error(e); setStatus('COULD NOT READ THE GROUND: ' + e.message); }
     if (state.rec !== rec) return;
     groundSig = ''; setStatus();
+    drape();   // the heights are known: MapLibre's camera can use them now
     if (state.ground === 'picture') await loadPicture(rec);
   }
   async function loadPicture(rec) {
@@ -159,9 +160,9 @@
     setStatus();
   }
 
-  // PICTURE lies over the real heights: MapLibre's own 3D terrain, fed from the same
-  // height grid as the wireframe, as tiles made here on request (nothing is fetched).
-  // Off in the other modes, where the ground is drawn by hand.
+  // MapLibre's own 3D terrain, fed from the same height grid as the wireframe, as tiles
+  // made here on request (nothing is fetched). PICTURE lies over it; in the other modes
+  // it's unseen, there so the camera knows where the raised ground is.
   let draped = false;
   maplibregl.addProtocol('aar-dem', async (params) => {
     const [z, x, y] = params.url.split('/').slice(-3).map(Number);
@@ -180,7 +181,10 @@
     return { data: await (await can.convertToBlob({ type: 'image/png' })).arrayBuffer() };
   });
   function drape() {
-    const want = state.ground === 'picture' && !!relief && !!terrainMap;
+    // In every mode, not only PICTURE: MapLibre then knows the raised ground, so a zoom at
+    // the pointer holds what's under it (not the sea level beneath), and the camera turns
+    // about the ground. In the hand-drawn modes there's nothing of its own to show on it.
+    const want = !!relief && !!terrainMap;
     const id = want ? 'dem-' + terrainMap.key : null;
     const now = map.getTerrain();
     if (want && now && now.source === id && map.getSource(id)) { draped = true; return; }   // already so: a reload would jolt the view
@@ -296,7 +300,8 @@
     return buttonsDown > 0 || map.isMoving() || !!(h && h.isActive && h.isActive());
   }
 
-  function drawGround() {
+  let lastLift = 0;
+  function drawGround(now = performance.now()) {
     // The camera turns about the raised ground under the middle of the screen, not sea
     // level: otherwise, close in over mountains, the ground drawn above it is out of sight
     // Only between gestures: moving the camera cancels a zoom or turn in progress
@@ -306,16 +311,26 @@
       if (map.getCenterClampedToGround && map.getCenterClampedToGround()) map.setCenterClampedToGround(false);
       const c0 = map.getCenter();
       const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
-      if (Math.abs(map.getCenterElevation() - want) > 5) map.setCenterElevation(want);
+      if (Math.abs(map.getCenterElevation() - want) > 5 && now - lastLift > 200) {
+        // The camera stays exactly where it is: only the point it turns about moves, to
+        // the raised ground, with the centre and zoom that keep the picture the same.
+        // (Setting the height alone would shift everything on screen.)
+        const tr = map.transform && map.transform.clone && map.transform.clone();
+        if (tr && tr.recalculateZoomAndCenter) {
+          tr.recalculateZoomAndCenter(want);
+          map.jumpTo({ center: tr.center, zoom: tr.zoom, elevation: tr.elevation });
+        } else map.setCenterElevation(want);
+        lastLift = now;
+      }
     }
     const c = map.getCenter();
-    const sig = [c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), innerWidth, innerHeight, state.look, state.ground, state.exag, !!relief, !!terrainMap].join();
+    const sig = [state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, state.exag, !!relief, !!terrainMap].join();
     if (sig === groundSig) return;
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!terrainMap) return;
-    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label, draped });
+    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label, draped, gridLabels: state.gridLabels });
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
   }
@@ -952,6 +967,14 @@
   function north() { map.easeTo({ bearing: 0, duration: 700 }); }
   $('north').onclick = north;
   map.on('rotate', () => { const n = $('north').firstChild; n.style.transform = 'rotate(' + -map.getBearing() + 'deg)'; });
+  // The map grid's letters and numbers, on or off (C, or the A1 button)
+  state.gridLabels = store.get('gridLabels', true);
+  function toggleGridLabels() {
+    state.gridLabels = !state.gridLabels; store.set('gridLabels', state.gridLabels);
+    $('gridlabels').classList.toggle('off', !state.gridLabels);
+  }
+  $('gridlabels').classList.toggle('off', !state.gridLabels);
+  $('gridlabels').onclick = toggleGridLabels;
   $('speed').onclick = (e) => setSpeed(e.shiftKey ? state.speedIdx - 1 : (state.speedIdx + 1) % SPEEDS.length);
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
@@ -999,6 +1022,7 @@
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
     else if (k === 'd' || k === 'D') toggleDemo();
     else if (k === 'n' || k === 'N') north();
+    else if (k === 'c' || k === 'C') toggleGridLabels();
     else if (k === 'g' || k === 'G') cycleGround();
     else if (k === 'v' || k === 'V') cycleExag();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
