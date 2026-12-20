@@ -1071,8 +1071,13 @@
     state.speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i));
     store.set('speedIdx', state.speedIdx);
     const s = SPEEDS[state.speedIdx];
-    $('speed').textContent = (s < 1 ? s : s) + '×';
+    $('speed').textContent = s + '×';
+    for (const b of $('speeds').children) b.classList.toggle('on', +b.dataset.i === state.speedIdx);
   }
+  // The speed button opens the speeds above it, to pick one straight off
+  $('speeds').innerHTML = SPEEDS.map((v, i) => '<button data-i="' + i + '">' + v + '×</button>').reverse().join('');
+  $('speeds').onclick = (e) => { const b = e.target.closest('button'); if (b) { setSpeed(+b.dataset.i); $('speeds').hidden = true; } };
+  addEventListener('mousedown', (e) => { if (!$('speeds').hidden && !e.target.closest('#speeds, #speed')) $('speeds').hidden = true; });
   setSpeed(state.speedIdx);
 
   // ---------- controls ----------
@@ -1095,7 +1100,7 @@
   }
   $('gridlabels').classList.toggle('off', !state.gridLabels);
   $('gridlabels').onclick = toggleGridLabels;
-  $('speed').onclick = (e) => setSpeed(e.shiftKey ? state.speedIdx - 1 : (state.speedIdx + 1) % SPEEDS.length);
+  $('speed').onclick = () => { $('speeds').hidden = !$('speeds').hidden; };
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
@@ -1135,7 +1140,7 @@
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('speeds').hidden) $('speeds').hidden = true; else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
