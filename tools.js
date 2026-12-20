@@ -1,12 +1,13 @@
 /* The mission a recording is of, drawn over the map, with its briefing in a panel; and
- * the tools for looking at a fight: a ruler, a tape between two units, drawn lines
- * that bend into curves, range rings and radar ranges.
+ * the tools for looking at a fight: a measure (between points or units, live), drawn
+ * lines that bend into curves, axis arrows for a direction of approach, range rings and
+ * radar ranges.
  *
  * The app hands over what it draws with each frame (Tools.draw), and asks first about
  * clicks, drags and keys (Tools.click, Tools.key, and its own listeners here), so a
  * tool in use takes the mouse and the map doesn't pan under it.
  *
- * window.Tools = { init(app), setRecording(rec, map, mission), draw(env, under), click(x, y, near), key(e), active() }
+ * window.Tools = { init(app), setRecording(rec, map, mission), draw(env, under), click(e, near), cursor(e, near), key(e), active() }
  */
 (function () {
   'use strict';
@@ -43,16 +44,16 @@
   }
   // the icon pane down the left: [what it is, its name, its key, its icon (20×20, drawn in the look's colour)], '-' a gap between groups
   const TOOLS = [
-    ['ruler', 'Ruler', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
-    ['tape', 'Tape: from the selected unit to another', 'A', '<circle cx="4" cy="16" r="2.2"/><circle cx="16" cy="4" r="2.2"/><path d="M5.8 14.2 14.2 5.8" stroke-dasharray="2.2 2"/>'],
+    ['measure', 'Measure: click two points or units', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
     ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
+    ['axis', 'Axis: a big arrow for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
     '-',
     ['rings', 'Range rings about the selected unit', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
     ['radar', 'Radar and visual ranges', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
     '-',
     ['brief', 'Mission briefing and objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
     '-',
-    ['clear', 'Clear the ruler, tape and lines', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
+    ['clear', 'Clear the measure, lines and arrows', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
   ];
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
@@ -72,7 +73,7 @@
   // ---------- the recording's mission ----------
   function setRecording(r, m, mis) {
     rec = r; tmap = m; mission = mis;
-    ruler = null; tape = null; drawing = null; edit = null;
+    measure = null; drawing = null; edit = null;
     lines = load();
     objectives = []; routes = []; bases = [];
     if (mission) place();
@@ -221,11 +222,12 @@
   }
 
   // ---------- tools ----------
-  let tool = null;                 // 'ruler' | 'tape' | 'pen' | null
+  let tool = null;                 // 'measure' | 'pen' | 'axis' | null
   const opts = { rings: false, radar: false };
-  let ruler = null;                // { a: [lon, lat], b: [lon, lat] | null }
-  let tape = null;                 // { a: object, b: object | null }
-  let lines = [];                  // [{ pts: [[lon, lat], ...] }]
+  // a measure's ends are each a unit (and follow it) or a spot on the ground
+  let measure = null;              // { a: { o } | { p: [lon, lat] }, b: the same | null }
+  let hover = null;                // the unit under the pointer, if any
+  let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow }]
   let drawing = null;              // the line being drawn: { pts }
   let edit = null;                 // a node being dragged: { line, i, insert }
   let pointer = null;              // [lon, lat] under the mouse
@@ -233,26 +235,34 @@
 
   function pick(v) {
     if (v === 'brief') return toggleBrief();
-    if (v === 'clear') { if (lines.length || ruler || tape) { lines = []; drawing = null; ruler = null; tape = null; save(); app.say('DRAWINGS CLEARED'); } mark(); return; }
+    if (v === 'clear') { if (lines.length || measure) { lines = []; drawing = null; measure = null; save(); app.say('DRAWINGS CLEARED'); } mark(); return; }
     if (v === 'rings' || v === 'radar') { opts[v] = !opts[v]; app.store.set('tool.' + v, opts[v]); mark(); return; }
     if (tool === v) { stop(); return; }
     stop(); tool = v;
-    if (v === 'tape' && app.state.selected) tape = { a: app.state.selected, b: null };
     mark();
   }
   function stop() {
     if (drawing && drawing.pts.length > 1) { lines.push(drawing); save(); }
     drawing = null; tool = null; edit = null;
-    if (ruler && !ruler.b) ruler = null;
-    if (tape && !tape.b) tape = null;
+    if (measure && !measure.b) measure = null;
     mark();
   }
   function active() { return !!tool; }
+  // What the pointer should look like over the map (null: the map's own grab hand)
+  function cursor(e, near) {
+    hover = near || null;
+    if (!tool) return near ? 'pointer' : null;
+    if (tool === 'measure') return near ? 'pointer' : 'crosshair';
+    const r = app.map.getCanvas().getBoundingClientRect();
+    if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return 'move';
+    return 'crosshair';
+  }
   function hint() {
     const h = $('toolhint');
     const say = {
-      ruler: 'RULER · CLICK TWO POINTS · S OR ESC TO STOP',
-      tape: tape && tape.a ? 'TAPE · CLICK A SECOND UNIT · A OR ESC TO STOP' : 'TAPE · CLICK A UNIT, THEN ANOTHER · A OR ESC TO STOP',
+      measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
+        'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
+      axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · A OR ESC TO STOP',
       pen: drawing ? 'LINES · CLICK TO ADD POINTS · DOUBLE-CLICK OR ENTER TO FINISH · BACKSPACE TAKES THE LAST' :
         'LINES · CLICK TO START ONE · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · P OR ESC TO STOP',
     }[tool];
@@ -262,11 +272,11 @@
   function key(e) {
     const k = e.key;
     if (k === 'Escape' && tool) { stop(); return true; }
-    if (k === 'Escape' && (ruler || tape)) { ruler = null; tape = null; return true; }
+    if (k === 'Escape' && measure) { measure = null; return true; }
     if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const m = { s: 'ruler', a: 'tape', p: 'pen', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
+    const m = { s: 'measure', p: 'pen', a: 'axis', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
     if (m) { pick(m); return true; }
     return false;
   }
@@ -281,9 +291,10 @@
   function nearNode(x, y) {
     let best = null, bd = 9;
     for (const L of lines) {
-      L.pts.forEach((p, i) => { const s = screenOf(p[0], p[1]); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
+      if ((L.kind === 'axis') !== (tool === 'axis')) continue;
+      L.pts.forEach((p, i) => { const s = nodeScreen(L, p); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
       for (let i = 0; i + 1 < L.pts.length; i++) {   // the middles of its stretches, to bend them
-        const m = mid(L, i), s = screenOf(m[0], m[1]), d = Math.hypot(s[0] - x, s[1] - y);
+        const m = mid(L, i), s = nodeScreen(L, m), d = Math.hypot(s[0] - x, s[1] - y);
         if (s[2] && d < bd) { bd = d; best = { line: L, i: i + 1, insert: m }; }
       }
     }
@@ -292,23 +303,28 @@
   function listen() {
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
-      if (tool !== 'pen' || e.button !== 0 || drawing) return;
+      if ((tool !== 'pen' && tool !== 'axis') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
       if (hit.insert) hit.line.pts.splice(hit.i, 0, hit.insert.slice());
-      edit = { line: hit.line, i: hit.i, moved: false };
+      edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
       e.preventDefault(); e.stopPropagation();
     }, true);
     addEventListener('mousemove', (e) => {
       if (!rec) return;
       pointer = ground(e);
-      if (edit && pointer) { edit.line.pts[edit.i] = pointer; edit.moved = true; }
+      if (edit) {
+        const r = app.map.getCanvas().getBoundingClientRect();
+        const to = edit.z !== null ? atHeight(e.clientX - r.left, e.clientY - r.top, edit.z) : pointer;
+        if (to) { edit.line.pts[edit.i] = to; edit.moved = true; }
+      }
     });
     addEventListener('mouseup', () => { if (edit) { save(); edit.justDragged = edit.moved; lastEdit = edit; edit = null; } });
     c.addEventListener('dblclick', (e) => {
-      if (tool !== 'pen') return;
+      if (tool !== 'pen' && tool !== 'axis') return;
       e.preventDefault(); e.stopPropagation();
-      if (drawing) { stop(); tool = 'pen'; mark(); return; }
+      if (drawing && tool === 'pen') { stop(); tool = 'pen'; mark(); return; }
+      if (drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (hit && !hit.insert) {
         hit.line.pts.splice(hit.i, 1);
@@ -322,17 +338,23 @@
   function click(e, near) {
     if (!tool) return false;
     const at = ground(e);
-    if (tool === 'ruler') {
-      if (!at) return true;
-      if (!ruler || ruler.b) ruler = { a: at, b: null };
-      else ruler.b = at;
+    if (tool === 'measure') {
+      const end = near ? { o: near } : at ? { p: at } : null;
+      if (!end) return true;
+      if (!measure || measure.b) measure = { a: end, b: null };
+      else if (!(near && measure.a.o === near)) measure.b = end;
+      hint();
       return true;
     }
-    if (tool === 'tape') {
-      if (!near) return true;
-      if (!tape || tape.b || !tape.a) tape = { a: near, b: null };
-      else if (near !== tape.a) tape.b = near;
-      hint();
+    if (tool === 'axis') {
+      if (lastEdit && lastEdit.justDragged) { lastEdit = null; return true; }
+      lastEdit = null;
+      if (!at) return true;
+      const r = app.map.getCanvas().getBoundingClientRect();
+      if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return true;
+      if (!drawing) { drawing = { pts: [at], kind: 'axis' }; hint(); return true; }
+      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); lines.push(drawing); save(); }
+      drawing = null; hint();
       return true;
     }
     if (tool === 'pen') {
@@ -352,7 +374,7 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => ({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }))); }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > 1) : []; }
 
   // ---------- measuring ----------
@@ -391,8 +413,8 @@
     if (under) { drawMission(env); return; }
     drawRanges(env);
     drawLines(env);
-    drawRuler(env);
-    drawTape(env);
+    drawAxes(env);
+    drawMeasure(env);
     updateBrief(false);
   }
   const gz = (env, lon, lat) => (env.raised ? env.gh(lon, lat) * env.E : 0);
@@ -532,9 +554,9 @@
   function drawLines(env) {
     const { ctx, P } = env, col = inkOf(env);
     ctx.save();
-    const all = drawing ? lines.concat([{ pts: drawing.pts.concat(pointer && tool === 'pen' ? [pointer] : []), live: true }]) : lines;
+    const all = drawing && tool === 'pen' ? lines.concat([{ pts: drawing.pts.concat(pointer ? [pointer] : []), live: true }]) : lines;
     for (const L of all) {
-      if (L.pts.length < 2) continue;
+      if (L.pts.length < 2 || L.kind) continue;
       const c = curve(L.pts);
       ctx.beginPath(); groundPath(env, c, 150);
       ctx.strokeStyle = casingOf(env); ctx.globalAlpha = 1; ctx.lineWidth = 4.5; ctx.stroke();   // a casing, against what's under it
@@ -556,54 +578,160 @@
     }
     ctx.restore();
   }
-  function drawRuler(env) {
-    if (!ruler) return;
-    const b = ruler.b || (tool === 'ruler' ? pointer : null);
-    if (!b) return;
-    const { ctx, P } = env, a = ruler.a, col = inkOf(env);
-    ctx.save();
-    ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([8, 4]);
-    ctx.beginPath(); groundPath(env, [a, b], 150); ctx.stroke(); ctx.setLineDash([]);
-    const pa = P(a[0], a[1], gz(env, a[0], a[1])), pb = P(b[0], b[1], gz(env, b[0], b[1]));
-    for (const p of [pa, pb]) if (p[2]) { ctx.beginPath(); ctx.arc(p[0], p[1], 3.5, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
-    const m = metres(a, b), brg = bearingOf(a, b);
-    const lines2 = [fmtLen(m) + ' · ' + fmtBrg(brg)];
-    if (app.gridRef) lines2.push(app.gridRef(a) + ' → ' + app.gridRef(b));
-    const sel = app.state.selected, s = sel && ACMI.stateAt(sel, env.t);
-    if (s && s.spd > 30) lines2.push(fmtTime(m / s.spd) + ' AT ' + app.fmtSpd(s.spd).toUpperCase() + ' (SELECTED)');
-    if (pb[2]) lines2.forEach((l, i) => label(env, l, pb[0] + 10, pb[1] + 4 + i * 15, col, 'left'));
-    ctx.restore();
-  }
-  // Between two units, live: how far, which way, how fast they close, and the height
-  // between them
-  function drawTape(env) {
-    if (!tape || !tape.a) return;
-    const { ctx, t } = env, A = tape.a, B = tape.b;
-    const sa = ACMI.stateAt(A, t);
-    if (!sa) return;
-    const pa = env.P(sa.lon, sa.lat, env.unitZ(A, sa));
-    let sb = null, pb = null;
-    if (B) { sb = ACMI.stateAt(B, t); if (sb) pb = env.P(sb.lon, sb.lat, env.unitZ(B, sb)); }
-    else if (tool === 'tape' && pointer) pb = env.P(pointer[0], pointer[1], gz(env, pointer[0], pointer[1]));
-    if (!pa[2] || !pb || !pb[2]) return;
-    const col = app.colorOf('sel') || env.look.ui.hi;
-    ctx.save();
-    ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash(B ? [] : [5, 4]);
-    ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke(); ctx.setLineDash([]);
-    if (sb) {
-      const flat = Math.hypot((sb.lon - sa.lon) * DEG, (sb.lat - sa.lat) * DEG), dz = (sb.alt || 0) - (sa.alt || 0), d = Math.hypot(flat, dz);
-      // closing speed: how fast the distance is shrinking, from a moment ago
-      const dt = 1, a0 = ACMI.stateAt(A, t - dt), b0 = ACMI.stateAt(B, t - dt);
-      let close = null;
-      if (a0 && b0) { const d0 = Math.hypot((b0.lon - a0.lon) * DEG, (b0.lat - a0.lat) * DEG, (b0.alt || 0) - (a0.alt || 0)); close = (d0 - d) / dt; }
-      const out = [fmtLen(d) + ' · ' + fmtBrg(bearingOf([sa.lon, sa.lat], [sb.lon, sb.lat]))];
-      if (close !== null && Math.abs(close) > 1) out.push((close > 0 ? 'CLOSING ' : 'OPENING ') + app.fmtSpd(Math.abs(close)).toUpperCase());
-      if (Math.abs(dz) > 15) out.push((dz > 0 ? 'ABOVE BY ' : 'BELOW BY ') + app.fmtAlt(Math.abs(dz)).toUpperCase());
-      const mx = (pa[0] + pb[0]) / 2, my = (pa[1] + pb[1]) / 2;
-      out.forEach((l, i) => label(env, l, mx + 10, my + 4 + i * 15, col, 'left'));
+  // An end of a measure where it is now: a unit where it flies (or stood), a spot on the ground
+  function endAt(env, e) {
+    if (e.o) {
+      const st = ACMI.stateAt(e.o, env.t);
+      if (!st) return null;
+      return { ll: [st.lon, st.lat], alt: st.alt || 0, st, s: env.P(st.lon, st.lat, env.unitZ(e.o, st)), o: e.o };
     }
+    const g = env.gh ? env.gh(e.p[0], e.p[1]) : 0;
+    return { ll: e.p, alt: Math.max(0, g || 0), s: env.P(e.p[0], e.p[1], gz(env, e.p[0], e.p[1])) };
+  }
+  // Between any two ends, live: how far, which way; between units also how fast they
+  // close and the height between them; from a unit, how long it takes at its speed
+  function drawMeasure(env) {
+    if (!measure) return;
+    const B = measure.b || (tool === 'measure' ? (hover && hover !== measure.a.o ? { o: hover } : pointer ? { p: pointer } : null) : null);
+    if (!B) return;
+    const A = endAt(env, measure.a), E = endAt(env, B);
+    if (!A || !E || !A.s[2] || !E.s[2]) return;
+    const { ctx } = env, col = inkOf(env), units = !!(A.o || E.o);
+    ctx.save();
+    ctx.beginPath();
+    if (units) { ctx.moveTo(A.s[0], A.s[1]); ctx.lineTo(E.s[0], E.s[1]); } else groundPath(env, [A.ll, E.ll], 150);
+    ctx.setLineDash([]); ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
+    ctx.setLineDash(measure.b ? [9, 4] : [4, 4]); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+    for (const p of [A, E]) { ctx.beginPath(); ctx.arc(p.s[0], p.s[1], p.o ? 6 : 3.5, 0, Math.PI * 2); if (p.o) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); } }
+    const flat = metres(A.ll, E.ll), dz = E.alt - A.alt;
+    const d = A.o && E.o ? Math.hypot(flat, dz) : flat;
+    const out = [fmtLen(d) + ' · ' + fmtBrg(bearingOf(A.ll, E.ll))];
+    if (app.gridRef && !(A.o && E.o)) out.push(app.gridRef(A.ll) + ' → ' + app.gridRef(E.ll));
+    if (A.o && E.o) {
+      const a0 = ACMI.stateAt(A.o, env.t - 1), b0 = ACMI.stateAt(E.o, env.t - 1);
+      if (a0 && b0) {
+        const close = Math.hypot((b0.lon - a0.lon) * DEG, (b0.lat - a0.lat) * DEG, (b0.alt || 0) - (a0.alt || 0)) - d;
+        if (Math.abs(close) > 1) out.push((close > 0 ? 'CLOSING ' : 'OPENING ') + app.fmtSpd(Math.abs(close)).toUpperCase());
+      }
+      if (Math.abs(dz) > 15) out.push(String(app.shownName(E.o) || 'IT').toUpperCase() + ' ' + app.fmtAlt(Math.abs(dz)).toUpperCase() + (dz > 0 ? ' HIGHER' : ' LOWER'));
+    } else {
+      // how long to get there: at the speed of the unit at one end, or else the selected one's
+      const mover = A.o ? A.st : E.o ? E.st : (app.state.selected && ACMI.stateAt(app.state.selected, env.t));
+      if (mover && mover.spd > 30) out.push(fmtTime(d / mover.spd) + ' AT ' + app.fmtSpd(mover.spd).toUpperCase() + (A.o || E.o ? '' : ' (SELECTED)'));
+    }
+    const mx = (A.s[0] + E.s[0]) / 2, my = (A.s[1] + E.s[1]) / 2;
+    out.forEach((l, i) => label(env, l, mx + 10, my + 4 + i * 15, col, 'left'));
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, key, active, toggleBrief, opts, show, lines: () => lines, objectives: () => objectives, mission: () => mission };
+  // ---------- axis arrows ----------
+  // A broad arrow for a direction of approach, as on a planning map. It runs along the
+  // same smooth curve as a drawn line (bend it the same way), widening from its tail to
+  // the head, which points along the curve's last stretch. It floats flat above the
+  // highest ground under it (on the ground itself in the flat looks), with its outline
+  // laid faintly on the ground below.
+  function axisShape(pts) {
+    const c = curve(pts), m = c.map((p) => [p[0] * DEG, p[1] * DEG]);
+    const cum = [0];
+    for (let i = 1; i < m.length; i++) cum.push(cum[i - 1] + Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]));
+    const L = cum[cum.length - 1];
+    if (L < 1) return null;
+    const w = Math.min(Math.max(L * 0.085, 150), 4000), hl = Math.min(L * 0.38, w * 3.4), hw = w * 2.3, tw = w * 0.65;
+    const neckAt = L - hl, tip = m[m.length - 1];
+    // the curve up to the neck, and the point there
+    const spine = [];
+    for (let i = 0; i < m.length; i++) {
+      if (cum[i] < neckAt) { spine.push([m[i], cum[i]]); continue; }
+      const f = (neckAt - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+      spine.push([[m[i - 1][0] + (m[i][0] - m[i - 1][0]) * f, m[i - 1][1] + (m[i][1] - m[i - 1][1]) * f], neckAt]);
+      break;
+    }
+    const neck = spine[spine.length - 1][0];
+    let hx = tip[0] - neck[0], hy = tip[1] - neck[1]; const hn = Math.hypot(hx, hy) || 1; hx /= hn; hy /= hn;
+    const left = [], right = [];
+    spine.forEach(([p, d], i) => {
+      // the shaft's sideways direction: across the curve, turning to the head's at the neck
+      let tx, ty;
+      if (i === spine.length - 1) { tx = hx; ty = hy; }
+      else { const q = spine[i + 1][0], o = spine[Math.max(0, i - 1)][0]; tx = q[0] - o[0]; ty = q[1] - o[1]; const n = Math.hypot(tx, ty) || 1; tx /= n; ty /= n; }
+      const half = tw + (w - tw) * (d / (neckAt || 1));
+      left.push([p[0] - ty * half, p[1] + tx * half]); right.push([p[0] + ty * half, p[1] - tx * half]);
+    });
+    const out = left.concat([[neck[0] - hy * hw, neck[1] + hx * hw], tip, [neck[0] + hy * hw, neck[1] - hx * hw]], right.reverse());
+    return { pts: out.map((p) => [p[0] / DEG, p[1] / DEG]), tipAt: left.length + 1, back: [neck[0] - hx, neck[1] - hy].map((v) => v / DEG), neck: [neck[0] / DEG, neck[1] / DEG] };
+  }
+  function axisHeight(env, shape) {
+    if (!env.raised || !shape) return 0;
+    let top = 0;
+    const p = shape.pts;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], n = Math.min(6, 1 + Math.ceil(metres(a, b) / 1500));
+      for (let s = 0; s < n; s++) top = Math.max(top, env.gh(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n) || 0);
+    }
+    return (top + 600) * env.E;
+  }
+  let lastEnv = null;
+  function axisZ(L) {
+    if (edit && edit.line === L && edit.z !== null) return edit.z;
+    return lastEnv ? axisHeight(lastEnv, axisShape(L.pts)) : 0;
+  }
+  // where a point of a line or arrow is on the screen (an arrow's at the height it floats)
+  function nodeScreen(L, p) { return L.kind === 'axis' ? app.P()(p[0], p[1], axisZ(L)) : screenOf(p[0], p[1]); }
+  // the spot at height z (map metres, as drawn) under a point on the screen
+  function atHeight(x, y, z) {
+    const g = app.unproject(x, y);
+    if (!g) return null;
+    let lon = g.lng, lat = g.lat;
+    const P = app.P(), h = 1e-4;
+    for (let k = 0; k < 6; k++) {
+      const p = P(lon, lat, z), dx = x - p[0], dy = y - p[1];
+      if (Math.hypot(dx, dy) < 0.3) break;
+      const px = P(lon + h, lat, z), py = P(lon, lat + h, z);
+      const a = (px[0] - p[0]) / h, b = (py[0] - p[0]) / h, c = (px[1] - p[1]) / h, d = (py[1] - p[1]) / h, det = a * d - b * c;
+      if (!det) break;
+      lon += (d * dx - b * dy) / det; lat += (a * dy - c * dx) / det;
+    }
+    return [lon, lat];
+  }
+  function drawAxes(env) {
+    lastEnv = env;
+    const list = lines.filter((L) => L.kind === 'axis');
+    if (drawing && tool === 'axis' && pointer && metres(drawing.pts[0], pointer) > 50) list.push({ pts: [drawing.pts[0], pointer], kind: 'axis', live: true });
+    if (!list.length && !(drawing && tool === 'axis')) return;
+    const { ctx, P } = env, col = inkOf(env), casing = casingOf(env);
+    ctx.save();
+    for (const L of list) {
+      const shape = axisShape(L.pts);
+      if (!shape) continue;
+      const z = edit && edit.line === L && edit.z !== null ? edit.z : axisHeight(env, shape);
+      const pts = shape.pts.map((p) => P(p[0], p[1], z));
+      if (pts.some((p) => !p[2])) continue;
+      if (z > 0) {   // its shadow on the ground, and a drop line from the tip
+        ctx.beginPath(); groundPath(env, shape.pts.concat([shape.pts[0]]), 300);
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]);
+        const tipG = L.pts[L.pts.length - 1], h = P(tipG[0], tipG[1], gz(env, tipG[0], tipG[1])), t = pts[shape.tipAt];
+        if (h[2]) { ctx.beginPath(); ctx.moveTo(t[0], t[1]); ctx.lineTo(h[0], h[1]); ctx.stroke(); }
+      }
+      ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+      const tail = P(L.pts[0][0], L.pts[0][1], z), tip = pts[shape.tipAt];
+      const g = ctx.createLinearGradient(tail[0], tail[1], tip[0], tip[1]);
+      g.addColorStop(0, col + '10'); g.addColorStop(1, col + (L.live ? '50' : '70'));
+      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fill();
+      ctx.lineJoin = 'round'; ctx.strokeStyle = casing; ctx.lineWidth = 4.5; ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.globalAlpha = L.live ? 0.7 : 1; ctx.stroke();
+      // which way it comes in: the head's bearing, by the tail
+      label(env, 'AXIS ' + fmtBrg(bearingOf(shape.neck, L.pts[L.pts.length - 1])), tail[0], tail[1] + 18, col);
+      if (tool === 'axis' && !L.live) {   // its points, and the middles to bend it by
+        L.pts.forEach((p, i) => {
+          const s = P(p[0], p[1], z);
+          ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill();
+          if (i + 1 < L.pts.length) { const m = mid(L, i), sm = P(m[0], m[1], z); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sm[0], sm[1], 4, 0, Math.PI * 2); ctx.stroke(); }
+        });
+      }
+    }
+    if (drawing && tool === 'axis') { const s = P(drawing.pts[0][0], drawing.pts[0][1], gz(env, drawing.pts[0][0], drawing.pts[0][1])); if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill(); } }
+    ctx.restore();
+  }
+
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, toggleBrief, opts, show, lines: () => lines, objectives: () => objectives, mission: () => mission };
 })();

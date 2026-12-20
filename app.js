@@ -1178,7 +1178,8 @@
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
   };
 
-  map.getCanvas().addEventListener('click', (e) => {
+  // The unit drawn nearest the pointer, within 16 px (weapons aren't picked)
+  function unitAt(e) {
     const r = map.getCanvas().getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     let best = null, bd = 16;
@@ -1187,6 +1188,10 @@
       const d = Math.hypot(s.x - x, s.y - y);
       if (d < bd) { bd = d; best = s.o; }
     }
+    return best;
+  }
+  map.getCanvas().addEventListener('click', (e) => {
+    const best = unitAt(e);
     if (Tools.click(e, best)) return;   // a tool in use takes the click
     if (best) select(best, true);
     else if (!state.follow) select(null);
@@ -1196,6 +1201,13 @@
     const el = $('gridref');
     if (!el) return;
     el.textContent = terrainMap ? Wire.gridRef(e.lngLat.lng * Wire.DEG, e.lngLat.lat * Wire.DEG) : '';
+  });
+  // A hand over a unit (it can be clicked), a crosshair while a tool is in use; while a
+  // button is held, the map's own grabbing hand
+  map.getCanvas().addEventListener('mousemove', (e) => {
+    const c = map.getCanvas();
+    if (e.buttons) { if (c.style.cursor !== 'grabbing') c.style.cursor = Tools.active() ? '' : 'grabbing'; return; }
+    c.style.cursor = Tools.cursor(e, unitAt(e)) || '';
   });
   map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });

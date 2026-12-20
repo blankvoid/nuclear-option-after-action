@@ -55,17 +55,17 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | H | Hide everything but the map, for presenting |
 | ? | The key list |
 
-**Tools**, from the icon pane down the left of the screen (hover for the name; each shows its key) or the keys. Your own marks (the ruler, lines and range rings) are amber, burnt orange on Case File's paper, so they never pass for a road or a side:
+**Tools**, from the icon pane down the left of the screen (hover for the name; each shows its key) or the keys. The pointer is a hand over anything that can be clicked, and a crosshair while a tool is in use. Your own marks (the measure, lines, arrows and range rings) are amber, burnt orange on Case File's paper, so they never pass for a road or a side:
 
 | Key | |
 | --- | --- |
 | B | The mission's briefing: time of day, cloud and wind, the game's own description, the objectives with how each stands at this moment of the replay ("3 OF 8 DESTROYED"; click one to go to it), and the messages the mission can show. Tick what the map draws: objectives, capture rings, the units' set routes, hidden objectives |
-| S | Ruler: click two points for the distance, bearing and grid references, and how long the selected unit takes to fly it at its present speed |
-| A | Tape: with a unit selected, click another. A line between them, moving with them, with the distance, bearing, how fast they close or open, and how far one is above the other |
+| S | Measure: click two ends, each a point on the ground or a unit (a unit's end moves with it, so it measures live as the replay plays). Always the distance and bearing. Between two points, their grid references and how long the selected unit takes at its present speed; from a unit to a point, how long that unit takes; between two units, how fast they close or open and how much higher or lower the second is |
 | P | Lines and curves: click to add points, Enter or a double-click ends it, Backspace takes the last point back. Drag a point to move it; drag the small ring in the middle of a stretch to bend it there (that adds a point, and the line runs as a smooth curve through them all); double-click a point to remove it. Each shows its length. Kept per recording, in the browser |
+| A | Axis: a big arrow for a direction of approach, as on a planning map. Click where it starts, then where it points; it bends like a line (drag the ring in a stretch's middle), widening to a head that points along its last stretch, and reads its bearing by the tail. In the tilted looks it floats above the highest ground under it, with its outline on the ground beneath. Kept with the lines |
 | I | Range rings, 5, 10, 20 and 40 km about the selected unit, dashed amber on a dark edge so they show on any ground |
 | E | Radar and visual ranges: radar rings round every radar on the ground and at sea, and round the selected unit with its visual range too |
-| X | Clear the ruler, the tape and the lines |
+| X | Clear the measure, the lines and the arrows |
 
 Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **?** panel; it starts at 70% of MapLibre's usual rate and is remembered.
 
