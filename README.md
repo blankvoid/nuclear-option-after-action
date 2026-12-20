@@ -55,6 +55,8 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | H | Hide everything but the map, for presenting |
 | ? | The key list |
 
+Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **?** panel; it starts at 70% of MapLibre's usual rate and is remembered.
+
 ## How it works
 
 | File | |

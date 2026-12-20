@@ -918,9 +918,9 @@
     const on = !!(state.follow && state.selected);
     if (on === followWheel) return;
     followWheel = on;
-    if (on) { map.scrollZoom.disable(); map.dragRotate.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
+    if (on) { map.scrollZoom.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
     else {
-      map.scrollZoom.enable(); map.dragRotate.enable(); turning = null;
+      map.scrollZoom.enable();
       // back to the ground under the middle (MapLibre's own, where it has the heights),
       // with the camera left exactly where it is, so letting go doesn't move the view
       if (draped && map.setCenterClampedToGround) {
@@ -929,28 +929,57 @@
       }
     }
   }
-  // And a right-drag (or Ctrl+left) turns and tilts about it, at MapLibre's own rates,
-  // put into the follow's own camera move so nothing cuts it short
+  // Turning and tilting with a right-drag (or Ctrl+left) is done here, not by MapLibre,
+  // whose rates are fixed when the map is made: this way they follow the sensitivity
+  // setting. It feels the same as MapLibre's: far from the middle you drag the map round
+  // it, near the middle side to side turns it; up and down tilts. While following, the
+  // turn goes into the follow's own camera move, about the aircraft, so nothing cuts it.
   let turning = null, turnBy = { bearing: 0, pitch: 0 };
+  map.dragRotate.disable();
   map.getCanvasContainer().addEventListener('mousedown', (e) => {
-    if (!followWheel || !(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+    if (!(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
     turning = { x: e.clientX, y: e.clientY };
+    tilt = null;   // a look's tilt glide gives way to your hand
     e.preventDefault(); e.stopPropagation();
   }, true);
   window.addEventListener('mousemove', (e) => {
     if (!turning) return;
-    turnBy.bearing += (e.clientX - turning.x) * 0.8;
-    turnBy.pitch += (e.clientY - turning.y) * -0.5;
+    const r = map.getCanvas().getBoundingClientRect(), k = state.sensitivity;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let db;
+    if (Math.abs(e.clientY - cy) > 100) {   // round the middle, as if holding the map there
+      const a0 = Math.atan2(turning.y - cy, turning.x - cx), a1 = Math.atan2(e.clientY - cy, e.clientX - cx);
+      let d = (a1 - a0) * 180 / Math.PI;
+      if (d > 180) d -= 360; else if (d < -180) d += 360;
+      db = -d * k;
+    } else db = (e.clientX - turning.x) * 0.8 * k * (e.clientY < cy ? -1 : 1);
+    const dp = (e.clientY - turning.y) * -0.5 * k;
     turning = { x: e.clientX, y: e.clientY };
+    if (followWheel) { turnBy.bearing += db; turnBy.pitch += dp; return; }
+    map.jumpTo({ bearing: map.getBearing() + db, pitch: Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + dp)) });
   });
   window.addEventListener('mouseup', () => { turning = null; });
-  map.getCanvasContainer().addEventListener('contextmenu', (e) => { if (followWheel) e.preventDefault(); });
+  map.getCanvasContainer().addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Camera sensitivity (in the ? panel): the turn above, and the wheel's zoom
+  state.sensitivity = store.get('sensitivity', 0.7);
+  function setSensitivity(v) {
+    state.sensitivity = Math.max(0.2, Math.min(2, +v || 0.7));
+    store.set('sensitivity', state.sensitivity);
+    map.scrollZoom.setWheelZoomRate(state.sensitivity / 450);
+    map.scrollZoom.setZoomRate(state.sensitivity / 100);
+    const el = $('sens'), out = $('sens-v');
+    if (el && +el.value !== state.sensitivity) el.value = state.sensitivity;
+    if (out) out.textContent = Math.round(state.sensitivity * 100) + '%';
+  }
+  setSensitivity(state.sensitivity);
+  if ($('sens')) $('sens').oninput = (e) => setSensitivity(e.target.value);
   map.getCanvasContainer().addEventListener('wheel', (e) => {
     if (!followWheel) return;
     e.preventDefault();
     const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     const from = followZoom !== null ? followZoom : map.getZoom();
-    followZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from - px / 450));
+    followZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from - px / 450 * state.sensitivity));
   }, { passive: false });
   function select(o, follow) {
     state.selected = o;
@@ -1088,7 +1117,7 @@
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });
 
   addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
     const k = e.key;
     if (k === ' ') { setPlaying(!state.playing); e.preventDefault(); }
     else if (k === 'ArrowRight') { seek(state.t + (e.shiftKey ? 60 : 10)); e.preventDefault(); }
