@@ -312,14 +312,9 @@
       const c0 = map.getCenter();
       const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
       if (Math.abs(map.getCenterElevation() - want) > 5 && now - lastLift > 200) {
-        // The camera stays exactly where it is: only the point it turns about moves, to
-        // the raised ground, with the centre and zoom that keep the picture the same.
-        // (Setting the height alone would shift everything on screen.)
-        const tr = map.transform && map.transform.clone && map.transform.clone();
-        if (tr && tr.recalculateZoomAndCenter) {
-          tr.recalculateZoomAndCenter(want);
-          map.jumpTo({ center: tr.center, zoom: tr.zoom, elevation: tr.elevation });
-        } else map.setCenterElevation(want);
+        // Only until MapLibre has the heights itself (or if it never gets them): once it
+        // has, it keeps the camera's centre on the ground and this is skipped
+        try { map.setCenterElevation(want); } catch (e) { /* the map isn't ready for it yet */ }
         lastLift = now;
       }
     }
@@ -490,7 +485,8 @@
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
-      icon(o.kind, x, y, rot, look.ribbon && o.kind === 'air' && flying ? s.roll || 0 : 0);
+      if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P);   // banked with its ribbon
+      else icon(o.kind, x, y, rot);
       ctx.shadowBlur = 0;
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
@@ -608,6 +604,40 @@
     ctx.globalAlpha = 1;
   }
 
+  // The look's aircraft shape (in px, nose up at -y, right wing +x), as drawn flat
+  const SHAPES = {
+    dart: { fill: [[0, -10], [4.5, 7], [0, 3.5], [-4.5, 7]] },
+    delta: { fill: [[0, -9], [7, 7], [-7, 7]] },
+    arrow: { lines: [[[0, 8], [0, -8]], [[-5, -2], [0, -8], [5, -2]]] },
+    chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
+  };
+  // The arrow laid in 3D like the ribbon behind it: along the heading, its wings across
+  // at the recorded roll, the same size on screen as the flat one, then projected. So a
+  // bank tips one wing up and the other down, the way the trail twists.
+  function plane3d(s, z, P) {
+    const D = Wire.DEG, o0 = P(s.lon, s.lat, z);
+    if (!o0[2]) return;
+    const oe = P(s.lon + 50 / D, s.lat, z), on = P(s.lon, s.lat + 50 / D, z);
+    const mpp = 50 / Math.max(1e-6, Math.hypot(oe[0] - o0[0], oe[1] - o0[1]), Math.hypot(on[0] - o0[0], on[1] - o0[1]));
+    const h = s.hdg * Math.PI / 180, r = (s.roll || 0) * Math.PI / 180;
+    const fx = Math.sin(h), fy = Math.cos(h);                                                  // nose: east, north
+    const rx = Math.cos(h) * Math.cos(r), ry = -Math.sin(h) * Math.cos(r), rz = -Math.sin(r);   // right wing
+    const at = ([px, py]) => {
+      const f = -py * mpp, w = px * mpp;
+      return P(s.lon + (fx * f + rx * w) / D, s.lat + (fy * f + ry * w) / D, z + rz * w);
+    };
+    const shape = SHAPES[look.air] || SHAPES.chevron;
+    ctx.beginPath();
+    if (shape.fill) {
+      shape.fill.forEach((v, i) => { const p = at(v); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.lineWidth = 2;
+      for (const line of shape.lines) line.forEach((v, i) => { const p = at(v); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.stroke();
+    }
+  }
+
   function altAtIndex(o, from, i) {
     let lo = 0, hi = o.st.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (o.st[m] < from) lo = m + 1; else hi = m; }
@@ -618,13 +648,11 @@
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
 
-  function icon(kind, x, y, rot, roll) {
+  function icon(kind, x, y, rot) {
     ctx.save(); ctx.translate(x, y);
     switch (kind) {
       case 'air':   // pointing where it flies, in the look's own shape
         ctx.rotate(rot);
-        // banked: the wings seen edge-on, as the ribbon behind shows them
-        if (roll) ctx.scale(Math.max(0.2, Math.abs(Math.cos(roll * Math.PI / 180))), 1);
         ctx.beginPath();
         if (look.air === 'dart') { ctx.moveTo(0, -10); ctx.lineTo(4.5, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-4.5, 7); ctx.closePath(); ctx.fill(); }
         else if (look.air === 'delta') { ctx.moveTo(0, -9); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); }

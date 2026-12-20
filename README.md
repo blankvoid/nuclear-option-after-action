@@ -116,7 +116,7 @@ On all four: the coast, the roads (wide and bright, on a dark edge, so they neve
 
 Seven, changed with **M** (or by themselves, with **D**), after the Briefing Theatre's styles. Each sets the ground's colours, the screen's colours and type, the sides' colours, the aircraft symbol, the tilt and the screen effects (scanlines, grain, vignette).
 
-**Wing ribbons:** in the four tilted looks (Tactical, Slab, Fusion, Colour) an aircraft's trail is a ribbon as wide as its arrow, laid across the wings from the recorded roll: flat with the wings level, edge-on in a hard bank, twisting through a roll, and fainter where its underside faces you. The arrow narrows as it banks too. The flat looks keep plain trails.
+**Wing ribbons:** in the four tilted looks (Tactical, Slab, Fusion, Colour) an aircraft's trail is a ribbon as wide as its arrow, laid across the wings from the recorded roll: flat with the wings level, edge-on in a hard bank, twisting through a roll, and fainter where its underside faces you. The arrow is laid in 3D the same way, so it banks with its ribbon: one wing up, the other down. The flat looks keep plain trails.
 
 **Players and AI:** players are drawn in the look's side colours; AI units in a muted shade of them, faded toward the background but never below a readable contrast, so the few players stand out among hundreds of AI vehicles. A player's missiles, gunfire and parachutes go with them, and players' rows in the roster are in their colour. **The selected unit** has the look's own accent colour (yellow, mint, or magenta ink on the Case File's paper): its icon, trail and label glow in it, it's drawn over everything else, and its roster row and card are marked with it.
 
