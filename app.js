@@ -1163,7 +1163,7 @@
   // The mission and the tools for looking at a fight (tools.js)
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
-    colorOf: (k) => (k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
+    colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),
     groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),

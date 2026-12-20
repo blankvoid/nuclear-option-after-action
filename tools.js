@@ -105,7 +105,7 @@
       const mb = tmap && (tmap.bases || []).find((x) => x.name === n);
       return mb ? { x: mb.x, z: mb.z, r: 1000, name: mb.name } : null;
     };
-    const seen = new Set();
+    const seen = new Map();
     for (const ob of mission.objectives) {
       if (PLUMBING.has(ob.type)) continue;
       const spots = [];
@@ -117,11 +117,21 @@
           if (t) spots.push({ lon: t.x / DEG, lat: t.z / DEG, r: s.r || 0, o: objAt(t.x, t.z, null), what: t.name });
         }
       }
-      const key = [ob.name, ob.faction, ob.type, spots.map((s) => Math.round(s.lon * 1e4) + ':' + Math.round(s.lat * 1e4)).join()].join('|');
-      if (seen.has(key)) continue;
-      seen.add(key);
-      objectives.push({ name: tidy(ob.name), type: ob.type, faction: ob.faction, hidden: ob.hidden, score: ob.score, spots });
+      // One entry per aim: a mission repeats an objective over its phases with other
+      // targets ("Destroy TBM launchers" eight times), so those are put together
+      const key = [ob.name.toLowerCase(), ob.faction, ob.type].join('|');
+      let into = seen.get(key);
+      if (!into) { into = { name: tidy(ob.name), type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], at: new Set() }; seen.set(key, into); objectives.push(into); }
+      into.hidden = into.hidden && ob.hidden;
+      for (const sp of spots) {
+        const k = Math.round(sp.lon * 1e5) + ':' + Math.round(sp.lat * 1e5);
+        if (!into.at.has(k)) { into.at.add(k); into.spots.push(sp); }
+      }
     }
+    // shown ones first, then yours (the recording's author's side) before theirs
+    const mine = rec.player ? Object.keys(FACTION_SIDE).find((f) => FACTION_SIDE[f] === rec.player.side) : null;
+    const rank = (o) => (o.hidden ? 4 : 0) + (o.faction === mine ? 0 : o.faction ? 2 : 1);
+    objectives.sort((a, b) => rank(a) - rank(b));
     bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, faction: b.faction, name: b.name, capturable: b.capturable }));
     routes = mission.routes.map((r) => ({ faction: r.faction, type: r.type, kind: r.kind, pts: r.pts.map((p) => [p[0] / DEG, p[1] / DEG]) }));
   }
@@ -131,11 +141,18 @@
     DestroyUnits: 'DESTROY', SpotUnit: 'SPOT', CaptureAirbase: 'CAPTURE', ReachUnits: 'REACH', ReachWaypoints: 'REACH',
     Position: 'REACH', FactionScore: 'SCORE', SuccessfulSortie: 'RETURN SAFELY', Objective: 'OBJECTIVE',
   };
+  // "DESTROY · TBM LAUNCHERS", not "DESTROY · DESTROY TBM LAUNCHERS"
+  function say(ob) {
+    const verb = TYPE_SAY[ob.type] || ob.type.toUpperCase();
+    let n = (ob.name || '').toUpperCase().replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
+    if (!n || /^(AIRBASE|FACTION ?SCORE)$/.test(n)) return verb;
+    return verb + ' · ' + n;
+  }
   function sideOfFaction(f) { return FACTION_SIDE[f] || 'neutral'; }
   // the colour the app draws that side in now (blue for yours, red for theirs)
   function factionColour(f) {
     const side = sideOfFaction(f), o = rec && rec.objects.find((x) => x.side === side && x.disp);
-    return app.colorOf((o && o.disp) || side);
+    return app.colorOf((o && o.disp) || side, true);   // the side's full colour: the mission's marks are few and should read
   }
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
@@ -166,7 +183,7 @@
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
       (list.length ? list.map((o, i) => '<li data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '"></i><b>' +
-        esc((TYPE_SAY[o.type] || o.type.toUpperCase()) + (o.name && !/^(capture airbase|faction ?score)$/i.test(o.name) ? ' · ' + o.name.toUpperCase() : '')) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
+        esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
         '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
       '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', 'HIDDEN ONES']]
@@ -421,9 +438,9 @@
       ctx.setLineDash([]);
     }
     if (show.bases) {
-      ctx.setLineDash([6, 5]); ctx.lineWidth = 1.2;
+      ctx.setLineDash([8, 5]); ctx.lineWidth = 2;
       for (const b of bases) {
-        ctx.strokeStyle = factionColour(b.faction); ctx.globalAlpha = b.capturable ? 0.55 : 0.3;
+        ctx.strokeStyle = factionColour(b.faction); ctx.globalAlpha = b.capturable ? 0.75 : 0.4;
         ring(env, b.lon, b.lat, b.r); ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -441,7 +458,7 @@
           const z = st && env.flying(s.o) ? env.unitZ(s.o, st) : gz(env, lon, lat);
           const p = P(lon, lat, z);
           if (!p[2]) continue;
-          if (s.r) { ctx.strokeStyle = col; ctx.globalAlpha = 0.5; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
+          if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.3; ctx.setLineDash([3, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
           // a diamond bracket about the target, faint once it's gone
           ctx.strokeStyle = col; ctx.globalAlpha = gone ? 0.3 : 0.95; ctx.lineWidth = 1.5;
           const d = s.base ? 11 : 9;
@@ -450,7 +467,7 @@
         }
         ctx.globalAlpha = 1;
         if (first && ob.spots.length <= 4 && zoom >= 9.5 && ob.name) {
-          label(env, (TYPE_SAY[ob.type] || '') + (ob.name && !/^capture airbase$/i.test(ob.name) ? ' · ' + ob.name.toUpperCase() : ''), first[0], first[1] - 15, col);
+          label(env, say(ob), first[0], first[1] - 15, col);
         }
       }
     }
