@@ -543,7 +543,7 @@
       }
     }
     if (opts.radar) {
-      for (const o of rec.objects) {
+      for (const o of rec.liveAt ? rec.liveAt(t) : rec.objects) {
         if (o.kind !== 'ground' && o.kind !== 'sea' && o !== sel) continue;
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
         const st = statsFor(o);

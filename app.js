@@ -487,14 +487,20 @@
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
     Tools.draw(env, true);
 
-    // Wrecks first, under everything
-    for (const o of rec.objects) {
-      if (o.destroyedAt === null || o.destroyedAt > t || WEAPON.has(o.kind)) continue;
+    // Wrecks first, under everything, and only for a while: an aircraft's for 20 s,
+    // anything else's for a minute, fading out over the last third. Otherwise a long
+    // game ends up covered in them.
+    for (let i = rec.wrecks.length - 1; i >= 0; i--) {
+      const o = rec.wrecks[i];
+      if (o.destroyedAt > t) continue;
+      const age = t - o.destroyedAt;
+      if (age > WRECK_LONGEST) break;
+      const life = o.kind === 'air' || o.kind === 'heli' ? WRECK_AIR : WRECK_GROUND;
+      if (age > life) continue;
       const s = ACMI.stateAt(o, Math.min(o.destroyedAt, o.t1)) || lastState(o);
       if (!s) continue;
       const pp = P(s.lon, s.lat, raised ? gh(s.lon, s.lat) * E : 0), p = { x: pp[0], y: pp[1] };
-      const age = t - o.destroyedAt;
-      ctx.strokeStyle = sideColor(o); ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = sideColor(o); ctx.globalAlpha = 0.6 * Math.min(1, (life - age) / (life / 3)); ctx.lineWidth = 1.5;
       cross(p.x, p.y, 5);
       if (age < 4) {   // one expanding ring when it goes, the same whether playing or scrubbing
         ctx.globalAlpha = 1 - age / 4; ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2;
@@ -503,7 +509,8 @@
       ctx.globalAlpha = 1;
     }
 
-    const order = state.selected ? rec.objects.filter((o) => o !== state.selected).concat(state.selected) : rec.objects;   // the picked one on top
+    const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
+    const order = state.selected && live.includes(state.selected) ? live.filter((o) => o !== state.selected).concat(state.selected) : live;   // the picked one on top
     for (const o of order) {
       if (o.kind === 'marker') continue;
       if (WEAPON.has(o.kind) && !state.weapons) continue;
@@ -813,12 +820,32 @@
   }
 
   // ---------- loading ----------
+  const reading = (label) => (f) => setStatus('READING ' + label.toUpperCase() + '… ' + Math.round(f * 100) + '%');
   async function openBytes(bytes, label) {
     setStatus('READING ' + label.toUpperCase() + '…');
     let rec;
-    try { rec = await ACMI.load(bytes); }
+    try { rec = await ACMI.load(bytes, reading(label)); }
     catch (e) { setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
+    await openRec(rec, label);
+  }
+  // Each 20 s of the recording, the objects in it at some point then: so a frame
+  // looks at the few hundred there are, not the tens of thousands in a long game
+  const WRECK_AIR = 20, WRECK_GROUND = 60, WRECK_LONGEST = 60;   // seconds a wreck stays marked
+  function indexTime(rec) {
+    const B = 20, n = Math.max(1, Math.floor((rec.end - rec.start) / B) + 1), slots = Array.from({ length: n }, () => []);
+    const slot = (t) => Math.max(0, Math.min(n - 1, Math.floor((t - rec.start) / B)));
+    for (const o of rec.objects) {
+      if (o.kind === 'marker') continue;
+      for (let i = slot(o.t0), j = slot(o.t1); i <= j; i++) slots[i].push(o);
+    }
+    rec.liveAt = (t) => slots[slot(t)];
+    rec.wrecks = rec.objects.filter((o) => o.destroyedAt !== null && !WEAPON.has(o.kind)).sort((a, b) => a.destroyedAt - b.destroyedAt);
+  }
+  async function openRec(rec, label) {
+    setStatus('WORKING OUT WHO SHOT WHOM…');
+    await new Promise((r) => setTimeout(r, 0));
     inferShooters(rec);
+    indexTime(rec);
     state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
     $('title').textContent = rec.title.toUpperCase();
     const bits = [];
@@ -827,6 +854,7 @@
     bits.push(rec.objects.filter((o) => o.kind === 'air' || o.kind === 'heli').length + ' AIRCRAFT');
     if (rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
     bits.push(fmtT(rec.end - rec.start));
+    if (rec.unfinished) bits.push('UNFINISHED');
     $('sub').textContent = bits.join(' // ').toUpperCase();
     $('len').textContent = fmtT(rec.end - rec.start);
     const m = Game.mapFor(rec.meta.Theater);
@@ -847,7 +875,13 @@
     if (!r.ok) { setStatus('COULD NOT OPEN ' + f.name); return; }
     store.set('last', f.id);
     history.replaceState(null, '', '?id=' + encodeURIComponent(f.id));
-    await openBytes(new Uint8Array(await r.arrayBuffer()), f.name);
+    const label = f.unfinished ? f.name + ' (unfinished)' : f.name;
+    setStatus('READING ' + label.toUpperCase() + '…');
+    let rec;
+    try { rec = await ACMI.loadStream(r, reading(label)); }
+    catch (e) { setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
+    rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
+    await openRec(rec, label);
   }
 
   // Who fired each weapon, and who killed whom. A recording may say neither:
@@ -862,12 +896,31 @@
   function inferShooters(rec) {
     const launchers = rec.objects.filter((o) => ['air', 'heli', 'ground', 'sea'].includes(o.kind));
     const weapons = rec.objects.filter((o) => o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'shell');
+    // Where every launcher is, every 6 s, in 5 km squares: so a weapon only looks at
+    // the launchers near where it appeared (a long game has tens of thousands of shells)
+    const SLOT = 6, CELL = 5000 / Wire.DEG, near = new Map(), stillNear = new Map();
+    const cellKey = (slot, lon, lat) => slot + ':' + Math.floor(lon / CELL) + ':' + Math.floor(lat / CELL);
+    const put = (m, k, o) => { let l = m.get(k); if (!l) m.set(k, l = []); l.push(o); };
+    for (const o of launchers) {
+      if (o.st.length === 1) { put(stillNear, cellKey(0, o.slon[0], o.slat[0]), o); continue; }   // never moves: one square for all time
+      for (let slot = Math.floor(o.t0 / SLOT); slot * SLOT <= o.t1 + 0.5; slot++) {
+        const p = at(o, slot * SLOT + SLOT / 2);
+        put(near, cellKey(slot, p.lon, p.lat), o);
+      }
+    }
+    const around = (t, lon, lat) => {
+      const slot = Math.floor(t / SLOT), cx = Math.floor(lon / CELL), cy = Math.floor(lat / CELL), out = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        for (const l of [near.get(slot + ':' + (cx + dx) + ':' + (cy + dy)), stillNear.get('0:' + (cx + dx) + ':' + (cy + dy))]) if (l) for (const o of l) out.push(o);
+      }
+      return out;
+    };
     for (const w of weapons) {
       let s = w.props.Parent ? rec.byId.get(w.props.Parent) : null;
       if (!s) {
         const w0 = { lon: w.slon[0], lat: w.slat[0], alt: w.salt[0] };
         let bd = w.kind === 'shell' ? 2500 : 1500;
-        for (const o of launchers) {
+        for (const o of around(w.t0, w0.lon, w0.lat)) {
           if (w.side !== 'neutral' && o.side !== w.side) continue;
           if (w.t0 < o.t0 || w.t0 > o.t1 + 0.5) continue;
           const d = dist3(at(o, w.t0), w0);
@@ -879,10 +932,13 @@
       w.target = rec.byId.get(ACMI.valueAt(w, 'LockedTarget', w.t1)) || null;
     }
     rec.kills = [];
+    const byEnd = weapons.slice().sort((a, b) => a.t1 - b.t1), ends = Float64Array.from(byEnd, (w) => w.t1);
+    const firstEnd = (t) => { let lo = 0, hi = ends.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ends[m] < t) lo = m + 1; else hi = m; } return lo; };
     for (const v of rec.objects) {
       if (v.destroyedAt === null || WEAPON.has(v.kind) || ['para', 'marker', 'explosion', 'other'].includes(v.kind)) continue;
       let best = null, bestScore = Infinity;
-      for (const w of weapons) {
+      for (let i = firstEnd(v.destroyedAt - 12); i < byEnd.length && ends[i] <= v.destroyedAt + 1.5; i++) {
+        const w = byEnd[i];
         const dt = v.destroyedAt - w.t1;
         if (dt < -1.5 || dt > 12 || w.shooter === v) continue;
         const d = dist3(lastState(w), at(v, w.t1));
@@ -1006,13 +1062,14 @@
       r.el.classList.toggle('dead', st === 'dead');
       r.el.classList.toggle('gone', st === 'gone');   // a player between lives, or gone home
       r.el.classList.toggle('sel', o === state.selected);
-      key += r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : 'g') : st[0];
+      key += r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : t - o.t1 > LOST_AFTER ? 'h' : 'g') : st[0];
     }
     key += groups.map((g) => (g.open ? 1 : 0)).join('');
     if (key === rosterKey) return;
     rosterKey = key;
     for (const g of groups) {
-      const shown = g.rows.filter((r) => !r.ai || (r.st !== 'gone' || t > r.o.t1));
+      // AI not in yet isn't listed; AI that went home is, dimmed, for as long as a loss is
+      const shown = g.rows.filter((r) => !r.ai || r.st !== 'gone' || (t > r.o.t1 && t - r.o.t1 <= LOST_AFTER));
       const dead = shown.filter((r) => r.ai && r.st === 'dead');
       // the AI's losses stay listed a little while, struck through; then they go
       // into one line at the foot of the side (click it to see them all again)
@@ -1472,7 +1529,8 @@
       const li = document.createElement('li');
       li.innerHTML = '<span></span><small></small>';
       li.firstChild.textContent = f.name;
-      li.lastChild.textContent = new Date(f.modified * 1000).toLocaleString() + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
+      li.lastChild.textContent = new Date(f.modified * 1000).toLocaleString() + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' +
+        (f.unfinished ? ' · UNFINISHED: THE GAME DIDN\'T CLOSE IT' : '');
       li.title = f.folder;
       li.onclick = () => openFromServer(f);
       ul.appendChild(li);

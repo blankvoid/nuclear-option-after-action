@@ -58,10 +58,50 @@
     return new TextDecoder('utf-8').decode(bytes);
   }
 
-  async function load(bytes) {
+  // A recording is read a piece at a time: a long game's is more than a browser
+  // will hold as one string (an unfinished two-hour .tmp.acmi is 600 MB of text).
+  const PIECE = 8 << 20;
+  const yieldNow = () => new Promise((r) => setTimeout(r, 0));
+  async function load(bytes, onProgress) {
     if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-    return parse(decodeText(isZip ? await unzipFirst(bytes) : bytes));
+    if (isZip) bytes = await unzipFirst(bytes);
+    const p = parser();
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) { p.feed(decodeText(bytes)); return p.finish(); }
+    const dec = new TextDecoder('utf-8');
+    for (let i = 0; i < bytes.length; i += PIECE) {
+      p.feed(dec.decode(bytes.subarray(i, i + PIECE), { stream: true }));
+      if (onProgress) { onProgress(Math.min(1, (i + PIECE) / bytes.length)); await yieldNow(); }
+    }
+    p.feed(dec.decode());
+    return p.finish();
+  }
+  // Straight from the network, never holding the whole file: for a plain-text
+  // recording (a zip has to arrive whole to be opened, so it goes to load()).
+  async function loadStream(response, onProgress) {
+    const total = +response.headers.get('Content-Length') || 0;
+    const reader = response.body.getReader();
+    const first = await reader.read();
+    if (first.done) throw new Error('The recording is empty');
+    const head = first.value;
+    if (head[0] === 0x50 && head[1] === 0x4b || head[0] === 0xff && head[1] === 0xfe) {   // zip or UTF-16: whole
+      const parts = [head]; let n = head.length;
+      for (;;) { const r = await reader.read(); if (r.done) break; parts.push(r.value); n += r.value.length; if (onProgress && total) onProgress(n / total * 0.5); }
+      const all = new Uint8Array(n); let o = 0;
+      for (const x of parts) { all.set(x, o); o += x.length; }
+      return load(all, onProgress && ((f) => onProgress(0.5 + f / 2)));
+    }
+    const p = parser(), dec = new TextDecoder('utf-8');
+    let got = 0, sinceYield = 0, chunk = head;
+    while (chunk) {
+      p.feed(dec.decode(chunk, { stream: true }));
+      got += chunk.length; sinceYield += chunk.length;
+      if (onProgress && sinceYield > PIECE) { sinceYield = 0; onProgress(total ? got / total : 0); await yieldNow(); }
+      const r = await reader.read();
+      chunk = r.done ? null : r.value;
+    }
+    p.feed(dec.decode());
+    return p.finish();
   }
 
   // ---------- classification ----------
@@ -100,9 +140,10 @@
   }
 
   // ---------- the parser ----------
-  function parse(text) {
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    const raw = text.split(/\r?\n/);
+  function parse(text) { const p = parser(); p.feed(text); return p.finish(); }
+
+  // feed(text) as many times as it comes, then finish() for the recording
+  function parser() {
     const meta = {};
     const objects = new Map();
     const events = [];
@@ -145,20 +186,31 @@
       if (t < tMin) tMin = t;
     }
 
-    for (let li = 0; li < raw.length; li++) {
-      let line = raw[li];
+    let rest = '', carry = null, first = true;
+    function feed(text) {
+      if (first && text.length) { first = false; if (text.charCodeAt(0) === 0xfeff) text = text.slice(1); }
+      const raw = (rest + text).split('\n');
+      rest = raw.pop();   // the last line may not be whole yet
+      for (let li = 0; li < raw.length; li++) take(raw[li]);
+    }
+    function take(line) {
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      if (carry !== null) { line = carry + line; carry = null; }
       // a line ending in an odd number of backslashes carries on onto the next
-      while (line.endsWith('\\') && /(^|[^\\])(\\\\)*\\$/.test(line) && li + 1 < raw.length) line = line.slice(0, -1) + '\n' + raw[++li];
-      if (!line || line.startsWith('//')) continue;
+      if (line.endsWith('\\') && /(^|[^\\])(\\\\)*\\$/.test(line)) { carry = line.slice(0, -1) + '\n'; return; }
+      lineOf(line);
+    }
+    function lineOf(line) {
+      if (!line || line.startsWith('//')) return;
       const c0 = line[0];
-      if (c0 === '#') { t = parseFloat(line.slice(1)) || 0; if (t > tMax) tMax = t; continue; }
+      if (c0 === '#') { t = parseFloat(line.slice(1)) || 0; if (t > tMax) tMax = t; return; }
       if (c0 === '-') {
         const o = objects.get(line.slice(1).trim());
         if (o && o.t1 === null) { o.t1 = t; o.removedAt = t; }
-        continue;
+        return;
       }
-      if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); continue; }
-      if (line.startsWith('FileVersion=')) { meta.fileVersion = line.slice(12); continue; }
+      if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); return; }
+      if (line.startsWith('FileVersion=')) { meta.fileVersion = line.slice(12); return; }
       const fields = splitFields(line);
       const id = fields[0];
       if (id === '0') {
@@ -177,7 +229,7 @@
             if (k === 'ReferenceLatitude') refLat = +v || 0;
           }
         }
-        continue;
+        return;
       }
       const o = obj(id);
       for (let i = 1; i < fields.length; i++) {
@@ -190,12 +242,17 @@
           o.props[k] = fv.slice(eq + 1);
           if (SERIES.has(k)) {   // values that change in flight: keep their history
             const s = o.series[k] || (o.series[k] = { t: [], v: [] });
-            s.t.push(t); s.v.push(o.props[k]);
+            // as numbers where they are (all but a locked target's id): a long game has millions
+            const raw = o.props[k], num = k === 'LockedTarget' || raw === '' ? raw : +raw;
+            s.t.push(t); s.v.push(Number.isNaN(num) ? raw : num);
           }
           if (k === 'Type') o.kind = kindOf(o.props.Type);
         }
       }
     }
+    function finish() {
+      if (rest) { take(rest); rest = ''; }
+      if (carry !== null) { lineOf(carry); carry = null; }
     if (!sawHeader && !objects.size) throw new Error('This does not look like a Tacview recording');
 
     // Destroyed events mark their target
@@ -272,6 +329,8 @@
       flat: list.some((o) => o.flat),
       title: meta.Title || meta.Mission || 'Untitled recording',
     };
+    }
+    return { feed, finish };
   }
 
   function sideOf(p) {
@@ -382,5 +441,5 @@
     return out;
   }
 
-  window.ACMI = { load, parse, stateAt, trail, track, kindOf, valueAt, metres };
+  window.ACMI = { load, loadStream, parse, stateAt, trail, track, kindOf, valueAt, metres };
 })();

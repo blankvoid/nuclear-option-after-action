@@ -134,10 +134,15 @@ def make_handler(folders, game=None):
                     continue
                 for fn in os.listdir(folder):
                     full = os.path.join(folder, fn)
-                    if fn.lower().endswith(EXTS) and not fn.lower().endswith('.tmp.acmi') and os.path.isfile(full):
+                    if fn.lower().endswith(EXTS) and os.path.isfile(full):
                         st = os.stat(full)
+                        # .tmp.acmi: the game writes the recording here as it goes and
+                        # only zips it up when the game ends properly. Quit hard (or
+                        # still playing) and this is all there is: plain text, cut
+                        # off at the last line written, but readable.
                         files.append({'id': '%d/%s' % (i, fn), 'name': fn, 'folder': folder,
-                                      'size': st.st_size, 'modified': st.st_mtime})
+                                      'size': st.st_size, 'modified': st.st_mtime,
+                                      'unfinished': fn.lower().endswith('.tmp.acmi')})
             files.sort(key=lambda f: -f['modified'])
             return {'folders': self._folders(), 'recordings': files}
 
@@ -151,13 +156,24 @@ def make_handler(folders, game=None):
             full = os.path.join(fs[int(idx)], fn)
             if not os.path.isfile(full):
                 return self._json(404, {'error': 'not found'})
-            with open(full, 'rb') as f:
-                body = f.read()
+            # in pieces: an unfinished recording of a long game is hundreds of MB.
+            # Only as far as it was when asked (the game may still be writing it).
+            n = os.path.getsize(full)
             self.send_response(200)
             self.send_header('Content-Type', 'application/octet-stream')
-            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Content-Length', str(n))
             self.end_headers()
-            self.wfile.write(body)
+            with open(full, 'rb') as f:
+                left = n
+                while left > 0:
+                    chunk = f.read(min(left, 4 << 20))
+                    if not chunk:
+                        break
+                    try:
+                        self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
+                    left -= len(chunk)
 
         def _game(self, fn, head=False):
             # Byte ranges of the game's data files, so the page can read textures
