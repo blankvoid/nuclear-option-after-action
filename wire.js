@@ -67,16 +67,24 @@
   }
 
   // The grid points in view (and a margin), every step-th, at most about `most` across
-  function inView(map, R, m, most) {
+  function inView(map, R, m, most, D, reach) {
     const b = map.getBounds();
     const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * (R.w - 1);
     const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * (R.h - 1);
     const pad = 0.15 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
-    const c0 = Math.max(0, Math.floor(toC(b.getWest() - pad))), c1 = Math.min(R.w - 1, Math.ceil(toC(b.getEast() + pad)));
-    const r0 = Math.max(0, Math.floor(toR(b.getNorth() + pad))), r1 = Math.min(R.h - 1, Math.ceil(toR(b.getSouth() - pad)));
-    if (c1 <= c0 || r1 <= r0) return null;
+    let c0 = Math.max(0, Math.floor(toC(b.getWest() - pad))), c1 = Math.min(R.w - 1, Math.ceil(toC(b.getEast() + pad)));
+    let r0 = Math.max(0, Math.floor(toR(b.getNorth() + pad))), r1 = Math.min(R.h - 1, Math.ceil(toR(b.getSouth() - pad)));
     let step = 1;
-    while (Math.max(c1 - c0, r1 - r0) / step > most) step *= 2;
+    if (D) {
+      // the zoom's own detail, out to `reach` nears from the middle (tilted, the rest
+      // is far off toward the horizon); twice as coarse only if that's still too many
+      const lim = reach * D.near;
+      c0 = Math.max(c0, Math.floor(D.cc - lim)); c1 = Math.min(c1, Math.ceil(D.cc + lim));
+      r0 = Math.max(r0, Math.floor(D.cr - lim)); r1 = Math.min(r1, Math.ceil(D.cr + lim));
+      step = D.step;
+      while (((c1 - c0) / step) * ((r1 - r0) / step) > most * most * 2.5) step *= 2;
+    } else while (Math.max(c1 - c0, r1 - r0) / step > most) step *= 2;
+    if (c1 <= c0 || r1 <= r0) return null;
     const cs = [], rs = [];
     for (let c = c0 - (c0 % step); c <= c1; c += step) cs.push(c);
     for (let r = r0 - (r0 % step); r <= r1; r += step) rs.push(r);
@@ -88,12 +96,30 @@
   // A contour interval that gives about 20 lines over most of the land in view: its
   // heights from the 2nd to the 98th in a hundred, so a lone peak doesn't thin them all
   const STEPS = [10, 20, 25, 50, 100, 200, 250, 500];
+  let lastI = 0;
   function interval(land) {
     if (!land.length) return 0;
     land.sort((a, b) => a - b);
     const lo = land[Math.floor(land.length * 0.02)], hi = land[Math.floor(land.length * 0.98)];
     const range = Math.max(1, hi - Math.max(0, lo));
-    return STEPS.find((s) => range / s <= 20) || 500;
+    // the one in use stays while it gives a sensible number of lines (8 to 26), so a
+    // small pan across the edge between two intervals doesn't make them flick
+    if (lastI && range / lastI >= 8 && range / lastI <= 26) return lastI;
+    return (lastI = STEPS.find((s) => range / s <= 20) || 500);
+  }
+
+  // How much detail the ground gets, from the zoom alone (not the tilt or the turn): the
+  // step between the grid points used, the middle of the screen in grid points, and
+  // `near`, half the diagonal of the screen as it would be looking straight down.
+  function detail(map, R, m, most) {
+    const W = map.getCanvas().clientWidth || innerWidth, H = map.getCanvas().clientHeight || innerHeight;
+    const ws = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
+    const mpp = DEG * 360 / ws, cell = m.size[0] / (R.w - 1);   // metres to a pixel, to a grid point
+    const near = 0.5 * Math.hypot(W, H) * mpp / cell;
+    let step = 1;
+    while ((2 * near) / step > most) step *= 2;
+    const c = map.getCenter();
+    return { step, near, cc: (c.lng * DEG + m.size[0] / 2) / cell, cr: (m.size[1] / 2 - c.lat * DEG) / (m.size[1] / (R.h - 1)) };
   }
 
   // Marching squares over what's in view. Each level's lines sit at that height when
@@ -139,32 +165,46 @@
     return out;
   }
 
+  // Close to the middle of the screen at the zoom's own detail; further out (only seen
+  // when tilted) half of it, then a quarter, and none past RINGS' last.
+  const RINGS = [1.5, 3, 6];   // in `near`s
   function contours(ctx, map, R, m, P, look, raised, E, faint, coast) {
-    const V = inView(map, R, m, 240);
-    if (!V) return 0;
-    const S = smooth(R), { cs, rs, step } = V;
-    const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
-    const off = (a, b) => (a[0] < 0 && b[0] < 0) || (a[1] < 0 && b[1] < 0) || (a[0] > W && b[0] > W) || (a[1] > H && b[1] > H);
-    // the interval, from a sample of the land in view
-    const land = [];
-    for (let j = 0; j < rs.length; j += 4) for (let i = 0; i < cs.length; i += 4) { const v = S[rs[j] * R.w + cs[i]]; if (v > 0) land.push(v); }
+    const D = detail(map, R, m, 240), S = smooth(R);
+    const { step, near, cc, cr } = D;
+    // the interval, from the land within `near` of the middle: the same however you turn
+    const land = [], k = Math.max(1, Math.round(near / 30));
+    for (let r = Math.max(0, Math.floor(cr - near)); r <= Math.min(R.h - 1, cr + near); r += k)
+      for (let c = Math.max(0, Math.floor(cc - near)); c <= Math.min(R.w - 1, cc + near); c += k) { const v = S[r * R.w + c]; if (v > 0) land.push(v); }
     const I = interval(land);
     if (!I) return 0;
+    // what's on screen, as a box of grid points
+    const b = map.getBounds();
+    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * (R.w - 1);
+    const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * (R.h - 1);
+    const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
+    const off = (a, b2) => (a[0] < 0 && b2[0] < 0) || (a[1] < 0 && b2[1] < 0) || (a[0] > W && b2[0] > W) || (a[1] > H && b2[1] > H);
     const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
     const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
-    const span = BLOCK * step;
-    const bi0 = Math.floor(cs[0] / span), bi1 = Math.floor(cs[cs.length - 1] / span);
-    const bj0 = Math.floor(rs[0] / span), bj1 = Math.floor(rs[rs.length - 1] / span);
-    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) {
-      const seg = block(R, S, step, I, coast, bi, bj);
-      for (let q = 0; q < seg.length; q += 6) {
-        const z = raised ? seg[q + 4] * E : 0;
-        const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
-        if (!p1[2]) continue;
-        const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
-        if (!p2[2] || off(p1, p2)) continue;
-        const path = paths[seg[q + 5]];
-        path.moveTo(p1[0], p1[1]); path.lineTo(p2[0], p2[1]);
+    for (let L = 0; L < RINGS.length; L++) {
+      const st = step << L, span = BLOCK * st;
+      const rIn = L ? RINGS[L - 1] * near : 0, rOut = RINGS[L] * near, rIn2 = rIn * rIn, rOut2 = rOut * rOut;
+      const c0 = Math.max(0, Math.max(toC(b.getWest()), cc - rOut)), c1 = Math.min(R.w - 1, Math.min(toC(b.getEast()), cc + rOut));
+      const r0 = Math.max(0, Math.max(toR(b.getNorth()), cr - rOut)), r1 = Math.min(R.h - 1, Math.min(toR(b.getSouth()), cr + rOut));
+      if (c1 <= c0 || r1 <= r0) continue;
+      for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) {
+        const seg = block(R, S, st, I, coast, bi, bj);
+        for (let q = 0; q < seg.length; q += 6) {
+          // each piece in exactly one ring, by where its middle is
+          const mx = (seg[q] + seg[q + 2]) / 2 - cc, my = (seg[q + 1] + seg[q + 3]) / 2 - cr, d2 = mx * mx + my * my;
+          if (d2 < rIn2 || d2 >= rOut2) continue;
+          const z = raised ? seg[q + 4] * E : 0;
+          const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
+          if (!p1[2]) continue;
+          const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
+          if (!p2[2] || off(p1, p2)) continue;
+          const path = paths[seg[q + 5]];
+          path.moveTo(p1[0], p1[1]); path.lineTo(p2[0], p2[1]);
+        }
       }
     }
     const col = look.terrain.contour || look.ui.ui;
@@ -215,8 +255,11 @@
   const gridState = { subs: false, subLabels: false };
   function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh, labels = true) {
     const b = map.getBounds(), pad = 0.2 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
-    const x0 = Math.max(-m.size[0] / 2, (b.getWest() - pad) * DEG), x1 = Math.min(m.size[0] / 2, (b.getEast() + pad) * DEG);
-    const z0 = Math.max(-m.size[1] / 2, (b.getSouth() - pad) * DEG), z1 = Math.min(m.size[1] / 2, (b.getNorth() + pad) * DEG);
+    // no further than the contours go (six screens' half-diagonals, looking straight down)
+    const wsG = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
+    const reach = 6 * 0.5 * Math.hypot(W || innerWidth, Hh || innerHeight) * DEG * 360 / wsG, mc = map.getCenter();
+    const x0 = Math.max(-m.size[0] / 2, (b.getWest() - pad) * DEG, mc.lng * DEG - reach), x1 = Math.min(m.size[0] / 2, (b.getEast() + pad) * DEG, mc.lng * DEG + reach);
+    const z0 = Math.max(-m.size[1] / 2, (b.getSouth() - pad) * DEG, mc.lat * DEG - reach), z1 = Math.min(m.size[1] / 2, (b.getNorth() + pad) * DEG, mc.lat * DEG + reach);
     if (x1 <= x0 || z1 <= z0) return;
     // How big a 1 km square looks here decides whether the small squares show
     const c = map.getCenter(), a = P(c.lng, c.lat, 0), q = P(c.lng + 1000 / DEG, c.lat, 0);
@@ -227,7 +270,9 @@
     gridState.subLabels = gridState.subLabels ? subPx >= 32 : subPx >= 36;
     const subs = gridState.subs, subLabels = gridState.subLabels;
     const unit = subs ? GRID.size / GRID.sub : GRID.size;
-    const span = Math.max(x1 - x0, z1 - z0), every = Math.max(R ? m.size[0] / R.w : 100, span / 110);
+    // samples along the lines: by the zoom (the screen's width looking straight down), not the view
+    const ws = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
+    const flatSpan = (W || innerWidth) * DEG * 360 / ws, every = Math.max(R ? m.size[0] / R.w : 100, flatSpan / 70);
     const at = (x, z) => P(x / DEG, z / DEG, raised && R ? Math.max(0, heightAt(R, m, x / DEG, z / DEG)) * E : 0);
     const major = new Path2D(), minor = new Path2D();
     const run = (path, fixed, along0, along1, vertical) => {
@@ -240,14 +285,20 @@
       }
     };
     const k0 = Math.ceil((x0 + GRID.from) / unit), k1 = Math.floor((x1 + GRID.from) / unit);
+    // the small squares only near the middle (a third of the way out): further off they'd
+    // be a blur of lines toward the horizon, and the most costly part of the ground
+    const near = reach / 3, mx = mc.lng * DEG, mz = mc.lat * DEG;
+    const nx0 = Math.max(x0, mx - near), nx1 = Math.min(x1, mx + near), nz0 = Math.max(z0, mz - near), nz1 = Math.min(z1, mz + near);
     for (let k = k0; k <= k1; k++) {
       const x = k * unit - GRID.from, isMajor = Math.abs(x + GRID.from) % GRID.size < 1;
-      run(isMajor ? major : minor, x, z0, z1, true);
+      if (isMajor) run(major, x, z0, z1, true);
+      else if (x >= nx0 && x <= nx1) run(minor, x, nz0, nz1, true);
     }
     const j0 = Math.ceil((GRID.from - z1) / unit), j1 = Math.floor((GRID.from - z0) / unit);
     for (let j = j0; j <= j1; j++) {
       const z = GRID.from - j * unit, isMajor = Math.abs(GRID.from - z) % GRID.size < 1;
-      run(isMajor ? major : minor, z, x0, x1, false);
+      if (isMajor) run(major, z, x0, x1, false);
+      else if (z >= nz0 && z <= nz1) run(minor, z, nx0, nx1, false);
     }
     const col = look.ui.ui;
     ctx.lineWidth = 0.7; ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);
@@ -313,7 +364,7 @@
     const t1 = performance.now();
     if (opt.raised && R) {
       // What's in view, about 130 grid lines across
-      const V = inView(map, R, m, 130);
+      const V = inView(map, R, m, 130, detail(map, R, m, 130), 4);
       if (V) {
         const { cs, rs } = V, nc = cs.length, nr = rs.length;
         const X = new Float32Array(nc * nr), Y = new Float32Array(nc * nr), Z = new Float32Array(nc * nr), ok = new Uint8Array(nc * nr);

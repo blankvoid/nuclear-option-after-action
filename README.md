@@ -96,6 +96,7 @@ The first time takes a few seconds per map. After that it comes from the browser
 
 - **WIREFRAME + CONTOURS**, the default: the terrain's real heights as a raised mesh with contour lines on it. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make). Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
 - **WIREFRAME**: the mesh alone.
+  The detail (and the contour spacing) is set by the zoom alone, not by tilting or turning the camera: the spacing comes from the land near the middle of the screen, and stays put while it still gives a sensible number of lines. Tilted toward the horizon, the lines thin out with distance (half the detail, then a quarter) and stop well before it; the 1 km squares keep to the middle, the 10 km ones go further.
 - **CONTOURS**: the contour lines alone. Best in the flat looks: Case File reads as a topographic map.
 - **PICTURE**: the map-screen picture, coloured by the look, laid over the real heights (MapLibre's own 3D terrain, fed from the same height grid, nothing fetched), with faint contours.
 

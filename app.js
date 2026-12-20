@@ -1106,5 +1106,5 @@
     else showPicker();
   }
 
-  window.aar = { state, map, setLook };   // for poking at from the console
+  window.aar = { state, map, setLook, ground: () => ({ relief, terrainMap, look, draped }) };   // for poking at from the console
 })();
