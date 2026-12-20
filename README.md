@@ -45,7 +45,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
 | G | The ground: contours, wireframe, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
-| Right-click a player | Mark them as your **squadron** (or unmark them). On the map, a right-click without moving the camera; in the roster, right-click their row. The card has the same as a button, and **MAKE WINGMAN** |
+| Right-click a unit | Mark it as your **squadron** (or unmark it): a player or an AI aircraft, ship or vehicle. On the map, a right-click without moving the camera; in the roster, right-click its row. The card has the same as a button, and **MAKE WINGMAN** |
 | T | Tilt on / off (not in the 2D looks). Right-drag tilts and turns freely |
 | W | Weapons on / off |
 | L | Labels on / off |
@@ -101,6 +101,7 @@ It's a good guess, not a record. The top right says so when kills were worked ou
 **Unfinished recordings:** the game writes a recording as plain text (`.tmp.acmi`) while you play, and only zips it into the finished `.zip.acmi` when the game closes properly. If you quit hard (Alt+F4, a crash), or the game is still running, the `.tmp.acmi` is all there is. The picker lists it marked **UNFINISHED**, and it opens like any other recording, as far as the game got to write it. These files are large: two hours is about 600 MB, which takes about 40 seconds to open and roughly 1.1 GB of the browser's memory. So they're read in pieces as they arrive, rather than as one string, and each frame only looks at what's in the recording at that moment.
 
 **Squadron and wingman:** right-click a player (on the map or in the roster) to mark them as your squadron. They're drawn in the squadron's colour in every recording they turn up in, whichever aircraft they fly. Each look works out its own squadron colour, as far as it can be from both sides and the selected colour, and furthest of all from the enemy's. **MAKE WINGMAN** on a player's card keeps a line from you to them, showing range, bearing, closing or opening speed and the height between you, for as long as you're both up, through respawns. The squadron and wingman are kept by name in the browser.
+AI units can be squadron mates and wingmen too. They have no name that carries from one recording to the next, so an AI is kept for its own recording only: marked again whenever that recording is opened, but not in others.
 
 **Sides:** the pilot who made the recording is **you**, in all their lives. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
 

@@ -373,40 +373,57 @@
 
   // A player's colour is the side's; an AI's, the muted shade. A weapon or a parachute
   // goes with whoever fired it or bailed out.
-  // Your squadron: pilots you've marked (right-click one), kept by name, so they're
-  // marked in every recording they turn up in, whichever aircraft they fly. One of
-  // them can be your wingman, with a line kept from you to them.
+  // Your squadron: units you've marked (right-click one). A player is kept by name, so
+  // they're marked in every recording they turn up in, whichever aircraft they fly.
+  // An AI unit has no name that carries over, so it's kept for its own recording only
+  // ('ai:' + the recording + '#' + its id). One of them can be your wingman, with a
+  // line kept from you to them.
   const squad = new Set(store.get('squad', []));
   let wingman = store.get('wingman', null);
-  function toggleSquad(p) {
-    if (!p || p === state.rec.you) return;
-    if (squad.has(p.name)) { squad.delete(p.name); if (wingman === p.name) { wingman = null; store.set('wingman', null); } }
-    else squad.add(p.name);
+  let squadAI = new Set();   // this recording's AI in the squadron: looked up every frame
+  const markable = (o) => !!o && !WEAPON.has(o.kind) && !['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind);
+  function memberOf(o) { return o.pilot ? o.pilot.name : 'ai:' + state.rec.key + '#' + o.id; }
+  function memberName(o) { return o.pilot ? o.pilot.name : label(o); }
+  function isYou(o) { return !!(o.pilot && o.pilot === state.rec.you); }
+  function toggleSquad(o) {
+    if (!markable(o) || isYou(o)) return;
+    const k = memberOf(o);
+    if (squad.has(k)) { squad.delete(k); if (wingman === k) { wingman = null; store.set('wingman', null); } }
+    else squad.add(k);
     store.set('squad', [...squad]);
-    setStatus((squad.has(p.name) ? 'SQUADRON: ' : 'OUT OF THE SQUADRON: ') + p.name.toUpperCase());
+    setStatus((squad.has(k) ? 'SQUADRON: ' : 'OUT OF THE SQUADRON: ') + memberName(o).toUpperCase());
     setTimeout(() => setStatus(), 2000);
     markSquad(); lastCard = -1;
   }
-  function toggleWingman(p) {
-    if (!p || p === state.rec.you) return;
-    wingman = wingman === p.name ? null : p.name;
-    if (wingman) squad.add(p.name);   // a wingman is in your squadron
+  function toggleWingman(o) {
+    if (!markable(o) || isYou(o)) return;
+    const k = memberOf(o);
+    wingman = wingman === k ? null : k;
+    if (wingman) squad.add(k);   // a wingman is in your squadron
     store.set('wingman', wingman); store.set('squad', [...squad]);
     markSquad(); lastCard = -1;
   }
   function markSquad() {
-    for (const r of rows) if (r.p) {
-      const on = squad.has(r.p.name);
+    const rec = state.rec, pre = rec ? 'ai:' + rec.key + '#' : null;
+    squadAI = new Set();
+    if (rec) for (const k of squad) if (k.startsWith(pre)) { const o = rec.byId.get(k.slice(pre.length)); if (o) squadAI.add(o); }
+    for (const r of rows) {
+      const k = r.p ? r.p.name : memberOf(r.o), on = squad.has(k);
       r.el.classList.toggle('squad', on);
-      r.el.classList.toggle('wing', r.p.name === wingman);
-      r.el.style.setProperty('--row', on ? 'var(--squad)' : 'var(--' + (r.o.disp || r.o.side) + ')');
+      r.el.classList.toggle('wing', k === wingman);
+      if (r.p || on) r.el.style.setProperty('--row', on ? 'var(--squad)' : 'var(--' + (r.o.disp || r.o.side) + ')');
+      else r.el.style.removeProperty('--row');
     }
   }
   // you and your wingman, as you are at t, while you're both up
   function wingPair(t) {
     const rec = state.rec;
-    if (!rec || !rec.you || !wingman || !rec.pilots.has(wingman)) return null;
-    const a = lifeAt(rec.you, t), b = lifeAt(rec.pilots.get(wingman), t);
+    if (!rec || !rec.you || !wingman) return null;
+    let b = null;
+    if (rec.pilots.has(wingman)) b = lifeAt(rec.pilots.get(wingman), t);
+    else if (wingman.startsWith('ai:' + rec.key + '#')) b = rec.byId.get(wingman.slice(rec.key.length + 4)) || null;
+    if (!b) return null;
+    const a = lifeAt(rec.you, t);
     return stateOf(a, t) === 'up' && stateOf(b, t) === 'up' ? [a, b] : null;
   }
   // The squadron's colour in each look: the hue furthest from both sides' and the
@@ -442,7 +459,7 @@
     return o._player;
   }
   function sideColor(o) {
-    if (o.pilot && squad.has(o.pilot.name)) return COLOR.squad;
+    if (o.pilot ? squad.has(o.pilot.name) : squadAI.has(o)) return COLOR.squad;
     const k = o.disp || o.side;
     return (isPlayer(o) ? COLOR[k] : COLOR['ai-' + k]) || COLOR['ai-neutral'] || COLOR.neutral;
   }
@@ -877,6 +894,7 @@
     await new Promise((r) => setTimeout(r, 0));
     inferShooters(rec);
     indexTime(rec);
+    rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
     $('title').textContent = rec.title.toUpperCase();
     const bits = [];
@@ -1040,7 +1058,7 @@
         d.innerHTML = '<span></span><small></small>';
         const row = { el: d, o, p, ai: !p, side, life: null };
         d.onclick = () => { select(p ? lifeAt(p, state.t) : o, true); };
-        if (p) d.oncontextmenu = (e) => { e.preventDefault(); toggleSquad(p); };
+        d.oncontextmenu = (e) => { e.preventDefault(); toggleSquad(p ? lifeAt(p, state.t) : o); };
         if (!p) { d.firstChild.textContent = label(o); d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, ''); d.title = 'Object ' + o.id; }
         rows.push(row);
         return row;
@@ -1196,14 +1214,15 @@
     el.querySelector('.n').textContent = label(o).toUpperCase();
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
     rows.filter((r) => r[1]).forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = String(r[1]).toUpperCase(); });
-    if (p && p !== state.rec.you && state.rec.you) {   // make them your wingman (or not)
+    if (markable(o) && !isYou(o) && state.rec.you) {   // make them your wingman (or not)
+      const k = memberOf(o), who = memberName(o);
       const w = document.createElement('div'); w.className = 'lives';
-      const b = document.createElement('button'); b.className = 'wingbtn' + (wingman === p.name ? ' on' : '');
-      b.textContent = wingman === p.name ? 'WINGMAN ✓' : 'MAKE WINGMAN';
-      b.title = 'Keep a line from you to ' + p.name + ', with range, bearing and closure';
-      const q = document.createElement('button'); q.className = 'sqbtn' + (squad.has(p.name) ? ' on' : '');
-      q.textContent = squad.has(p.name) ? 'SQUADRON ✓' : 'SQUADRON';
-      q.title = 'Mark ' + p.name + ' in the squadron\'s colour, in every recording (or right-click them)';
+      const b = document.createElement('button'); b.className = 'wingbtn' + (wingman === k ? ' on' : '');
+      b.textContent = wingman === k ? 'WINGMAN ✓' : 'MAKE WINGMAN';
+      b.title = 'Keep a line from you to ' + who + ', with range, bearing and closure';
+      const q = document.createElement('button'); q.className = 'sqbtn' + (squad.has(k) ? ' on' : '');
+      q.textContent = squad.has(k) ? 'SQUADRON ✓' : 'SQUADRON';
+      q.title = 'Mark ' + who + ' in the squadron\'s colour, ' + (o.pilot ? 'in every recording' : 'in this recording') + ' (or right-click them)';
       w.append(b, q);
       el.insertBefore(w, el.lastChild);
     }
@@ -1224,9 +1243,8 @@
     const b = e.target.closest('.lives button');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    const p = state.selected && state.selected.pilot;
-    if (b.classList.contains('wingbtn')) toggleWingman(p);
-    else if (b.classList.contains('sqbtn')) toggleSquad(p);
+    if (b.classList.contains('wingbtn')) toggleWingman(state.selected);
+    else if (b.classList.contains('sqbtn')) toggleSquad(state.selected);
     else seek(+b.dataset.t + 0.1);
   });
 
@@ -1282,14 +1300,14 @@
     map.jumpTo({ bearing: map.getBearing() + db, pitch: Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + dp)) });
   });
   window.addEventListener('mouseup', () => { turning = null; });
-  // a right-click that didn't turn the camera marks the pilot under it as squadron
+  // a right-click that didn't turn the camera marks the unit under it as squadron
   let rightAt = null;
   map.getCanvasContainer().addEventListener('mousedown', (e) => { if (e.button === 2) rightAt = { x: e.clientX, y: e.clientY }; }, true);
   map.getCanvasContainer().addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!rightAt || Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) > 5) return;
     const o = unitAt(e);
-    if (o && o.pilot) toggleSquad(o.pilot);
+    if (o) toggleSquad(o);
   });
 
   // Camera sensitivity (in the ? panel): the turn above, and the wheel's zoom

@@ -59,7 +59,7 @@ body.bare #gridref { display: none; }
 #roster div.u span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #roster div.u small { color: var(--dim); }
 #roster div.u:hover { background: var(--wash); }
-#roster div.u.pl { color: var(--row); }
+#roster div.u.pl, #roster div.u.squad { color: var(--row); }
 #roster div.u.sel { background: var(--wash-hi); color: var(--sel); box-shadow: inset 3px 0 0 var(--sel); }
 #roster div.u.gone { opacity: .35; }
 #roster div.u.more { cursor: default; color: var(--dim); }
