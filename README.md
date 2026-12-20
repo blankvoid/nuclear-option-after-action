@@ -43,7 +43,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | C | The map grid's letters and numbers, on or off (or the **A1** button). They sit where each square's middle line meets the top or left of the screen (or the map's own edge, when it's all in view) and slide as the map turns; past about 45° of turn the letters and numbers swap edges |
 | N | Turn the map north (or click the compass by the speed, which turns with the map) |
 | D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
-| G | The ground: wireframe + contours, wireframe, contours, or picture |
+| G | The ground: contours, wireframe, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
 | Right-click a player | Mark them as your **squadron** (or unmark them). On the map, a right-click without moving the camera; in the roster, right-click their row. The card has the same as a button, and **MAKE WINGMAN** |
 | T | Tilt on / off (not in the 2D looks). Right-drag tilts and turns freely |
@@ -115,15 +115,17 @@ The first time takes a few seconds per map. After that it comes from the browser
 
 **How it finds the maps:** the way the game does. Every level with a `MapSettings` gives the map's size, its name and the key a recording names it by (`Theater=NuclearOption.Terrain1` is Heartland), its map-screen picture, water depth and ground colour. So it finds all three of today's maps (Heartland, Inverno, Ignus Archipelago) and should find any new or custom map made the same way.
 
-**The ground, four ways** (G changes it):
+**The ground, three ways** (G changes it):
 
-- **WIREFRAME + CONTOURS**, the default: the terrain's real heights as a raised mesh with contour lines on it. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make). Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
-- **WIREFRAME**: the mesh alone.
+- **CONTOURS**, the default: the terrain's real heights as raised contour lines, the map grid lying on the same raised ground. The heights come from the meshes the game draws the ground with (a 1024-point grid per map, a fraction of a second to make). Aircraft fly at their real height above the sea over it, with a stalk down to the ground beneath them; in the recordings so far the grid's ground is within about 6 m of the height above ground the game records.
   The detail (and the contour spacing) is set by the zoom alone, not by tilting or turning the camera: the spacing comes from the land near the middle of the screen, and stays put while it still gives a sensible number of lines. Tilted toward the horizon, the lines thin out with distance (half the detail, then a quarter) and stop well before it; the 1 km squares keep to the middle, the 10 km ones go further.
-- **CONTOURS**: the contour lines alone. Best in the flat looks: Case File reads as a topographic map.
+  In the flat looks contours make a topographic map: Case File reads like one.
+- **WIREFRAME**: the heights as a raised mesh instead: no contours, but every rise and dip the height grid holds, even ones smaller than the contour spacing, and the classic holo-table look.
 - **PICTURE**: the map-screen picture, coloured by the look, laid over the real heights (MapLibre's own 3D terrain, fed from the same height grid, nothing fetched), with faint contours.
 
-On all four: the coast, the roads (wide and bright, on a dark edge, so they never read as contours), the sea lanes, the targets, runways and airbases, and **the game's own map grid**: 10 km squares lettered A, B, C... from the north and numbered 0, 1, 2... from the west, counted from 80 km out from the map's centre, each split into 1 km squares (sub-rows a to j, sub-columns 0 to 9). Far out the big squares are labelled, close in the small ones, as in the game. The pointer's grid reference shows at the bottom right ("Da75") and a selected unit's on its card. Checked against the game's map of Inverno, where the coast crosses the grid within 40 m of where the game shows it. Heartland and Ignus use the same grid, as far as the game's files show; not yet checked against the game's map.
+(A combined wireframe + contours used to be the default. Once the grid was drawn on the raised ground, the mesh under the contours added little but clutter, so it went; a saved choice of it now opens as contours.)
+
+On all three: the coast, the roads (wide and bright, on a dark edge, so they never read as contours), the sea lanes, the targets, runways and airbases, and **the game's own map grid**: 10 km squares lettered A, B, C... from the north and numbered 0, 1, 2... from the west, counted from 80 km out from the map's centre, each split into 1 km squares (sub-rows a to j, sub-columns 0 to 9). Far out the big squares are labelled, close in the small ones, as in the game. The pointer's grid reference shows at the bottom right ("Da75") and a selected unit's on its card. Checked against the game's map of Inverno, where the coast crosses the grid within 40 m of where the game shows it. Heartland and Ignus use the same grid, as far as the game's files show; not yet checked against the game's map.
 
 **Contours** are spaced by what's in view: every 10, 20, 25, 50, 100, 200, 250 or 500 m, whichever gives about 20 lines across most of the land in view (a lone peak doesn't thin them all), with every fifth line heavier. The status line says which.
 

@@ -113,9 +113,11 @@
   //  PICTURE   the map's pictures, coloured by the look, with faint contours
   // Roads, targets, runways and airbases are on all of them: shapes, heights and names
   // from the game, none of its pictures but PICTURE's.
-  const GROUNDS = ['both', 'wire', 'contour', 'picture'];
-  const GROUND_NAME = { both: 'WIREFRAME + CONTOURS', wire: 'WIREFRAME', contour: 'CONTOURS', picture: 'PICTURE' };
-  state.ground = GROUNDS.includes(store.get('ground', 'both')) ? store.get('ground', 'both') : 'both';
+  // (wireframe and contours together was dropped: with the grid on the raised ground,
+  // the mesh under the contours only added clutter; a saved 'both' becomes contours)
+  const GROUNDS = ['contour', 'wire', 'picture'];
+  const GROUND_NAME = { wire: 'WIREFRAME', contour: 'CONTOURS', picture: 'PICTURE' };
+  state.ground = GROUNDS.includes(store.get('ground', 'contour')) ? store.get('ground', 'contour') : 'contour';
   state.exag = store.get('exag', 2);   // heights drawn taller than life, so low flying shows
   let relief = null, groundSig = '';
   let contourStep = 0;   // the contour interval last drawn, for the status line

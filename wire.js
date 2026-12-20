@@ -6,8 +6,7 @@
  * and the roads share one projection, and an aircraft over a hill stands over it.
  *
  * Ways to show the ground's shape (app.js picks):
- *   both     a raised mesh of the heights, with contour lines on it
- *   wire     the mesh alone
+ *   wire     a raised mesh of the heights
  *   contour  raised contour lines, every 10 to 500 m by what's in view, each fifth heavier
  *   picture  faint contours over the map picture (draped over the heights when MapLibre can)
  * and in every one the game's own map grid, lettered and numbered as the game does it.
@@ -432,7 +431,7 @@
   }
 
   function draw(ctx, map, R, m, look, opt) {
-    const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'both' || opt.mode === 'wire';
+    const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'wire';
     opt = Object.assign({ raised: !flat, roads: true, bases: true }, opt);
     let used = 0;
     const P = projector(map), E = opt.exag, W = ctx.canvas.clientWidth || innerWidth, Hh = ctx.canvas.clientHeight || innerHeight;
@@ -479,7 +478,7 @@
           if (j + 1 < nr) seg(k, k + nc);
         }
         ctx.lineWidth = hairline(ctx);   // see contours(): far quicker to draw
-        const dim = (opt.mode === 'both' ? 0.6 : 1) * 1.25;   // under contours the mesh steps back (a hairline wants a little more)
+        const dim = 1.25;   // a hairline wants a little more
         for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, Math.min(1, (0.10 + q * 0.09) * dim)); ctx.stroke(paths[q]); }
         // The coast: where the ground crosses sea level, between grid points
         const cp = new Path2D();
