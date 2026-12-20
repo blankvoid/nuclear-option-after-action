@@ -59,6 +59,52 @@
     }
   }
 
+  // ---------- terrain ----------
+  // Made on this computer by tools/extract_terrain.py from the player's own copy of
+  // the game, into terrain/ (which git ignores). Without it the fight sits on the grid.
+  const LOOKS = ['holo', 'colour', 'none'];
+  let terrainIndex = null, terrainMap = null, terrainLayers = [];
+  state.look = store.get('look', 'holo');
+
+  async function loadTerrainIndex() {
+    try { const r = await fetch('terrain/index.json'); if (r.ok) terrainIndex = (await r.json()).maps || {}; }
+    catch (e) { terrainIndex = null; }
+  }
+
+  function pickTerrain(rec) {
+    if (!terrainIndex) return null;
+    const th = (rec.meta.Theater || '').toLowerCase();
+    for (const [key, m] of Object.entries(terrainIndex)) {
+      if (th && m.match.some((s) => th.includes(s.toLowerCase()))) return Object.assign({ key }, m);
+    }
+    return null;
+  }
+
+  function applyTerrain() {
+    for (const id of terrainLayers) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); }
+    terrainLayers = [];
+    const m = terrainMap, look = state.look;
+    const tiles = m && look !== 'none' && (m.looks[look] || m.looks[Object.keys(m.looks)[0]]);
+    if (tiles) {
+      tiles.forEach((t, i) => {
+        const id = 'terrain-' + i;
+        map.addSource(id, { type: 'image', url: 'terrain/' + m.key + '/' + t.url, coordinates: t.coordinates });
+        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-opacity': look === 'colour' ? 0.85 : 1, 'raster-resampling': 'linear' } }, 'grid-minor');
+        terrainLayers.push(id);
+      });
+    }
+    const on = !!tiles;
+    map.setPaintProperty('grid-minor', 'line-opacity', on ? 0.04 : 0.07);
+    map.setPaintProperty('grid-major', 'line-opacity', on ? 0.12 : 0.18);
+    setStatus();
+  }
+
+  function cycleLook() {
+    state.look = LOOKS[(LOOKS.indexOf(state.look) + 1) % LOOKS.length];
+    store.set('look', state.look);
+    applyTerrain();
+  }
+
   // ---------- canvas ----------
   const cv = $('units'), ctx = cv.getContext('2d');
   let dpr = 1;
@@ -85,7 +131,7 @@
     if (!rec) return;
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
     const lift = Math.sin(pitch) * ALT_EXAGGERATION;
-    const placed = [];
+    const placed = [], zoom = map.getZoom();
 
     // Wrecks first, under everything
     for (const o of rec.objects) {
@@ -111,7 +157,10 @@
       if (!s) continue;
       const g = map.project([s.lon, s.lat]);
       const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'para';
-      const h = flying ? Math.max(0, s.alt) * pxPerMetre(s.lat) * lift : 0;
+      // Stalks stand on the ground, so they show height above it, not above the sea:
+      // on Inverno a parked aircraft is 1,100 m above sea level.
+      const ground = flying ? groundAt(o, t, s.alt) : 0;
+      const h = flying ? Math.max(0, s.alt - ground) * pxPerMetre(s.lat) * lift : 0;
       const col = sideColor(o);
 
       // trail, lifted to its own altitude
@@ -123,7 +172,7 @@
           ctx.beginPath();
           for (let i = 0; i < pts.length; i++) {
             const q = map.project(pts[i]);
-            const qa = flying ? Math.max(0, altAtIndex(o, t - tl, i)) * pxPerMetre(pts[i][1]) * lift : 0;
+            const qa = flying ? Math.max(0, altAtIndex(o, t - tl, i) - ground) * pxPerMetre(pts[i][1]) * lift : 0;
             ctx.globalAlpha = 0.15 + 0.6 * (i / pts.length);
             if (i) { ctx.lineTo(q.x, q.y - qa); ctx.stroke(); ctx.beginPath(); }
             ctx.moveTo(q.x, q.y - qa);
@@ -141,6 +190,12 @@
         ctx.globalAlpha = 1;
       }
 
+      if (o.kind === 'explosion') {   // a flash that spreads and fades over three seconds
+        const age = t - o.t0, ea = 0;   // no height above ground to stand it on, so it flashes on the map
+        ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2; ctx.globalAlpha = Math.max(0, 1 - age / 3);
+        ctx.beginPath(); ctx.arc(g.x, g.y - ea, 4 + age * 12, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
       const x = g.x, y = g.y - h;
       const rot = (s.hdg - bearing) * Math.PI / 180;
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
@@ -149,7 +204,9 @@
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11, y - 11, 22, 22);
       }
-      if (state.labels && !WEAPON.has(o.kind) && o.kind !== 'building' && o.kind !== 'para') {
+      // Labels for aircraft and ships; ground units only close up, where there's room
+      const labelled = o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
+      if (state.labels && (labelled || o === state.selected)) {
         ctx.font = '11px "Share Tech Mono", monospace';
         const text = label(o), w = ctx.measureText(text).width + 4;
         // Two units side by side would print over each other: move the later label down a line
@@ -184,6 +241,23 @@
       }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+  }
+
+  // The ground's height under something flying: its altitude less its height above
+  // ground (AGL), when the recording has it. Weapons and parachutists have no AGL of
+  // their own, so they take the ground under whoever launched them, or ejected.
+  function groundAt(o, t, alt) {
+    const agl = ACMI.valueAt(o, 'AGL', t);
+    if (agl !== null && agl !== '') return alt - +agl;
+    if (o._ground === undefined) {
+      o._ground = 0;
+      const p = o.shooter || o.ejectedFrom;
+      if (p) {
+        const pt = Math.max(p.t0, Math.min(o.t0, p.t1)), ps = ACMI.stateAt(p, pt), pa = ACMI.valueAt(p, 'AGL', pt);
+        if (ps && pa !== null && pa !== '') o._ground = ps.alt - +pa;
+      }
+    }
+    return o._ground;
   }
 
   function lastState(o) {
@@ -263,7 +337,12 @@
     bits.push(fmtT(rec.end - rec.start));
     $('sub').textContent = bits.join(' // ').toUpperCase();
     $('len').textContent = fmtT(rec.end - rec.start);
-    addGrid(rec.bounds);
+    terrainMap = pickTerrain(rec);
+    if (terrainMap) {   // the grid covers the whole map, so it lines up with the terrain
+      const hx = terrainMap.size[0] / 2 / 111319.49, hz = terrainMap.size[1] / 2 / 111319.49;
+      addGrid([[-hx + 0.25, -hz + 0.25], [hx - 0.25, hz - 0.25]]);
+    } else addGrid(rec.bounds);
+    applyTerrain();
     frame(false);
     buildRoster(); buildTicks();
     $('picker').hidden = true;
@@ -309,7 +388,7 @@
     }
     rec.kills = [];
     for (const v of rec.objects) {
-      if (v.destroyedAt === null || WEAPON.has(v.kind) || v.kind === 'para' || v.kind === 'marker') continue;
+      if (v.destroyedAt === null || WEAPON.has(v.kind) || ['para', 'marker', 'explosion', 'other'].includes(v.kind)) continue;
       let best = null, bestScore = Infinity;
       for (const w of weapons) {
         const dt = v.destroyedAt - w.t1;
@@ -341,7 +420,7 @@
   function buildRoster() {
     const el = $('roster'); el.innerHTML = '';
     const rec = state.rec;
-    const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && !['marker', 'building', 'para'].includes(o.kind));
+    const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && !['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind));
     const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
     if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
     for (const side of sides) {
@@ -351,7 +430,10 @@
       const friend = rec.player ? (side === rec.player.side ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
       h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend + ' · ' + us.length;
       el.appendChild(h);
-      for (const o of us) {
+      // A big multiplayer map has hundreds of vehicles: past 25, they're one line
+      const ground = us.filter((o) => o.kind === 'ground');
+      const many = ground.length > 25;
+      for (const o of many ? us.filter((u) => u.kind !== 'ground') : us) {
         const d = document.createElement('div'); d.className = 'u' + (o === rec.player ? ' you' : '');
         d.innerHTML = '<span></span><small></small>';
         d.firstChild.textContent = label(o);
@@ -359,6 +441,12 @@
         d.title = 'Object ' + o.id;
         d.onclick = () => { select(o, true); };
         o._row = d;
+        el.appendChild(d);
+      }
+      if (many) {
+        const d = document.createElement('div'); d.className = 'u more';
+        d.innerHTML = '<span></span><small>GND</small>';
+        d.firstChild.textContent = '+ ' + ground.length + ' ground units (click one on the map)';
         el.appendChild(d);
       }
     }
@@ -543,6 +631,7 @@
     else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? 50 : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
+    else if (k === 'm' || k === 'M') cycleLook();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
     else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
@@ -595,10 +684,12 @@
     const st = [];
     if (msg) st.push(msg);
     else if (state.rec) {
-      st.push('TERRAIN: NOT LOADED · GRID 10 KM');
+      if (terrainMap) st.push(terrainMap.name + ' · ' + (state.look === 'none' ? 'GRID ONLY' : state.look.toUpperCase()) + ' · M TO CHANGE');
+      else if (!terrainIndex) st.push('NO TERRAIN YET: RUN tools/extract_terrain.py · GRID 10 KM');
+      else st.push('NO TERRAIN FOR THIS MAP · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
-      if (state.rec.meta.Theater) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
+      if (state.rec.meta.Theater && !terrainMap) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
       st.push('? FOR KEYS');
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');
@@ -606,6 +697,7 @@
   }
 
   async function boot() {
+    await loadTerrainIndex();
     setStatus();
     const want = new URLSearchParams(location.search).get('id') || store.get('last', null);
     const l = await fetchList();

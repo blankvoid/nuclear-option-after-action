@@ -71,14 +71,37 @@ It's a good guess, not a record. The top right says so when kills were worked ou
 
 **Sides:** the aircraft flown by the recording's author is **you**. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
 
+## Terrain
+
+The maps are the game's own, so the terrain comes from **your own copy of Nuclear Option** and stays on your computer: `terrain/` is ignored by git, and nothing from the game is in this repo. Make it once, and again if a game update changes the maps:
+
+```
+python -m venv tools/.venv
+tools/.venv/Scripts/python -m pip install UnityPy
+tools/.venv/Scripts/python tools/extract_terrain.py
+```
+
+It takes under half a minute and makes all three maps: Heartland (82 km square), Inverno Highlands (164 km) and the naval map (164 × 82 km). Each has two looks, changed with **M**:
+
+- **HOLO:** the game's own map-screen picture tinted cyan, over a dark sea with the coast glowing
+- **COLOUR:** the ground's colours, with the sea and lakes in blue
+
+The replay picks the map from the recording's `Theater`. Without terrain, it falls back to a 10 km grid.
+
+How it lines up: the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The terrain covers the map's size from its `MapSettings`, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
+
 ## Offline
 
 Everything runs from this folder: MapLibre and the fonts are in `vendor/`. Nothing needs the internet.
 
 ## Not yet
 
-- **Terrain.** The maps are the game's own, made-up places, so for now the fight is drawn over a 10 km grid. Next is drawing the land from your own copy of the game, kept in a folder git ignores so it never goes in the repo.
+- **Terrain for other people** without running Python, if this is ever hosted: see the note on sharing below.
 - **The Theatre's other looks** (RETRO, FLAT, SLAB…). There's one look so far, TACTICAL's holo table.
 - **Live view**, following a game as it's played (for example from the NOTacMap mod).
 - Proper names for the game's aircraft types (it writes `Fighter1`, not what the menu calls it).
-- Multiplayer recordings are untested: other players may also carry a `Pilot`, and a player who leaves the server would count as shot down.
+- In multiplayer, every player carries a `Pilot`; "you" is the one matching the recording's `Author`. A player who swaps aircraft at spawn isn't counted as shot down, but one who leaves the server mid-flight still would be.
+
+## Sharing
+
+Don't commit or publish anything from `terrain/`: it's made from the game's art, which belongs to Shockfront Studios. The extractor is the shareable part: each player makes the terrain from their own copy.

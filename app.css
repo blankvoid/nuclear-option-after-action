@@ -37,6 +37,8 @@ body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare 
 #roster div.u:hover { background: rgba(143, 227, 255, .08); }
 #roster div.u.sel { background: rgba(143, 227, 255, .18); color: var(--ui-hi); }
 #roster div.u.gone { opacity: .35; }
+#roster div.u.more { cursor: default; color: var(--dim); }
+#roster div.u.more:hover { background: none; }
 #roster div.u.dead { opacity: .45; text-decoration: line-through; }
 
 #card { position: absolute; left: 22px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
@@ -44,7 +46,7 @@ body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare 
 #card .k { color: var(--dim); display: inline-block; width: 52px; }
 #card .follow { color: var(--orange); }
 
-#feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: 520px; pointer-events: none; }
+#feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
 #feed li { padding: 2px 8px; margin-top: 3px; background: rgba(4, 16, 26, .65); border-left: 2px solid var(--ui); }
 #feed li.kill { border-color: var(--red); }
 #feed li.ally-kill { border-color: var(--blue); }

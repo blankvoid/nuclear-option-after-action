@@ -75,6 +75,7 @@
       return 'missile';
     }
     if (has('Decoy') || has('Flare') || has('Chaff')) return 'decoy';
+    if (has('Explosion')) return 'explosion';
     if (has('Parachutist') || has('Human')) return 'para';   // Nuclear Option: Ground+Light+Human+Air+Parachutist
     if (has('Air')) return has('Rotorcraft') ? 'heli' : 'air';
     if (has('Sea')) return 'sea';
@@ -197,8 +198,10 @@
     if (!sawHeader && !objects.size) throw new Error('This does not look like a Tacview recording');
 
     // Destroyed events mark their target
+    // Nuclear Option sometimes says so in a message instead: Event=Message|id|Has been destroyed.
+    const killMessage = (e) => e.type === 'Message' && /destroyed/i.test(e.text);
     for (const e of events) {
-      if (e.type === 'Destroyed') for (const id of e.ids) { const o = objects.get(id); if (o && o.destroyedAt === null) o.destroyedAt = e.t; }
+      if (e.type === 'Destroyed' || killMessage(e)) for (const id of e.ids) { const o = objects.get(id); if (o && o.destroyedAt === null) o.destroyedAt = e.t; }
     }
     const hasDestroyedEvents = events.some((e) => e.type === 'Destroyed');
 
@@ -208,7 +211,7 @@
       o.t0 = o.st[0];
       // Never removed: weapons end at their last sample. Anything else is only
       // standing still (exporters skip objects that haven't moved), so it stays.
-      if (o.t1 === null) o.t1 = ['missile', 'bomb', 'shell', 'decoy'].includes(o.kind) ? o.st[o.st.length - 1] : tMax;
+      if (o.t1 === null) o.t1 = ['missile', 'bomb', 'shell', 'decoy'].includes(o.kind) ? o.st[o.st.length - 1] : o.kind === 'explosion' ? o.st[0] + 3 : tMax;
       o.st = Float64Array.from(o.st); o.slon = Float64Array.from(o.slon); o.slat = Float64Array.from(o.slat);
       o.salt = Float32Array.from(o.salt); o.shdg = Float32Array.from(o.shdg);
       // No heading recorded: take it from the movement
@@ -236,8 +239,13 @@
         if (o.removedAt == null || o.removedAt >= tMax - 0.5 || o.destroyedAt !== null) continue;
         if (!['air', 'heli', 'ground', 'sea', 'building'].includes(o.kind)) continue;
         const n = o.st.length - 1;
+        // Gone within two seconds of appearing: a player who swapped aircraft at spawn, not a kill
+        if (o.removedAt - o.t0 < 2) continue;
         const agl = valueAt(o, 'AGL', o.removedAt);
-        const parked = (o.kind === 'air' || o.kind === 'heli') && agl !== null && +agl < 3 && speedAt(o, Math.max(0, n - 1)) < 15;
+        const slow = speedAt(o, Math.max(0, n - 1)) < 15;
+        // On the ground and still: landed and despawned, or a player who left.
+        // A helicopter can hover slowly, so it needs its height above ground to tell.
+        const parked = (o.kind === 'air' || o.kind === 'heli') && slow && (agl !== null ? +agl < 3 : o.kind === 'air');
         if (!parked) { o.destroyedAt = o.removedAt; o.inferredKill = true; }
       }
     }
