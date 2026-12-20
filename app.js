@@ -192,6 +192,7 @@
       map.addSource(id, { type: 'raster-dem', tiles: ['aar-dem://' + terrainMap.key + '/{z}/{x}/{y}'], tileSize: 256, encoding: 'terrarium', maxzoom: 13 });
     }
     map.setTerrain({ source: id, exaggeration: state.exag });
+    if (map.setCenterClampedToGround) map.setCenterClampedToGround(true);   // its own ground is real here
     draped = true;
   }
 
@@ -284,9 +285,15 @@
   const gcv = $('groundcv'), gctx = gcv.getContext('2d');
   // Is the user zooming, turning, tilting or dragging the map (or is it still easing
   // from that)? Anything that moves the camera then would cut it short.
+  // A button held on the map counts too: a drag isn't "active" until it has moved a few
+  // pixels, and a camera move in that moment resets it, so it would never start.
+  let buttonsDown = 0;
+  map.getCanvasContainer().addEventListener('mousedown', () => { buttonsDown++; });
+  window.addEventListener('mouseup', () => { buttonsDown = 0; });
+  window.addEventListener('blur', () => { buttonsDown = 0; });
   function userMoving() {
     const h = map.handlers || map._handlers;
-    return map.isMoving() || !!(h && h.isActive && h.isActive());
+    return buttonsDown > 0 || map.isMoving() || !!(h && h.isActive && h.isActive());
   }
 
   function drawGround() {
@@ -294,6 +301,9 @@
     // level: otherwise, close in over mountains, the ground drawn above it is out of sight
     // Only between gestures: moving the camera cancels a zoom or turn in progress
     if (!draped && map.setCenterElevation && !userMoving()) {
+      // MapLibre would hold the centre to its own ground, which isn't there in these
+      // modes (sea level everywhere): it would undo every height set here, each frame
+      if (map.getCenterClampedToGround && map.getCenterClampedToGround()) map.setCenterClampedToGround(false);
       const c0 = map.getCenter();
       const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
       if (Math.abs(map.getCenterElevation() - want) > 5) map.setCenterElevation(want);
@@ -938,6 +948,10 @@
   });
   $('scrub').addEventListener('change', () => { scrubbing = false; });
   $('play').onclick = () => setPlaying(!state.playing);
+  // The compass by the speed: it points north as the map turns; click it to turn north
+  function north() { map.easeTo({ bearing: 0, duration: 700 }); }
+  $('north').onclick = north;
+  map.on('rotate', () => { const n = $('north').firstChild; n.style.transform = 'rotate(' + -map.getBearing() + 'deg)'; });
   $('speed').onclick = (e) => setSpeed(e.shiftKey ? state.speedIdx - 1 : (state.speedIdx + 1) % SPEEDS.length);
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
@@ -984,6 +998,7 @@
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
     else if (k === 'd' || k === 'D') toggleDemo();
+    else if (k === 'n' || k === 'N') north();
     else if (k === 'g' || k === 'G') cycleGround();
     else if (k === 'v' || k === 'V') cycleExag();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }

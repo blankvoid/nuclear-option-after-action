@@ -94,6 +94,8 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks i { position: absolute; top: 4px; width: 2px; height: 8px; background: var(--red); opacity: .8; }
 #ticks i.blue { background: var(--blue); }
 #speed { width: 56px; }
+#north { width: 40px; padding: 4px 0; display: flex; align-items: center; justify-content: center; }
+#north svg { transition: none; }
 
 #picker { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
 #picker[hidden], #drop[hidden], #help[hidden], #card[hidden] { display: none; }
