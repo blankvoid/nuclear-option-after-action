@@ -248,10 +248,18 @@
   // The wireframe, roads and airbases, on their own canvas under the units. Drawn again
   // only when the camera, the look or the ground changes, not every frame.
   const gcv = $('groundcv'), gctx = gcv.getContext('2d');
+  // Is the user zooming, turning, tilting or dragging the map (or is it still easing
+  // from that)? Anything that moves the camera then would cut it short.
+  function userMoving() {
+    const h = map.handlers || map._handlers;
+    return map.isMoving() || !!(h && h.isActive && h.isActive());
+  }
+
   function drawGround() {
     // The camera turns about the raised ground under the middle of the screen, not sea
     // level: otherwise, close in over mountains, the ground drawn above it is out of sight
-    if (!draped && map.setCenterElevation) {
+    // Only between gestures: moving the camera cancels a zoom or turn in progress
+    if (!draped && map.setCenterElevation && !userMoving()) {
       const c0 = map.getCenter();
       const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
       if (Math.abs(map.getCenterElevation() - want) > 5) map.setCenterElevation(want);
@@ -385,7 +393,8 @@
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
-      if (tl) {
+      if (tl && look.ribbon && (o.kind === 'air' || o.kind === 'heli')) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground);
+      else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
         if (pts.length > 1) {
           ctx.strokeStyle = col; ctx.lineWidth = WEAPON.has(o.kind) ? 1.2 : 1.5;
@@ -490,6 +499,54 @@
     return n < 0 ? null : { lon: o.slon[n], lat: o.slat[n], alt: o.salt[n], hdg: o.shdg[n] };
   }
   // altitude of the i-th trail point (trail() starts at the first sample at or after from)
+  // A trail as a ribbon across the wings: flat when the wings are level, on edge in a
+  // hard bank, a twist through a roll, and darker where its underside faces you
+  function ribbon(o, from, t, now, col, flying, raised, baseZ, ground) {
+    const pts = ACMI.track(o, from, t);
+    pts.push({ lon: now.lon, lat: now.lat, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
+    if (pts.length < 2) return;
+    const P = Wire.projector(map), E = state.exag, D = Wire.DEG;
+    // about 7 px each side of the track wherever you are zoomed, but never under 8 m
+    const c = map.getCenter(), a = P(c.lng, c.lat, 0), b = P(c.lng + 100 / D, c.lat, 0);
+    const hw = Math.max(8, 7 / Math.max(1e-6, Math.hypot(b[0] - a[0], b[1] - a[1]) / 100));
+    const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
+    const L = [], R = [];
+    for (const p of pts) {
+      const z = !flying ? baseZ : raised ? Math.max(p.alt, gh(p.lon, p.lat)) * E : Math.max(0, p.alt - ground) * E;
+      const h = p.hdg * Math.PI / 180, r = p.roll * Math.PI / 180;
+      const ex = Math.cos(h) * Math.cos(r) * hw, ny = -Math.sin(h) * Math.cos(r) * hw, up = -Math.sin(r) * hw;   // right wing tip
+      R.push(P(p.lon + ex / D, p.lat + ny / D, z + up));
+      L.push(P(p.lon - ex / D, p.lat - ny / D, z - up));
+    }
+    // Banded by age, so it fades along its length in a handful of fills, not one per piece
+    const BANDS = 8, top = [], under = [];
+    for (let q = 0; q < BANDS; q++) { top.push(new Path2D()); under.push(new Path2D()); }
+    const n = pts.length;
+    for (let i = 0; i + 1 < n; i++) {
+      const A = R[i], B = R[i + 1], C = L[i + 1], Dd = L[i];
+      if (!A[2] || !B[2] || !C[2] || !Dd[2]) continue;
+      const area = (A[0] * B[1] - B[0] * A[1]) + (B[0] * C[1] - C[0] * B[1]) + (C[0] * Dd[1] - Dd[0] * C[1]) + (Dd[0] * A[1] - A[0] * Dd[1]);
+      const band = Math.min(BANDS - 1, Math.floor(i / (n - 1) * BANDS));
+      const path = area <= 0 ? top[band] : under[band];
+      path.moveTo(A[0], A[1]); path.lineTo(B[0], B[1]); path.lineTo(C[0], C[1]); path.lineTo(Dd[0], Dd[1]); path.closePath();
+    }
+    ctx.fillStyle = col;
+    for (let q = 0; q < BANDS; q++) {
+      const fade = 0.06 + 0.5 * ((q + 1) / BANDS);
+      ctx.globalAlpha = fade; ctx.fill(top[q]);
+      ctx.globalAlpha = fade * 0.4; ctx.fill(under[q]);
+    }
+    // its wingtip edges, faintly, so it reads as a surface
+    ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.35;
+    for (const side of [L, R]) {
+      ctx.beginPath();
+      let first = true;
+      for (let i = Math.floor(n / 3); i < n; i++) { const p = side[i]; if (!p[2]) { first = true; continue; } if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); first = false; }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function altAtIndex(o, from, i) {
     let lo = 0, hi = o.st.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (o.st[m] < from) lo = m + 1; else hi = m; }
@@ -789,7 +846,7 @@
       state.t += dt * SPEEDS[state.speedIdx];
       if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
     }
-    if (rec && state.follow && state.selected) {
+    if (rec && state.follow && state.selected && !userMoving()) {
       const s = ACMI.stateAt(state.selected, state.t);
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
         const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
