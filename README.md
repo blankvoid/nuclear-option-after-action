@@ -40,7 +40,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. While following, the wheel zooms, and a right-drag (or Ctrl+drag) turns and tilts, about the aircraft itself (the camera turns about it at its height), so it stays in the middle. Dragging or **Esc** lets go of it, without moving the view; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before), in order of era: Case File, Retro and Flat (2D: always straight down, heights laid flat), then Tactical, Slab, Colour and Fusion |
-| C | The map grid's letters and numbers, on or off (or the **A1** button) |
+| C | The map grid's letters and numbers, on or off (or the **A1** button). They sit where each square's middle line meets the top or left of the screen (or the map's own edge, when it's all in view) and slide as the map turns; past about 45° of turn the letters and numbers swap edges |
 | N | Turn the map north (or click the compass by the speed, which turns with the map) |
 | D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
 | G | The ground: wireframe + contours, wireframe, contours, or picture |

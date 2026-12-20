@@ -252,7 +252,7 @@
     return ROWS[r] + SUBS[Math.floor((gz - r) * GRID.sub)] + c + Math.floor((gx - c) * GRID.sub);
   }
 
-  const gridState = { subs: false, subLabels: false };
+  const gridState = { subs: false, subLabels: false, swap: false, strides: new Map() };
   function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh, labels = true) {
     const b = map.getBounds(), pad = 0.2 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
     // no further than the contours go (six screens' half-diagonals, looking straight down)
@@ -261,9 +261,9 @@
     const x0 = Math.max(-m.size[0] / 2, (b.getWest() - pad) * DEG, mc.lng * DEG - reach), x1 = Math.min(m.size[0] / 2, (b.getEast() + pad) * DEG, mc.lng * DEG + reach);
     const z0 = Math.max(-m.size[1] / 2, (b.getSouth() - pad) * DEG, mc.lat * DEG - reach), z1 = Math.min(m.size[1] / 2, (b.getNorth() + pad) * DEG, mc.lat * DEG + reach);
     if (x1 <= x0 || z1 <= z0) return;
-    // How big a 1 km square looks here decides whether the small squares show
-    const c = map.getCenter(), a = P(c.lng, c.lat, 0), q = P(c.lng + 1000 / DEG, c.lat, 0);
-    const subPx = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    // How big a 1 km square is at this zoom (looking straight down) decides whether the
+    // small squares show: by the zoom alone, so turning or tilting never changes it
+    const subPx = 1000 / DEG / 360 * wsG;
     // Each comes in a little closer than it goes, so a zoom right on the edge can't make
     // the small squares (or their labels) flick on and off
     gridState.subs = gridState.subs ? subPx >= 8 : subPx >= 10;
@@ -306,42 +306,81 @@
 
     if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
-    // game does: big squares' when far out, the small ones' when close in
+    // game does: big squares' when far out, the small ones' when close in.
+    // Each sits where its square's centre line crosses that edge, worked out exactly on
+    // the flat (so it slides smoothly as the map turns, not hopping over hills or from one
+    // sample to the next). Whichever set of lines runs more up and down the screen is
+    // labelled along the top, the other down the left; past about 45° of turn they swap,
+    // a little late either way so it can't flicker. Where they crowd, every 2nd, 4th...
+    // shows, chosen by the square's own number, so the same ones stay as the view moves.
     const top = 92, left = 14, lab = subLabels ? GRID.size / GRID.sub : GRID.size;
-    ctx.font = look.label; ctx.fillStyle = rgba(look.ui.hi, 0.8); ctx.textAlign = 'center';
-    const edge = (fixed, along0, along1, vertical, pick) => {
-      let best = null;
-      for (let t = along0; t <= along1; t += every * 3) {   // a label only needs to be about there
-        const p = vertical ? at(fixed, t) : at(t, fixed);
-        if (!p[2] || p[0] < left || p[0] > W - 10 || p[1] < top || p[1] > Hh - 70) continue;
-        if (!best || pick(p) < pick(best)) best = p;
+    const sb = Math.abs(Math.sin(map.getBearing() * Math.PI / 180));
+    gridState.swap = gridState.swap ? sb > 0.62 : sb > 0.78;
+    const flatAt = (x, z) => P(x / DEG, z / DEG, 0);
+    // Where the line x (or z) = fixed crosses that screen edge; or, where the line stops
+    // short of it (the map's own edge in view), its far end there
+    // (the same stretch of screen as a crossing may use, so one hands over to the other)
+    const inside = (x, y, onTop) => (onTop ? x > left + 20 : x > left) && x < W - 20 && (onTop ? y > top : y > top + 16) && y < Hh - 70;
+    // (over a fixed reach about the middle, not what's in view, which a turn would change)
+    const lx0 = Math.max(-m.size[0] / 2, mc.lng * DEG - reach), lx1 = Math.min(m.size[0] / 2, mc.lng * DEG + reach);
+    const lz0 = Math.max(-m.size[1] / 2, mc.lat * DEG - reach), lz1 = Math.min(m.size[1] / 2, mc.lat * DEG + reach);
+    const cross = (fixed, vertical, onTop) => {
+      const a0 = vertical ? lz0 : lx0, a1 = vertical ? lz1 : lx1, step = (a1 - a0) / 48;
+      const u = (p) => (onTop ? p[1] - top : p[0] - left);
+      let prev = null, end = null;
+      for (let i = 0; i <= 48; i++) {
+        const t = a0 + step * i, p = vertical ? flatAt(fixed, t) : flatAt(t, fixed);
+        if (!p[2]) { prev = null; continue; }
+        if (prev && (u(prev) <= 0) !== (u(p) <= 0)) {   // it reaches the edge: there, or nowhere
+          const f = u(prev) / (u(prev) - u(p)), q = [prev[0] + (p[0] - prev[0]) * f, prev[1] + (p[1] - prev[1]) * f];
+          return (onTop ? q[0] > left + 20 && q[0] < W - 20 : q[1] > top + 16 && q[1] < Hh - 70) ? (onTop ? [q[0], top] : [left, q[1]]) : null;
+        }
+        if ((i === 0 || i === 48) && (!end || u(p) < u(end))) end = p;   // its end nearer that edge
+        prev = p;
       }
-      return best;
+      // (that end, or none: never the far one, which would leap across the screen)
+      return end && u(end) > 0 && inside(end[0], end[1], onTop) ? end : null;
     };
-    const colsAt = [], rowsAt = [];
-    for (let k = Math.floor((x0 + GRID.from) / lab); k * lab - GRID.from <= x1; k++) {
-      const x = (k + 0.5) * lab - GRID.from;
-      if (x < x0) continue;
-      const p = edge(x, z0, z1, true, (p) => p[1]);
-      if (!p) continue;
-      const big = Math.floor((x + GRID.from) / GRID.size);
-      const txt = subLabels ? '' + big + Math.floor(((x + GRID.from) % GRID.size) / lab) : '' + big, tw = ctx.measureText(txt).width + 8;
-      if (colsAt.some((q) => Math.abs(q[0] - p[0]) < tw && Math.abs(q[1] - p[1]) < 14)) continue;   // where the grid bunches up toward the horizon
-      colsAt.push([p[0], p[1]]);
-      ctx.fillText(subLabels ? '' + big + Math.floor(((x + GRID.from) % GRID.size) / lab) : '' + big, p[0], p[1] + 4);
-    }
-    ctx.textAlign = 'left';
-    for (let j = Math.floor((GRID.from - z1) / lab); GRID.from - j * lab >= z0; j++) {
-      const z = GRID.from - (j + 0.5) * lab;
-      if (z > z1) continue;
-      const p = edge(z, x0, x1, false, (p) => p[0]);
-      if (!p) continue;
-      const r = Math.floor((GRID.from - z) / GRID.size);
-      if (r < 0 || r >= ROWS.length) continue;
-      if (rowsAt.some((q) => Math.abs(q[1] - p[1]) < 13 && Math.abs(q[0] - p[0]) < 30)) continue;
-      rowsAt.push([p[0], p[1]]);
-      ctx.fillText(subLabels ? ROWS[r] + SUBS[Math.floor(((GRID.from - z) % GRID.size) / lab)] : ROWS[r], p[0] + 2, p[1] + 4);
-    }
+    const colText = (k) => { const x = (k + 0.5) * lab, big = Math.floor(x / GRID.size); return subLabels ? '' + big + Math.floor((x % GRID.size) / lab) : '' + big; };
+    const rowText = (k) => {
+      const d = (k + 0.5) * lab, r = Math.floor(d / GRID.size);
+      if (r < 0 || r >= ROWS.length) return null;
+      return subLabels ? ROWS[r] + SUBS[Math.floor((d % GRID.size) / lab)] : ROWS[r];
+    };
+    const family = (cols, onTop) => {
+      const L = [];
+      // (only the lines in view: one out of it can't reach the screen's edge)
+      if (cols) for (let k = Math.floor((x0 + GRID.from) / lab); k * lab - GRID.from <= x1; k++) {
+        const x = (k + 0.5) * lab - GRID.from; if (x < x0 || x > x1) continue;
+        const at = cross(x, true, onTop); if (at) L.push({ k, at, txt: colText(k) });
+      }
+      else for (let k = Math.floor((GRID.from - z1) / lab); GRID.from - k * lab >= z0; k++) {
+        const z = GRID.from - (k + 0.5) * lab, txt = rowText(k); if (!txt || z < z0 || z > z1) continue;
+        const at = cross(z, false, onTop); if (at) L.push({ k, at, txt });
+      }
+      L.sort((a, b) => a.k - b.k);
+      for (let i = 0; i < L.length; i++) {
+        const nb = L[i + 1] || L[i - 1], a = L[i].at;
+        const dx = nb ? Math.abs(nb.at[0] - a[0]) : 1e3, dy = nb ? Math.abs(nb.at[1] - a[1]) : 1e3;
+        const w = ctx.measureText(L[i].txt).width + 10;
+        // how many squares on the next one is, before they'd no longer touch
+        const stride = (f) => { let st = 1; while (st < 64 && dx * st < w * f && dy * st < 15 * f) st *= 2; return st; };
+        // and a little give, as with the squares, so one on the edge of room doesn't flicker
+        // (one just come into view goes by its neighbours, so they thin alike)
+        const fam = cols ? 'c' : 'r', key = fam + L[i].k, mem = gridState.strides;
+        const was = mem.get(key) || mem.get(fam + (L[i].k - 1)) || mem.get(fam + (L[i].k + 1)), hi = stride(1), lo = stride(0.8);
+        const st = was && was >= lo && was <= hi ? was : hi;
+        seen.set(key, st);
+        if (L[i].k % st !== 0) continue;
+        if (onTop) { ctx.textAlign = 'center'; ctx.fillText(L[i].txt, a[0], a[1] + 4); }
+        else { ctx.textAlign = 'left'; ctx.fillText(L[i].txt, a[0] + 2, a[1] + 4); }
+      }
+    };
+    ctx.font = look.label; ctx.fillStyle = rgba(look.ui.hi, 0.8);
+    const seen = new Map();
+    family(!gridState.swap, true);    // columns along the top (rows, when turned side on)
+    family(gridState.swap, false);    // rows down the left (columns, when turned side on)
+    gridState.strides = seen;
   }
 
   function rgba(hex, a) {
