@@ -36,16 +36,16 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | --- | --- |
 | Space | Play / pause |
 | ← → | Back / forward 10 s (Shift: 60 s) |
-| [ ] | Slower / faster (¼× to 64×), or click the speed button to pick one from the list |
+| [ ] | Slower / faster (¼× to 64×), or click the speed button to pick one from a list (the look and ground buttons beside it do the same for M and G) |
 | Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. While following, the wheel zooms, and a right-drag (or Ctrl+drag) turns and tilts, about the aircraft itself (the camera turns about it at its height), so it stays in the middle. Dragging or **Esc** lets go of it, without moving the view; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
-| M | Next look (Shift+M: the one before) |
+| M | Next look (Shift+M: the one before), in order of era: Case File, Retro and Flat (2D: always straight down, heights laid flat), then Tactical, Slab, Colour and Fusion |
 | C | The map grid's letters and numbers, on or off (or the **A1** button) |
 | N | Turn the map north (or click the compass by the speed, which turns with the map) |
-| D | Demo: the looks take turns by themselves, a new one every 5 s |
+| D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
 | G | The ground: wireframe + contours, wireframe, contours, or picture |
 | V | Heights drawn ×1, ×2 or ×4 |
-| T | Tilt on / off. Right-drag tilts and turns freely |
+| T | Tilt on / off (not in the 2D looks). Right-drag tilts and turns freely |
 | W | Weapons on / off |
 | L | Labels on / off |
 | K | Radar lock lines on / off |

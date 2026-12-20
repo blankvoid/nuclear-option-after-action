@@ -41,7 +41,7 @@
       },
     },
     flat: {
-      name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0,
+      name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
       selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#05090f', ui: '#d8c0a8', hi: '#fff2e6', dim: '#7a6a5c', panel: 'rgba(10, 14, 20, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#bed7ff', red: '#ff9664', green: '#8cf096', orange: '#ffdc78', violet: '#d2aaff', neutral: '#e6e6e6' },
@@ -53,7 +53,7 @@
       },
     },
     retro: {
-      name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0,
+      name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#04157a', ui: '#9cc8ff', hi: '#e8f2ff', dim: '#6a8fd0', panel: 'rgba(4, 18, 90, .82)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#ebf5ff', red: '#ff8cdc', green: '#96ffaa', orange: '#ffe678', violet: '#d8b4ff', neutral: '#d2e6ff' },
@@ -80,7 +80,7 @@
       },
     },
     casefile: {
-      name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true,
+      name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true, flat: true,
       selected: '#b0108a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#d9d3c1', ui: '#3a2e22', hi: '#1c150e', dim: '#7a6a56', panel: 'rgba(236, 229, 210, .92)', font: '"Courier New", monospace', head: '"Courier New", monospace' },
       side: { blue: '#2846aa', red: '#be1e18', green: '#1e6e32', orange: '#aa780a', violet: '#6a3a9a', neutral: '#322c24' },
@@ -106,7 +106,9 @@
       },
     },
   };
-  const ORDER = Object.keys(LOOKS);
+  // In order of era, the flat paper and screens first, then the tilted tables: the
+  // order M and the demo go through them. (flat: straight down, heights laid flat.)
+  const ORDER = ['casefile', 'retro', 'flat', 'tactical', 'slab', 'colour', 'fusion'];
 
   // ---------- painting ----------
   function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }

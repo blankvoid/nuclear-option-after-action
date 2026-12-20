@@ -13,6 +13,7 @@
   const SIDES = ['blue', 'red', 'green', 'orange', 'violet', 'neutral'];
   for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
+  let MENUS = [];   // the bar's pick-lists (speed, look, ground), set up with the bar
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 3, marker: 0, other: 0 };
   const WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);
   // Drawn at their own height: everything that flies, gunfire and flares included
@@ -197,16 +198,18 @@
     if (!map.getSource(id)) {
       map.addSource(id, { type: 'raster-dem', tiles: ['aar-dem://' + terrainMap.key + '/{z}/{x}/{y}'], tileSize: 256, encoding: 'terrarium', maxzoom: 13 });
     }
-    map.setTerrain({ source: id, exaggeration: state.exag });
+    map.setTerrain({ source: id, exaggeration: heightE() });
     if (map.setCenterClampedToGround) map.setCenterClampedToGround(true);   // its own ground is real here
     draped = true;
   }
 
   function setLook(key) {
-    state.look = key; look = Looks.get(key); store.set('look', key);
+    state.look = key; look = Looks.get(key); store.set('look', key); markMenus();
     styleScreen();
-    // Your own turn of the map stays; only the tilt is the look's, and that glides
-    if (state.tilt) tiltTo(look.pitch || 0);
+    // Your own turn of the map stays; only the tilt is the look's, and that glides.
+    // A flat look is always straight down.
+    if (look.flat) tiltTo(0); else if (state.tilt) tiltTo(look.pitch || 0);
+    setTerrainHeight();
     groundSig = '';
     paintGround();
   }
@@ -271,19 +274,23 @@
     if (state.demo) { startDemo(); announceLook(); }
     setStatus();
   }
-  function cycleGround() {
-    state.ground = GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length];
-    store.set('ground', state.ground);
+  function cycleGround() { setGround(GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length]); }
+  function setGround(g) {
+    state.ground = g;
+    store.set('ground', state.ground); markMenus();
     groundSig = '';
     if (state.ground === 'picture' && state.rec) loadPicture(state.rec);
     else paintGround();
     drape();
   }
+  // Heights as drawn: laid flat in a flat look, so all sits right over where it is
+  function heightE() { return look.flat ? 0 : state.exag; }
+  function setTerrainHeight() { if (draped) map.setTerrain({ source: 'dem-' + terrainMap.key, exaggeration: heightE() }); }
   function cycleExag() {
     const E = [1, 2, 4];
     state.exag = E[(E.indexOf(state.exag) + 1) % E.length];
     store.set('exag', state.exag); groundSig = ''; setStatus();
-    if (draped) map.setTerrain({ source: 'dem-' + terrainMap.key, exaggeration: state.exag });
+    setTerrainHeight();
   }
 
   // The wireframe, roads and airbases, on their own canvas under the units. Drawn again
@@ -312,7 +319,7 @@
       // modes (sea level everywhere): it would undo every height set here, each frame
       if (map.getCenterClampedToGround && map.getCenterClampedToGround()) map.setCenterClampedToGround(false);
       const c0 = map.getCenter();
-      const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
+      const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * heightE() : 0;
       if (Math.abs(map.getCenterElevation() - want) > 5 && now - lastLift > 200) {
         // Only until MapLibre has the heights itself (or if it never gets them): once it
         // has, it keeps the camera's centre on the ground and this is skipped
@@ -321,13 +328,13 @@
       }
     }
     const c = map.getCenter();
-    const sig = [state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, state.exag, !!relief, !!terrainMap].join();
+    const sig = [state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, heightE(), !!relief, !!terrainMap].join();
     if (sig === groundSig) return;
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!terrainMap) return;
-    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: state.exag, font: look.label, draped, gridLabels: state.gridLabels });
+    const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: heightE(), font: look.label, draped, gridLabels: state.gridLabels });
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
   }
@@ -410,7 +417,7 @@
     const placed = [], zoom = map.getZoom();
     // Everything goes through one 3D projection. On the raised wireframe, heights are
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
-    const P = Wire.projector(map), E = state.exag, raised = !!relief && (state.ground !== 'picture' || draped);
+    const P = Wire.projector(map), E = heightE(), raised = !!relief && (state.ground !== 'picture' || draped);
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
 
     // Wrecks first, under everything
@@ -571,7 +578,7 @@
     const pts = ACMI.track(o, from, t);
     pts.push({ lon: now.lon, lat: now.lat, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
     if (pts.length < 2) return;
-    const P = Wire.projector(map), E = state.exag, D = Wire.DEG;
+    const P = Wire.projector(map), E = heightE(), D = Wire.DEG;
     // As wide as the look's arrow, wingtip to wingtip, wherever it is on screen
     const span = look.ribbon;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
@@ -962,7 +969,7 @@
       if (d > 180) d -= 360; else if (d < -180) d += 360;
       db = -d * k;
     } else db = (e.clientX - turning.x) * 0.8 * k * (e.clientY < cy ? -1 : 1);
-    const dp = (e.clientY - turning.y) * -0.5 * k;
+    const dp = look.flat ? 0 : (e.clientY - turning.y) * -0.5 * k;   // a flat look stays straight down
     turning = { x: e.clientX, y: e.clientY };
     if (followWheel) { turnBy.bearing += db; turnBy.pitch += dp; return; }
     map.jumpTo({ bearing: map.getBearing() + db, pitch: Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + dp)) });
@@ -1006,7 +1013,7 @@
   // ---------- camera ----------
   function frame(animate) {
     if (!state.rec) return;
-    map.fitBounds(state.rec.bounds, { padding: { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
+    map.fitBounds(state.rec.bounds, { padding: { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt && !look.flat ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
   }
 
   // ---------- the loop ----------
@@ -1028,7 +1035,7 @@
         const c = map.getCenter(), z = map.getZoom(), to = { center: [c.lng + (s.lon - c.lng) * k, c.lat + (s.lat - c.lat) * k] };
         // the camera turns and zooms about the aircraft itself, at its height (as drawn),
         // not the ground under it: so zooming in or out leaves it where it is on screen
-        const want = Math.max(s.alt, relief && terrainMap ? Wire.heightAt(relief, terrainMap, s.lon, s.lat) : 0, 0) * state.exag;
+        const want = Math.max(s.alt, relief && terrainMap ? Wire.heightAt(relief, terrainMap, s.lon, s.lat) : 0, 0) * heightE();
         if (map.getCenterElevation) to.elevation = map.getCenterElevation() + (want - map.getCenterElevation()) * k;
         if (followZoom !== null) { to.zoom = z + (followZoom - z) * k; if (Math.abs(followZoom - to.zoom) < 0.01) followZoom = null; }
         if (turnBy.bearing || turnBy.pitch) {
@@ -1072,12 +1079,10 @@
     store.set('speedIdx', state.speedIdx);
     const s = SPEEDS[state.speedIdx];
     $('speed').textContent = s + '×';
-    for (const b of $('speeds').children) b.classList.toggle('on', +b.dataset.i === state.speedIdx);
+    markMenus();
   }
-  // The speed button opens the speeds above it, to pick one straight off
-  $('speeds').innerHTML = SPEEDS.map((v, i) => '<button data-i="' + i + '">' + v + '×</button>').reverse().join('');
-  $('speeds').onclick = (e) => { const b = e.target.closest('button'); if (b) { setSpeed(+b.dataset.i); $('speeds').hidden = true; } };
-  addEventListener('mousedown', (e) => { if (!$('speeds').hidden && !e.target.closest('#speeds, #speed')) $('speeds').hidden = true; });
+  // The speed, look and ground buttons each open a list above them, to pick one straight
+  // off (the keys still step through them)
   setSpeed(state.speedIdx);
 
   // ---------- controls ----------
@@ -1100,7 +1105,29 @@
   }
   $('gridlabels').classList.toggle('off', !state.gridLabels);
   $('gridlabels').onclick = toggleGridLabels;
-  $('speed').onclick = () => { $('speeds').hidden = !$('speeds').hidden; };
+  MENUS = [
+    { btn: 'speed', list: 'speeds', items: () => SPEEDS.map((v, i) => [i, v + '×']).reverse(), on: () => state.speedIdx, pick: (i) => setSpeed(+i), label: () => SPEEDS[state.speedIdx] + '×' },
+    { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.map((k) => [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]), on: () => state.look,
+      pick: (k) => { if (k !== state.look) { changeLook(k); if (state.demo) startDemo(); } }, label: () => look.name },
+    { btn: 'groundbtn', list: 'grounds', items: () => GROUNDS.map((g) => [g, GROUND_NAME[g]]), on: () => state.ground, pick: (g) => { if (g !== state.ground) setGround(g); }, label: () => GROUND_NAME[state.ground] },
+  ];
+  function markMenus() {
+    for (const m of MENUS) {
+      const b = $(m.btn), l = $(m.list);
+      if (b) b.textContent = m.label();
+      if (l) for (const c of l.children) c.classList.toggle('on', c.dataset.v === String(m.on()));
+    }
+  }
+  for (const m of MENUS) {
+    const l = $(m.list);
+    l.innerHTML = m.items().map(([v, t]) => '<button data-v="' + v + '">' + t + '</button>').join('');
+    l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
+    $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
+  }
+  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; }
+  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden); }
+  addEventListener('mousedown', (e) => { if (menuOpen() && !e.target.closest('.menuwrap')) closeMenus(); });
+  markMenus();
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
@@ -1140,8 +1167,8 @@
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('speeds').hidden) $('speeds').hidden = true; else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
-    else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if ((k === 't' || k === 'T') && !look.flat) { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
