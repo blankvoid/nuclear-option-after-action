@@ -1541,7 +1541,7 @@
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
     else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if ((k === 't' || k === 'T') && !look.flat) { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
-    else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
+    else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); setStatus(); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
     else if (k === 'd' || k === 'D') toggleDemo();
@@ -1613,6 +1613,8 @@
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
       if (state.rec.meta.Theater && !terrainMap) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
+      // (W is kept between visits, so a stray press would otherwise hide them for good)
+      if (!state.weapons) st.push('WEAPONS AND FLARES HIDDEN · W TO SHOW');
       st.push('? FOR KEYS');
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');
