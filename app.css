@@ -161,3 +161,9 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #brief details ul { margin: 6px 0 0; padding-left: 16px; }
 #brief details li { margin-bottom: 4px; white-space: pre-wrap; }
 #brief .src { margin: 10px 0 0; color: var(--dim); font-size: 11px; }
+#axispick { position: absolute; left: calc(100% + 6px); display: flex; gap: 3px; padding: 4px; }
+#axispick[hidden] { display: none; }
+#axispick button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent; cursor: pointer; }
+#axispick button.on { border-color: var(--ui-hi); }
+#axispick button:hover { background: var(--wash-hi); }
+#axispick i { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }

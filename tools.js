@@ -29,6 +29,7 @@
     app = a;
     Object.assign(show, app.store.get('missionShow', {}));
     opts.rings = !!app.store.get('tool.rings', false); opts.radar = !!app.store.get('tool.radar', false);
+    axisColour = app.store.get('tool.axisColour', 'ink');
     const rail = document.createElement('div');
     rail.id = 'toolrail'; rail.className = 'panel';
     document.body.appendChild(rail);
@@ -57,11 +58,27 @@
   ];
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
-      '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('');
+      '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('') +
+      '<div id="axispick" class="panel" hidden>' + AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') + '</div>';
+    $('axispick').onclick = (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('button'); if (!b) return;
+      axisColour = b.dataset.c; app.store.set('tool.axisColour', axisColour);
+      if (touched && lines.includes(touched)) { touched.color = axisColour === 'ink' ? undefined : axisColour; save(); }
+      mark();
+    };
     mark();
   }
   function mark() {
-    for (const b of $('toolrail').querySelectorAll('button')) {
+    // the arrow colours, beside the axis button while it's in use
+    const pick = $('axispick'), ab = $('toolrail').querySelector('button[data-v=axis]');
+    pick.hidden = tool !== 'axis';
+    if (!pick.hidden) {
+      pick.style.top = ab.offsetTop + 'px';
+      for (const b of pick.children) b.classList.toggle('on', b.dataset.c === axisColour);
+      swatches(lastEnv);
+    }
+    for (const b of $('toolrail').querySelectorAll('button[data-v]')) {
       const v = b.dataset.v;
       b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && opts.radar) || (v === 'brief' && !$('brief').hidden));
       if (v === 'brief') b.disabled = !mission;
@@ -227,6 +244,10 @@
   // a measure's ends are each a unit (and follow it) or a spot on the ground
   let measure = null;              // { a: { o } | { p: [lon, lat] }, b: the same | null }
   let hover = null;                // the unit under the pointer, if any
+  // an arrow's colour: the tools' amber, or either side's; new arrows take the one picked,
+  // and picking one recolours the arrow whose point was last clicked or dragged
+  const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
+  let axisColour = 'ink', touched = null;
   let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow }]
   let drawing = null;              // the line being drawn: { pts }
   let edit = null;                 // a node being dragged: { line, i, insert }
@@ -262,7 +283,7 @@
     const say = {
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
-      axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · A OR ESC TO STOP',
+      axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
       pen: drawing ? 'LINES · CLICK TO ADD POINTS · DOUBLE-CLICK OR ENTER TO FINISH · BACKSPACE TAKES THE LAST' :
         'LINES · CLICK TO START ONE · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · P OR ESC TO STOP',
     }[tool];
@@ -307,6 +328,7 @@
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
       if (hit.insert) hit.line.pts.splice(hit.i, 0, hit.insert.slice());
+      if (hit.line.kind === 'axis') touched = hit.line;
       edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
       e.preventDefault(); e.stopPropagation();
     }, true);
@@ -352,8 +374,8 @@
       if (!at) return true;
       const r = app.map.getCanvas().getBoundingClientRect();
       if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return true;
-      if (!drawing) { drawing = { pts: [at], kind: 'axis' }; hint(); return true; }
-      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); lines.push(drawing); save(); }
+      if (!drawing) { drawing = { pts: [at], kind: 'axis' }; touched = null; hint(); return true; }
+      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); drawing.color = axisColour; lines.push(drawing); save(); }
       drawing = null; hint();
       return true;
     }
@@ -374,7 +396,7 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}))); }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > 1) : []; }
 
   // ---------- measuring ----------
@@ -550,6 +572,19 @@
   // the analyst's own marks, one amber on every look, so they never pass for a road or a grid line
   // (a burnt orange on a light look's paper, where amber washes out)
   const inkOf = (env) => { const h = env.look.ui.bg || '#000', v = parseInt(h.slice(1, 3), 16) + parseInt(h.slice(3, 5), 16) + parseInt(h.slice(5, 7), 16); return v > 384 ? '#c04a00' : '#ffb02e'; };
+  // a named colour for an arrow, as this look draws it
+  function colourFor(env, c) {
+    if (c === 'violet' || c === 'orange') { const o = rec && rec.objects.find((x) => x.side === c && x.disp); return app.colorOf((o && o.disp) || c, true); }   // as the map draws that side
+    return env ? inkOf(env) : '#ffb02e';
+  }
+  // a colour with an alpha, from #rgb, #rrggbb or rgb()
+  function withAlpha(col, a) {
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(col || ''), r, g, b;
+    if (m) { let h = m[1]; if (h.length === 3) h = h.replace(/./g, '$&$&'); r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); }
+    else if ((m = /rgba?\(([^)]+)\)/.exec(col || ''))) [r, g, b] = m[1].split(',').map((v) => parseFloat(v));
+    else return col;
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
   const casingOf = (env) => (inkOf(env) === '#c04a00' ? 'rgba(255,250,235,0.7)' : 'rgba(0,0,0,0.55)');
   function drawLines(env) {
     const { ctx, P } = env, col = inkOf(env);
@@ -693,14 +728,22 @@
     }
     return [lon, lat];
   }
+  // the picker's swatches in this look's colours (kept up as the look changes)
+  function swatches(env) {
+    const pick = $('axispick');
+    if (!pick || pick.hidden) return;
+    for (const b of pick.children) { const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
+  }
   function drawAxes(env) {
     lastEnv = env;
+    swatches(env);
     const list = lines.filter((L) => L.kind === 'axis');
     if (drawing && tool === 'axis' && pointer && metres(drawing.pts[0], pointer) > 50) list.push({ pts: [drawing.pts[0], pointer], kind: 'axis', live: true });
     if (!list.length && !(drawing && tool === 'axis')) return;
-    const { ctx, P } = env, col = inkOf(env), casing = casingOf(env);
+    const { ctx, P } = env, casing = casingOf(env);
     ctx.save();
     for (const L of list) {
+      const col = colourFor(env, L.live ? axisColour : L.color);
       const shape = axisShape(L.pts);
       if (!shape) continue;
       const z = edit && edit.line === L && edit.z !== null ? edit.z : axisHeight(env, shape);
@@ -715,7 +758,7 @@
       ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
       const tail = P(L.pts[0][0], L.pts[0][1], z), tip = pts[shape.tipAt];
       const g = ctx.createLinearGradient(tail[0], tail[1], tip[0], tip[1]);
-      g.addColorStop(0, col + '10'); g.addColorStop(1, col + (L.live ? '50' : '70'));
+      g.addColorStop(0, withAlpha(col, 0.06)); g.addColorStop(1, withAlpha(col, L.live ? 0.3 : 0.45));
       ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fill();
       ctx.lineJoin = 'round'; ctx.strokeStyle = casing; ctx.lineWidth = 4.5; ctx.stroke();
       ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.globalAlpha = L.live ? 0.7 : 1; ctx.stroke();
@@ -725,11 +768,12 @@
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], z);
           ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill();
+          if (L === touched) { ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(s[0], s[1], 8, 0, Math.PI * 2); ctx.stroke(); }
           if (i + 1 < L.pts.length) { const m = mid(L, i), sm = P(m[0], m[1], z); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sm[0], sm[1], 4, 0, Math.PI * 2); ctx.stroke(); }
         });
       }
     }
-    if (drawing && tool === 'axis') { const s = P(drawing.pts[0][0], drawing.pts[0][1], gz(env, drawing.pts[0][0], drawing.pts[0][1])); if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill(); } }
+    if (drawing && tool === 'axis') { const s = P(drawing.pts[0][0], drawing.pts[0][1], gz(env, drawing.pts[0][0], drawing.pts[0][1])); if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = colourFor(env, axisColour); ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill(); } }
     ctx.restore();
   }
 
