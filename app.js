@@ -909,6 +909,31 @@
   // (dragging the map, or Esc, lets go). Something not in the air now, or gone, is
   // just shown where it last was.
   let followZoom = null, followAt = 0;
+  // While following, the wheel zooms about the aircraft (by the follow's own glide):
+  // MapLibre's wheel zoom would close in on the pointer and then be pulled back
+  let followWheel = false;
+  function followMode() {
+    const on = !!(state.follow && state.selected);
+    if (on === followWheel) return;
+    followWheel = on;
+    if (on) { map.scrollZoom.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
+    else {
+      map.scrollZoom.enable();
+      // back to the ground under the middle (MapLibre's own, where it has the heights),
+      // with the camera left exactly where it is, so letting go doesn't move the view
+      if (draped && map.setCenterClampedToGround) {
+        map.setCenterClampedToGround(true);
+        try { map.transform.recalculateZoomAndCenter(map.terrain); map.triggerRepaint(); } catch (e) { /* it'll settle by itself */ }
+      }
+    }
+  }
+  map.getCanvasContainer().addEventListener('wheel', (e) => {
+    if (!followWheel) return;
+    e.preventDefault();
+    const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    const from = followZoom !== null ? followZoom : map.getZoom();
+    followZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from - px / 450));
+  }, { passive: false });
   function select(o, follow) {
     state.selected = o;
     state.follow = !!(o && follow && ACMI.stateAt(o, state.t));
@@ -939,12 +964,17 @@
       if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
     }
     stepTilt(now);
+    followMode();
     if (rec && state.follow && state.selected && !userMoving()) {
       const s = ACMI.stateAt(state.selected, state.t);
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
         const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
         const c = map.getCenter(), z = map.getZoom(), to = { center: [c.lng + (s.lon - c.lng) * k, c.lat + (s.lat - c.lat) * k] };
-        if (followZoom !== null) { to.zoom = z + (followZoom - z) * k; if (Math.abs(followZoom - to.zoom) < 0.02) followZoom = null; }
+        // the camera turns and zooms about the aircraft itself, at its height (as drawn),
+        // not the ground under it: so zooming in or out leaves it where it is on screen
+        const want = Math.max(s.alt, relief && terrainMap ? Wire.heightAt(relief, terrainMap, s.lon, s.lat) : 0, 0) * state.exag;
+        if (map.getCenterElevation) to.elevation = map.getCenterElevation() + (want - map.getCenterElevation()) * k;
+        if (followZoom !== null) { to.zoom = z + (followZoom - z) * k; if (Math.abs(followZoom - to.zoom) < 0.01) followZoom = null; }
         map.jumpTo(to);
       }
       followAt = now;
