@@ -419,6 +419,10 @@
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
     const P = Wire.projector(map), E = heightE(), raised = !!relief && (state.ground !== 'picture' || draped);
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
+    // what the mission and the tools draw with (theirs goes under the units and over)
+    const env = { ctx, P, E, raised, gh, t, look, map, flying: (o) => FLYING.has(o.kind),
+      unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
+    Tools.draw(env, true);
 
     // Wrecks first, under everything
     for (const o of rec.objects) {
@@ -547,6 +551,7 @@
       }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+    Tools.draw(env, false);
   }
 
   // The ground's height under something flying: its altitude less its height above
@@ -765,6 +770,7 @@
     else addGrid(rec.bounds);
     styleScreen();
     loadTerrain(rec);   // the replay doesn't wait for it
+    Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title));
     frame(false);
     buildRoster(); buildTicks();
     $('picker').hidden = true;
@@ -1150,10 +1156,20 @@
     l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }
-  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; }
-  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden); }
+  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; if ($('toolsmenu')) $('toolsmenu').hidden = true; }
+  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden) || ($('toolsmenu') && !$('toolsmenu').hidden); }
   addEventListener('mousedown', (e) => { if (menuOpen() && !e.target.closest('.menuwrap')) closeMenus(); });
   markMenus();
+  // The mission and the tools for looking at a fight (tools.js)
+  Tools.init({
+    map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
+    colorOf: (k) => (k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
+    say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
+    P: () => Wire.projector(map),
+    groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),
+    unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },
+    gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
+  });
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
@@ -1171,6 +1187,7 @@
       const d = Math.hypot(s.x - x, s.y - y);
       if (d < bd) { bd = d; best = s.o; }
     }
+    if (Tools.click(e, best)) return;   // a tool in use takes the click
     if (best) select(best, true);
     else if (!state.follow) select(null);
   });
@@ -1185,6 +1202,7 @@
 
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
+    if (Tools.key(e)) return;   // the tools' keys, and Esc while one is in use
     const k = e.key;
     if (k === ' ') { setPlaying(!state.playing); e.preventDefault(); }
     else if (k === 'ArrowRight') { seek(state.t + (e.shiftKey ? 60 : 10)); e.preventDefault(); }
@@ -1259,6 +1277,7 @@
       const GW = {}, every = contourStep ? ' · EVERY ' + contourStep + ' M' : '';
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
+      if (Tools.mission()) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
       else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');

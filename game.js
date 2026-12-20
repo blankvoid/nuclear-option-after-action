@@ -7,14 +7,17 @@
  * names its size, its MapDetails (name and key) and its pictures. So any map built
  * that way is found too, not only the ones that ship today.
  *
- * window.Game = { init, setFolder, forget, mapFor, layers, names, status }
+ * Also the missions the game ships (their objectives, bases and briefings) and its own
+ * table of unit values (radar and visual ranges).
+ *
+ * window.Game = { init, setFolder, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
  */
 (function () {
   'use strict';
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 4;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 5;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -200,7 +203,96 @@
       }
       m.targets = (m.targets || []).filter((t) => t.name);
     }
-    return { maps, names, made: Date.now() };
+    progress && progress('READING MISSIONS…');
+    const { missions, stats } = await missionsOf(res);
+    return { maps, names, missions, stats, made: Date.now() };
+  }
+
+  // ---------- the game's missions, and its own table of unit values ----------
+  // Both are text assets in resources.assets: each mission as the JSON the mission
+  // editor saves (beside a second asset of the same name holding the editor's layout),
+  // and "UnitValues", the game's own export of each unit's figures, ; separated.
+  const TEXTASSET = 49;
+  async function missionsOf(res) {
+    const list = res.objects.filter((o) => o.classId === TEXTASSET);
+    const nameOf = await res.namesOf(list);
+    const missions = {}, stats = {};
+    await res.each(list, 0, (o, buf) => {
+      const name = nameOf.get(Number(o.pathId)) || '';
+      const text = new TextDecoder().decode(new Uint8Array(buf));
+      if (name === 'UnitValues') Object.assign(stats, unitValues(text));
+      const a = text.indexOf('{'), b = text.lastIndexOf('}');
+      if (a < 0 || b < a) return;
+      let M;
+      try { M = JSON.parse(text.slice(a, b + 1)); } catch (e) { return; }
+      if (M && M.JsonVersion !== undefined) missions[name.toLowerCase()] = mission(name, M);
+    });
+    return { missions, stats };
+  }
+  // A unit's radar and eyes, by the name the game shows: { radar: m, visual: m, code }
+  function unitValues(text) {
+    const lines = text.slice(text.indexOf('NUCLEAR OPTION')).split('\n');
+    const head = (lines[1] || '').split(';').map((x) => x.trim());
+    const col = (n) => head.indexOf(n), out = {};
+    const iName = col('UnitName'), iCode = col('Code'), iRadar = col('radarRange'), iVis = col('visualRange');
+    const version = (/Version ([\d.]+)/.exec(lines[0]) || [])[1] || '';
+    if (iName < 0) return out;
+    for (const l of lines.slice(2)) {
+      const c = l.split(';');
+      if (c.length < head.length - 2) continue;
+      out[c[iName].trim()] = { code: (c[iCode] || '').trim(), radar: +c[iRadar] || 0, visual: +c[iVis] || 0, version };
+    }
+    return out;
+  }
+  // What After Action shows of a mission, in the game's metres (x east, z north):
+  // its briefing and weather, the airbases' capture rings, each objective with where it
+  // is (its target units, bases or waypoints, and any range around them), the messages
+  // the mission can show, and the routes its units are given.
+  function mission(name, M) {
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    const at = (p) => (p && typeof p.x === 'number' ? [Math.round(p.x), Math.round(p.z)] : null);
+    const units = {};
+    for (const k of ['aircraft', 'vehicles', 'ships', 'buildings', 'scenery', 'containers', 'missiles']) {
+      for (const u of arr(M[k])) if (u && u.UniqueName && u.globalPosition) units[u.UniqueName] = { at: at(u.globalPosition), type: u.type || '', faction: u.faction || '' };
+    }
+    const S = M.missionSettings || {}, E = M.environment || {};
+    const out = {
+      name, description: S.description || '', mode: S.playerMode || '',
+      env: { time: E.timeOfDay, cloud: E.cloudAltitude, wind: E.windSpeed, windFrom: E.windHeading, weather: E.weatherIntensity },
+      factions: arr(M.factions).map((f) => f.factionName),
+      bases: arr(M.airbases).filter((b) => b && b.Center && !b.Disabled).map((b) => ({ id: b.UniqueName, name: b.DisplayName || b.UniqueName, faction: b.faction || '', at: at(b.Center), r: b.CaptureRange || 0, capturable: !!b.Capturable })),
+      objectives: [], messages: [], routes: [],
+    };
+    const used = new Set();
+    const unitSpot = (u) => { const x = units[u]; if (x) { used.add(u); return { at: x.at, unit: u, type: x.type, faction: x.faction }; } return { unit: u }; };
+    const objs = Array.isArray(M.objectives) ? M.objectives : arr(M.objectives && M.objectives.Objectives);
+    for (const o of objs) {
+      if (!o) continue;
+      const ob = { id: o.UniqueName || o.objectiveName || '', name: o.DisplayName || o.UniqueName || o.objectiveName || '', type: o.Type || (o.positionTrigger ? 'Position' : 'Objective'), faction: o.Faction || '', hidden: !!o.Hidden, spots: [] };
+      for (const u of arr(o.targetUnits)) ob.spots.push(unitSpot(u));
+      for (const t of arr(o.targets)) ob.spots.push(Object.assign(unitSpot(t.TargetUnit), { r: t.Range || 0 }));
+      for (const b of arr(o.targetAirbases)) ob.spots.push({ base: b });
+      for (const w of arr(o.waypoints)) ob.spots.push({ at: at(w.Position || w.position), r: w.Range || 0 });
+      if (o.positionTrigger && o.position) ob.spots.push({ at: at(o.position), r: o.triggerRange || 0 });
+      if (o.message) out.messages.push(o.message);
+      if (o.Type === 'DialogueBox' && o.body) out.messages.push((o.title ? o.title + ': ' : '') + o.body);
+      if (o.score) ob.score = o.score;
+      if (o.seconds) ob.seconds = o.seconds;
+      out.objectives.push(ob);
+    }
+    const outs = Array.isArray(M.outcomes) ? M.outcomes : arr(M.objectives && M.objectives.Outcomes);
+    for (const o of outs) if (o && o.Message) out.messages.push(o.Message);
+    // Routes: units sent somewhere, from where they start through their waypoints
+    for (const k of ['vehicles', 'ships', 'aircraft']) {
+      for (const u of arr(M[k])) {
+        const w = arr(u.waypoints).map((p) => at(p.position)).filter(Boolean);
+        if (!w.length || !u.globalPosition) continue;
+        const pts = [at(u.globalPosition)].concat(w);
+        const len = pts.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+        if (len > 300) out.routes.push({ unit: u.UniqueName, type: u.type || '', faction: u.faction || '', kind: k, pts });
+      }
+    }
+    return out;
   }
 
   // From the level's scene: the meshes the ground is made of, the airbases by name, and
@@ -543,5 +635,8 @@
     return L;
   }
 
-  window.Game = { init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, hasSource: () => !!source };
+  // The mission a recording is of, by its title ("05. Furball"); and a unit's figures
+  function missionFor(title) { return (index && index.missions && title && index.missions[String(title).trim().toLowerCase()]) || null; }
+  function statsOf(shownName) { return (index && index.stats && index.stats[shownName]) || null; }
+  window.Game = { init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
 })();

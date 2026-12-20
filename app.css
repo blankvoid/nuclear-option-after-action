@@ -31,7 +31,7 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 body.ink #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #5a4a30 150%); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0 24px rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
-body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status { display: none !important; }
+body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint { display: none !important; }
 
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
 body.ink #head { text-shadow: none; }
@@ -130,3 +130,32 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #sens-v { width: 44px; text-align: right; color: var(--ui-hi); }
 
 @media (prefers-reduced-motion: reduce) { #fx-scan { opacity: calc(var(--scan) * .6); } }
+
+/* The tools (tools.js): their menu, the hint while one is in use, and the briefing */
+#toolsbtn.on { color: var(--ui-hi); border-color: var(--ui-hi); }
+#toolsmenu { left: 0; transform: none; }
+#toolsmenu button { display: flex; justify-content: space-between; gap: 18px; text-align: left; padding-left: 10px; padding-right: 10px; }
+#toolsmenu button:disabled { opacity: .35; }
+#toolsmenu kbd { font: inherit; color: var(--dim); }
+#toolhint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
+#toolhint[hidden] { display: none; }
+#brief { position: absolute; left: 270px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
+#brief[hidden] { display: none; }
+#brief h2 { margin: 0 0 4px; font: 700 16px var(--head); color: var(--ui-hi); letter-spacing: .08em; }
+#brief h3 { margin: 12px 0 4px; font: 700 12px var(--head); color: var(--dim); letter-spacing: .12em; }
+#brief .cond { color: var(--dim); letter-spacing: .05em; }
+#brief .desc { white-space: pre-wrap; margin: 8px 0 0; }
+#brief ol.obj { list-style: none; margin: 0; padding: 0; }
+#brief ol.obj li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; padding: 3px 4px; cursor: pointer; }
+#brief ol.obj li:hover { background: var(--wash-hi); }
+#brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
+#brief ol.obj i { width: 8px; height: 8px; margin-top: 5px; transform: rotate(45deg); }
+#brief ol.obj b { font-weight: normal; color: var(--ui-hi); }
+#brief ol.obj .st { color: var(--ui-hi); text-align: right; }
+#brief ol.obj small { grid-column: 2 / 4; color: var(--dim); }
+#brief .show { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: var(--dim); }
+#brief .show input { accent-color: var(--ui-hi); vertical-align: -2px; }
+#brief details { margin-top: 10px; color: var(--dim); }
+#brief details ul { margin: 6px 0 0; padding-left: 16px; }
+#brief details li { margin-bottom: 4px; white-space: pre-wrap; }
+#brief .src { margin: 10px 0 0; color: var(--dim); font-size: 11px; }
