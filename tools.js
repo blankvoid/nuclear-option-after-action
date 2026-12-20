@@ -518,15 +518,18 @@
     return o._stats;
   }
 
+  // the analyst's own marks, one amber on every look, so they never pass for a road or a grid line
+  const INK = '#ffb02e';
   function drawLines(env) {
-    const { ctx, P } = env, col = env.look.ui.hi;
+    const { ctx, P } = env, col = INK;
     ctx.save();
     const all = drawing ? lines.concat([{ pts: drawing.pts.concat(pointer && tool === 'pen' ? [pointer] : []), live: true }]) : lines;
     for (const L of all) {
       if (L.pts.length < 2) continue;
       const c = curve(L.pts);
-      ctx.strokeStyle = col; ctx.globalAlpha = 0.9; ctx.lineWidth = 2;
-      ctx.beginPath(); groundPath(env, c, 150); ctx.stroke();
+      ctx.beginPath(); groundPath(env, c, 150);
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.globalAlpha = 1; ctx.lineWidth = 4.5; ctx.stroke();   // a dark casing
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.stroke();
       // its length, at its end, and each stretch's while it's being worked on
       const end = L.pts[L.pts.length - 1], pe = P(end[0], end[1], gz(env, end[0], end[1]));
       if (pe[2]) label(env, fmtLen(lengthOf(c)), pe[0] + 8, pe[1] - 8, col, 'left');
@@ -548,7 +551,7 @@
     if (!ruler) return;
     const b = ruler.b || (tool === 'ruler' ? pointer : null);
     if (!b) return;
-    const { ctx, P } = env, a = ruler.a, col = env.look.ui.hi;
+    const { ctx, P } = env, a = ruler.a, col = INK;
     ctx.save();
     ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([8, 4]);
     ctx.beginPath(); groundPath(env, [a, b], 150); ctx.stroke(); ctx.setLineDash([]);

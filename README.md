@@ -55,6 +55,18 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | H | Hide everything but the map, for presenting |
 | ? | The key list |
 
+**Tools** (the **TOOLS** button beside the look, or the keys):
+
+| Key | |
+| --- | --- |
+| B | The mission's briefing: time of day, cloud and wind, the game's own description, the objectives with how each stands at this moment of the replay ("3 OF 8 DESTROYED"; click one to go to it), and the messages the mission can show. Tick what the map draws: objectives, capture rings, the units' set routes, hidden objectives |
+| S | Ruler: click two points for the distance, bearing and grid references, and how long the selected unit takes to fly it at its present speed |
+| A | Tape: with a unit selected, click another. A line between them, moving with them, with the distance, bearing, how fast they close or open, and how far one is above the other |
+| P | Lines and curves: click to add points, Enter or a double-click ends it, Backspace takes the last point back. Drag a point to move it; drag the small ring in the middle of a stretch to bend it there (that adds a point, and the line runs as a smooth curve through them all); double-click a point to remove it. Each shows its length. Kept per recording, in the browser |
+| I | Range rings, 5, 10, 20 and 40 km about the selected unit |
+| E | Radar and visual ranges: radar rings round every radar on the ground and at sea, and round the selected unit with its visual range too |
+| X | Clear the ruler, the tape and the lines |
+
 Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **?** panel; it starts at 70% of MapLibre's usual rate and is remembered.
 
 ## How it works
@@ -113,6 +125,18 @@ On all four: the coast, the roads (wide and bright, on a dark edge, so they neve
 **Unit names:** every unit, weapon and building definition in the game, 247 of them, so `Fighter1` shows as **FS-12 Revoker** and `PatrolBoat1` as **Surf Class Patrol Boat**, on the map, in the roster, the kill feed and the card.
 
 **How it lines up:** the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The ground covers the map's size, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
+
+## Missions
+
+The game's own missions are in its files too, and a recording names its mission (its title is the mission's name), so a replay of one of them gets its briefing (**B**) and its marks on the map, from your copy of the game like the maps:
+
+- **Objectives** as diamond brackets on their targets, following the units they're about and fading when they're destroyed, with the ring a unit has to reach where there is one. An objective repeated across a mission's phases is shown once with all its targets; the ones the game keeps hidden are left out unless you ask for them.
+- **Airbases' capture rings**, dashed, in the colour of the side holding them at the start.
+- **Routes** the mission gives its units (off at first: busy on big missions).
+
+Each placed unit is matched to the recording by where it starts (within 120 m; every start in "05. Furball" matched to the metre). Workshop missions aren't on disk where After Action can read them, so their recordings have no briefing.
+
+**Radar and visual ranges** come from the game's own table of units (`UnitValues`, game version 0.30.2 at the time of writing): an FS-12 Revoker's radar reaches 40 km and its pilot sees 10 km. Units with no radar get no radar ring.
 
 ## Looks
 
