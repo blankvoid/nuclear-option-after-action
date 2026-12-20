@@ -17,6 +17,7 @@ import argparse
 import http.server
 import json
 import os
+import re
 import sys
 import urllib.parse
 import webbrowser
@@ -79,7 +80,7 @@ def find_game(given=None):
         libs = [root]
         if os.path.isfile(lib):
             with open(lib, encoding='utf-8', errors='replace') as f:
-                libs += [p.replace('\\\\', '\\') for p in __import__('re').findall(r'"path"\s+"([^"]+)"', f.read())]
+                libs += [p.replace('\\\\', '\\') for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
         cands += [os.path.join(l, 'steamapps', 'common', 'Nuclear Option') for l in libs]
     for c in cands:
         d = os.path.join(c, 'NuclearOption_Data')
@@ -91,7 +92,7 @@ def find_game(given=None):
 def game_file_ok(fn):
     """Only the game's own data files, by bare name: never anything else on the disk."""
     f = fn.lower()
-    return '/' not in fn and '\\' not in fn and not f.startswith('.') and (
+    return not any(c in fn for c in '/\\:') and not f.startswith('.') and (
         f.endswith(('.assets', '.ress', '.resource')) or f.startswith('level') or f.startswith('globalgamemanagers'))
 
 
@@ -166,12 +167,23 @@ def make_handler(folders, game=None):
                 return self._json(404, {'error': 'not found'})
             size = os.path.getsize(full)
             start, end = 0, size - 1
-            rng = self.headers.get('Range', '')
-            if rng.startswith('bytes='):
-                a, _, b = rng[6:].partition('-')
-                start = int(a or 0)
-                end = min(int(b), size - 1) if b else size - 1
-            n = max(0, end - start + 1)
+            # One range, as the page asks: "bytes=a-b", "bytes=a-" or the last n, "bytes=-n".
+            # Anything else gets the whole file, as HTTP allows.
+            m = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range', '').strip())
+            rng = bool(m and (m.group(1) or m.group(2)))
+            if rng:
+                a, b = m.group(1), m.group(2)
+                if a:
+                    start, end = int(a), min(int(b), size - 1) if b else size - 1
+                else:
+                    start = max(0, size - int(b))
+                if start >= size or end < start:
+                    self.send_response(416)
+                    self.send_header('Content-Range', 'bytes */%d' % size)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+            n = end - start + 1
             self.send_response(206 if rng else 200)
             self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Accept-Ranges', 'bytes')
@@ -191,19 +203,30 @@ def make_handler(folders, game=None):
                     self.wfile.write(chunk)
                     left -= len(chunk)
 
-        def do_HEAD(self):
+        def _refused(self):
+            # Refuse other host names, so a web page can't reach this server by pointing
+            # a domain of its own at this computer; and never serve the tools, git or
+            # other dot folders, however the path is spelled (%2e, capitals, backslashes).
             if host_name(self.headers.get('Host')) not in LOCAL_HOSTS:
-                return self._json(403, {'error': 'localhost only'})
+                self._json(403, {'error': 'localhost only'})
+                return True
+            path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).replace('\\', '/').lower()
+            if path.startswith(('/tools/', '/terrain-src/', '/terrain/')) or '/.' in path:
+                self._json(404, {'error': 'not found'})
+                return True
+            return False
+
+        def do_HEAD(self):
+            if self._refused():
+                return
             url = urllib.parse.urlsplit(self.path)
             if url.path.startswith('/game/'):
                 return self._game(urllib.parse.unquote(url.path[6:]), head=True)
             return super().do_HEAD()
 
         def do_GET(self):
-            # Refuse other host names, so a web page can't reach this server
-            # by pointing a domain of its own at this computer.
-            if host_name(self.headers.get('Host')) not in LOCAL_HOSTS:
-                return self._json(403, {'error': 'localhost only'})
+            if self._refused():
+                return
             url = urllib.parse.urlsplit(self.path)
             if url.path == '/api/recordings':
                 return self._json(200, self._list())
@@ -220,8 +243,6 @@ def make_handler(folders, game=None):
                 return self._json(200, {'found': bool(game), 'files': files})
             if url.path.startswith('/game/'):
                 return self._game(urllib.parse.unquote(url.path[6:]))
-            if url.path.startswith(('/tools/', '/terrain-src/')) or '/.' in url.path:
-                return self._json(404, {'error': 'not found'})
             return super().do_GET()
 
     return Handler
