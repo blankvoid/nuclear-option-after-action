@@ -182,7 +182,9 @@
   function drape() {
     const want = state.ground === 'picture' && !!relief && !!terrainMap;
     const id = want ? 'dem-' + terrainMap.key : null;
-    if (map.getTerrain()) map.setTerrain(null);
+    const now = map.getTerrain();
+    if (want && now && now.source === id && map.getSource(id)) { draped = true; return; }   // already so: a reload would jolt the view
+    if (now) map.setTerrain(null);
     for (const src of Object.keys(map.getStyle().sources)) if (src.startsWith('dem-') && src !== id) map.removeSource(src);
     draped = false;
     if (!want) return;
@@ -196,15 +198,47 @@
   function setLook(key) {
     state.look = key; look = Looks.get(key); store.set('look', key);
     styleScreen();
-    if (state.tilt) map.easeTo({ pitch: look.pitch || 0, bearing: look.bearing || 0, duration: 700 });
-    else map.easeTo({ bearing: look.bearing || 0, duration: 700 });
+    // Your own turn of the map stays; only the tilt is the look's, and that glides
+    if (state.tilt) tiltTo(look.pitch || 0);
     groundSig = '';
     paintGround();
   }
+  // Changing look in front of you: the old one is caught as a picture and fades away
+  // over the new (the panels' colours fade with it, in the CSS)
+  function changeLook(key) {
+    if (!state.rec) { setLook(key); return; }
+    map.once('render', () => {   // the map's own picture can only be read while it is drawn
+      const f = $('fade');
+      if (f) {
+        f.width = cv.width; f.height = cv.height;
+        const g = f.getContext('2d');
+        g.clearRect(0, 0, f.width, f.height);
+        g.drawImage(map.getCanvas(), 0, 0, f.width, f.height);
+        g.drawImage($('groundcv'), 0, 0, f.width, f.height);
+        g.drawImage(cv, 0, 0, f.width, f.height);
+        f.style.transition = 'none'; f.style.opacity = 1;
+        void f.offsetWidth;
+        f.style.transition = 'opacity .8s ease-in-out'; f.style.opacity = 0;
+      }
+      setLook(key);
+      announceLook();
+    });
+    map.triggerRepaint();
+  }
+  // The camera's tilt, moved a little each frame (not by MapLibre's easing, which
+  // following a unit or the ground's height would cut short). Your own hand wins.
+  let tilt = null;
+  function tiltTo(p) { tilt = { from: map.getPitch(), to: p, t0: performance.now(), dur: 900 }; }
+  function stepTilt(now) {
+    if (!tilt) return;
+    if (userMoving()) { tilt = null; return; }
+    const f = Math.min(1, (now - tilt.t0) / tilt.dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+    map.jumpTo({ pitch: tilt.from + (tilt.to - tilt.from) * e });
+    if (f >= 1) tilt = null;
+  }
   function cycleLook(back) {
     const o = Looks.ORDER, i = o.indexOf(state.look);
-    setLook(o[(i + (back ? o.length - 1 : 1)) % o.length]);
-    announceLook();
+    changeLook(o[(i + (back ? o.length - 1 : 1)) % o.length]);
     if (state.demo) startDemo();   // a look picked by hand gets its full turn
   }
   // The look's name across the screen for a moment when it changes
@@ -851,6 +885,7 @@
       state.t += dt * SPEEDS[state.speedIdx];
       if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
     }
+    stepTilt(now);
     if (rec && state.follow && state.selected && !userMoving()) {
       const s = ACMI.stateAt(state.selected, state.t);
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
