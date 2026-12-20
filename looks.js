@@ -8,11 +8,15 @@
 (function () {
   'use strict';
 
+  // Players are drawn in the side colours; AI units in a muted shade of them, faded
+  // toward the background (ai: picks one by hand where that isn't right), so the few
+  // players stand out from the hundreds of vehicles. selected: the picked unit's colour.
   // ui: the screen's colours; side: friendly, hostile and the rest; land and sea: colour
   // ramps (land by the map picture's brightness, sea by depth); coast and glow: the shore
   const LOOKS = {
     tactical: {
       name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
+      selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#96dcff', red: '#ff508c', green: '#6effa0', orange: '#ffdc6e', violet: '#c58bff', neutral: '#dcebf5' },
       fx: { scan: 0, grain: 0.08, vignette: 0.7 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
@@ -24,6 +28,7 @@
     },
     slab: {
       name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
+      selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#03060b', ui: '#b8cce0', hi: '#f2f8ff', dim: '#5d6f82', panel: 'rgba(8, 14, 22, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#aad7ff', red: '#ff6034', green: '#78f582', orange: '#ffdc78', violet: '#c9a4ff', neutral: '#e1ebf5' },
       fx: { scan: 0, grain: 0.08, vignette: 0.65 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
@@ -35,6 +40,7 @@
     },
     flat: {
       name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0,
+      selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#05090f', ui: '#d8c0a8', hi: '#fff2e6', dim: '#7a6a5c', panel: 'rgba(10, 14, 20, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#bed7ff', red: '#ff9664', green: '#8cf096', orange: '#ffdc78', violet: '#d2aaff', neutral: '#e6e6e6' },
       fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', label: '600 13px Rajdhani, sans-serif',
@@ -46,6 +52,7 @@
     },
     retro: {
       name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0,
+      selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#04157a', ui: '#9cc8ff', hi: '#e8f2ff', dim: '#6a8fd0', panel: 'rgba(4, 18, 90, .82)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#ebf5ff', red: '#ff8cdc', green: '#96ffaa', orange: '#ffe678', violet: '#d8b4ff', neutral: '#d2e6ff' },
       fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', label: '600 12px Rajdhani, sans-serif',
@@ -57,6 +64,7 @@
     },
     fusion: {
       name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
+      selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffd65c', violet: '#b6a8ff', neutral: '#c8dccd' },
       fx: { scan: 0.12, grain: 0.16, vignette: 0.75 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
@@ -70,6 +78,7 @@
     },
     casefile: {
       name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true,
+      selected: '#b0108a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#d9d3c1', ui: '#3a2e22', hi: '#1c150e', dim: '#7a6a56', panel: 'rgba(236, 229, 210, .92)', font: '"Courier New", monospace', head: '"Courier New", monospace' },
       side: { blue: '#2846aa', red: '#be1e18', green: '#1e6e32', orange: '#aa780a', violet: '#6a3a9a', neutral: '#322c24' },
       fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'chevron', label: '700 12px "Courier New", monospace',
@@ -82,6 +91,7 @@
     },
     colour: {
       name: 'COLOUR', era: 'THE GROUND AS IT IS // HOLO TABLE', pitch: 50, bearing: 0,
+      selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#02070d', ui: '#8fe3ff', hi: '#e6fbff', dim: '#3f6d80', panel: 'rgba(4, 16, 26, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#4aa8ff', red: '#ff4646', green: '#5dff9a', orange: '#ffb347', violet: '#c58bff', neutral: '#b8c4cc' },
       fx: { scan: 0, grain: 0.05, vignette: 0.6 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',

@@ -10,10 +10,13 @@
   const $ = (id) => document.getElementById(id);
   const css = getComputedStyle(document.documentElement);
   const COLOR = {};
-  for (const k of ['blue', 'red', 'green', 'orange', 'violet', 'neutral', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
+  const SIDES = ['blue', 'red', 'green', 'orange', 'violet', 'neutral'];
+  for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 0, marker: 0, other: 0 };
   const WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);
+  // Drawn at their own height: everything that flies, gunfire and flares included
+  const FLYING = new Set(['air', 'heli', 'missile', 'bomb', 'shell', 'decoy', 'para', 'explosion']);
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('aar.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -76,7 +79,11 @@
     const r = document.documentElement.style, u = look.ui;
     r.setProperty('--bg', u.bg); r.setProperty('--ui', u.ui); r.setProperty('--ui-hi', u.hi); r.setProperty('--dim', u.dim);
     r.setProperty('--panel', u.panel); r.setProperty('--font', u.font); r.setProperty('--head', u.head);
-    for (const [k, v] of Object.entries(look.side)) r.setProperty('--' + k, v);
+    for (const [k, v] of Object.entries(look.side)) {
+      r.setProperty('--' + k, v);
+      r.setProperty('--ai-' + k, (look.ai && look.ai[k]) || mix(v, u.bg, look.ink ? 0.45 : 0.4));
+    }
+    r.setProperty('--sel', look.selected || u.hi);
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     document.body.classList.toggle('ink', !!look.ink);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
@@ -217,6 +224,13 @@
   // only when the camera, the look or the ground changes, not every frame.
   const gcv = $('groundcv'), gctx = gcv.getContext('2d');
   function drawGround() {
+    // The camera turns about the raised ground under the middle of the screen, not sea
+    // level: otherwise, close in over mountains, the ground drawn above it is out of sight
+    if (!draped && map.setCenterElevation) {
+      const c0 = map.getCenter();
+      const want = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, c0.lng, c0.lat)) * state.exag : 0;
+      if (Math.abs(map.getCenterElevation() - want) > 5) map.setCenterElevation(want);
+    }
     const c = map.getCenter();
     const sig = [c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), innerWidth, innerHeight, state.look, state.ground, state.exag, !!relief, !!terrainMap].join();
     if (sig === groundSig) return;
@@ -258,7 +272,28 @@
   }
   addEventListener('resize', resize); resize();
 
-  function sideColor(o) { return COLOR[o.disp || o.side] || COLOR.neutral; }
+  // A player's colour is the side's; an AI's, the muted shade. A weapon or a parachute
+  // goes with whoever fired it or bailed out.
+  function isPlayer(o) {
+    if (o._player === undefined) {
+      const from = o.shooter || o.ejectedFrom;
+      o._player = !!(o.props.Pilot && (o.kind === 'air' || o.kind === 'heli')) || !!(from && from !== o && isPlayer(from));
+    }
+    return o._player;
+  }
+  function sideColor(o) {
+    const k = o.disp || o.side;
+    return (isPlayer(o) ? COLOR[k] : COLOR['ai-' + k]) || COLOR['ai-neutral'] || COLOR.neutral;
+  }
+  // a mixed a part of the way to b, both #rrggbb
+  function mix(a, b, t) {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
+    const x = p(a), y = p(b);
+    // fade toward the background, and take a little of the colour out
+    const grey = (x[0] + x[1] + x[2]) / 3;
+    return '#' + x.map((v, i) => Math.round((v + (grey - v) * 0.25) * (1 - t) + y[i] * t).toString(16).padStart(2, '0')).join('');
+  }
 
   let shown = [];   // what was drawn this frame, for clicking: {o, x, y}
   function draw() {
@@ -290,13 +325,14 @@
       ctx.globalAlpha = 1;
     }
 
-    for (const o of rec.objects) {
+    const order = state.selected ? rec.objects.filter((o) => o !== state.selected).concat(state.selected) : rec.objects;   // the picked one on top
+    for (const o of order) {
       if (o.kind === 'marker') continue;
       if (WEAPON.has(o.kind) && !state.weapons) continue;
       if (o.destroyedAt !== null && o.destroyedAt <= t && !WEAPON.has(o.kind)) continue;
       const s = ACMI.stateAt(o, t);
       if (!s) continue;
-      const flying = o.kind === 'air' || o.kind === 'heli' || o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'para' || o.kind === 'explosion';
+      const flying = FLYING.has(o.kind);
       // Stalks stand on the ground, so they show height above it: on Inverno a parked
       // aircraft is 1,100 m above sea level.
       let ground, baseZ, topZ;
@@ -305,7 +341,7 @@
       const gp = P(s.lon, s.lat, baseZ), tp = P(s.lon, s.lat, topZ);
       if (!gp[2] || !tp[2]) continue;
       const g = { x: gp[0], y: gp[1] }, h = o.kind === 'explosion' ? 0 : gp[1] - tp[1];
-      const col = sideColor(o);
+      const picked = o === state.selected, col = picked ? COLOR.sel : sideColor(o);
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
@@ -328,7 +364,7 @@
       }
 
       // altitude stalk and its shadow on the ground
-      if (h > 2) {
+      if (h > 2 && o.kind !== 'shell' && o.kind !== 'decoy') {   // not for every round of gunfire
         ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(g.x, g.y - h); ctx.stroke();
         ctx.beginPath(); ctx.ellipse(g.x, g.y, 4, 4 * Math.cos(pitch), 0, 0, Math.PI * 2); ctx.stroke();
@@ -344,10 +380,11 @@
       const x = tp[0], y = tp[1];
       const rot = (s.hdg - bearing) * Math.PI / 180;
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-      if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
+      if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
+      else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
       icon(o.kind, x, y, rot);
       ctx.shadowBlur = 0;
-      if (o === state.selected) {
+      if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11, y - 11, 22, 22);
       }
@@ -586,7 +623,8 @@
       const ground = us.filter((o) => o.kind === 'ground');
       const many = ground.length > 25;
       for (const o of many ? us.filter((u) => u.kind !== 'ground') : us) {
-        const d = document.createElement('div'); d.className = 'u' + (o === rec.player ? ' you' : '');
+        const d = document.createElement('div'); d.className = 'u' + (o === rec.player ? ' you' : '') + (isPlayer(o) ? ' pl' : '');
+        if (isPlayer(o)) d.style.setProperty('--row', 'var(--' + (o.disp || o.side) + ')');
         d.innerHTML = '<span></span><small></small>';
         d.firstChild.textContent = label(o);
         d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, '');

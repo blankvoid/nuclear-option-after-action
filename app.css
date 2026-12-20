@@ -46,14 +46,16 @@ body.bare #gridref { display: none; }
 #roster div.u span:first-child { overflow: hidden; text-overflow: ellipsis; }
 #roster div.u small { color: var(--dim); }
 #roster div.u:hover { background: var(--wash); }
-#roster div.u.sel { background: var(--wash-hi); color: var(--ui-hi); }
+#roster div.u.pl { color: var(--row); }
+#roster div.u.sel { background: var(--wash-hi); color: var(--sel); box-shadow: inset 3px 0 0 var(--sel); }
 #roster div.u.gone { opacity: .35; }
 #roster div.u.more { cursor: default; color: var(--dim); }
 #roster div.u.more:hover { background: none; }
 #roster div.u.dead { opacity: .45; text-decoration: line-through; }
 
 #card { position: absolute; left: 22px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
-#card .n { font: 700 18px var(--head); color: var(--ui-hi); letter-spacing: .1em; }
+#card { box-shadow: inset 3px 0 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
+#card .n { font: 700 18px var(--head); color: var(--sel); letter-spacing: .1em; }
 #card .k { color: var(--dim); display: inline-block; width: 52px; }
 #card .follow { color: var(--orange); }
 
