@@ -66,9 +66,17 @@
   let terrainIndex = null, terrainMap = null, terrainLayers = [];
   state.look = store.get('look', 'holo');
 
+  // The names the game's menus use ("FS-12 Revoker" for "Fighter1"), from the same extraction
+  let unitNames = {};
   async function loadTerrainIndex() {
     try { const r = await fetch('terrain/index.json'); if (r.ok) terrainIndex = (await r.json()).maps || {}; }
     catch (e) { terrainIndex = null; }
+    try { const r = await fetch('terrain/units.json'); if (r.ok) unitNames = (await r.json()).units || {}; }
+    catch (e) { unitNames = {}; }
+  }
+  function shownName(o) {
+    const u = unitNames[o.name] || unitNames[String(o.name).toLowerCase()];
+    return u ? u.name : null;
   }
 
   function pickTerrain(rec) {
@@ -302,7 +310,7 @@
 
   function label(o) {
     const p = o.props;
-    const n = o.kind === 'para' ? 'PILOT' : String(o.name).replace(/_/g, ' ');
+    const n = o.kind === 'para' ? 'PILOT' : shownName(o) || String(o.name).replace(/_/g, ' ');
     if (p.Pilot && p.Pilot !== o.name) return n + ' · ' + p.Pilot;
     return n;
   }
@@ -489,7 +497,7 @@
       const li = document.createElement('li');
       li.className = k.victim.disp === 'red' ? 'ally-kill' : 'kill';
       const gun = k.weapon && k.weapon.kind === 'shell';
-      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : k.weapon.name) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : k.weapon.name) : 'CAUSE UNKNOWN');
+      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : label(k.weapon)) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : label(k.weapon)) : 'CAUSE UNKNOWN');
       li.innerHTML = '<span class="t"></span><span class="m"></span>';
       li.firstChild.textContent = fmtT(k.t - rec.start);
       li.lastChild.textContent = (k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'SPLASH ' : 'DESTROYED ') + label(k.victim) +
@@ -504,7 +512,7 @@
     el.hidden = false;
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
-    const rows = [['TYPE', o.props.Type || o.kind], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
+    const rows = [['TYPE', shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '')]);
     else if (s) {

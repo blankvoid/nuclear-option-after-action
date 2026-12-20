@@ -232,6 +232,39 @@ def save_tiles(img, folder, look, size_m):
     return tiles
 
 
+def unit_names(data):
+    """The names the game shows for its units, weapons and buildings, from their
+    definitions in resources.assets: {code name: {name, kind}}. A recording calls a
+    fighter "Fighter1"; the game's menus call it the FS-12 Revoker."""
+    import re
+    ident = re.compile(r'^[A-Za-z0-9_\-.]+$')
+    env = UnityPy.load(os.path.join(data, 'resources.assets'))
+    out = {}
+    for obj in env.objects:
+        if obj.type.name != 'MonoBehaviour':
+            continue
+        try:
+            cls = obj.read(check_read=False).m_Script.read().m_ClassName
+        except Exception:
+            continue
+        if not cls.endswith('Definition'):
+            continue
+        # The definition starts with its asset name, then its code name, then the shown name
+        strs = [s.decode('utf-8', 'replace') for s in re.findall(rb'[\x20-\x7e]{2,}', obj.get_raw_data())]
+        if not strs:
+            continue
+        name, rest = strs[0], strs[1:]
+        keys = [s for s in rest[:3] if ident.match(s)]
+        key = keys[0] if keys else name
+        after = rest[rest.index(key) + 1:] if key in rest else rest
+        shown = next((s for s in after if s not in (key, name) and len(s) > 2 and not re.match(r'^[\W\d]{2,5}$', s)), '')
+        if shown:
+            entry = {'name': shown.strip(), 'kind': cls[:-len('Definition')].lower()}
+            for k in (key, name):
+                out.setdefault(k, entry)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--game', default=DEFAULT_GAME, help='the Nuclear Option folder')
@@ -276,6 +309,10 @@ def main():
         json.dump({'note': 'Made by tools/extract_terrain.py from your copy of Nuclear Option. Not for sharing.',
                    'made': time.strftime('%Y-%m-%d %H:%M'), 'maps': index}, f, indent=1)
     log('Wrote %s' % os.path.abspath(index_path))
+    names = unit_names(data)
+    with open(os.path.join(OUT, 'units.json'), 'w', encoding='utf-8') as f:
+        json.dump({'note': 'Unit names, from your copy of Nuclear Option.', 'units': names}, f, indent=0, ensure_ascii=False)
+    log('Wrote %d unit names' % len(names))
 
 
 if __name__ == '__main__':
