@@ -7,6 +7,7 @@ writes, so you can pick one and replay it on the map.
     python server.py --open          -> and open it in the browser
     python server.py --port 9000
     python server.py --recordings "D:/Tacview"   (another folder; repeatable)
+    python server.py --game "D:/Games/Nuclear Option"   (if it isn't in Steam's usual place)
 
 It looks in the folders Nuclear Option uses by default, plus samples/ here.
 Only the Python standard library is used, and it only answers to localhost,
@@ -63,7 +64,38 @@ def custom_export_folder():
         return None
 
 
-def make_handler(folders):
+def find_game(given=None):
+    """The game's NuclearOption_Data folder: given, or in a Steam library."""
+    cands = [given] if given else []
+    roots = [r'C:\Program Files (x86)\Steam', r'C:\Program Files\Steam']
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as k:
+            roots.insert(0, winreg.QueryValueEx(k, 'SteamPath')[0])
+    except OSError:
+        pass
+    for root in roots:
+        lib = os.path.join(root, 'steamapps', 'libraryfolders.vdf')
+        libs = [root]
+        if os.path.isfile(lib):
+            with open(lib, encoding='utf-8', errors='replace') as f:
+                libs += [p.replace('\\\\', '\\') for p in __import__('re').findall(r'"path"\s+"([^"]+)"', f.read())]
+        cands += [os.path.join(l, 'steamapps', 'common', 'Nuclear Option') for l in libs]
+    for c in cands:
+        d = os.path.join(c, 'NuclearOption_Data')
+        if os.path.isdir(d):
+            return os.path.realpath(d)
+    return None
+
+
+def game_file_ok(fn):
+    """Only the game's own data files, by bare name: never anything else on the disk."""
+    f = fn.lower()
+    return '/' not in fn and '\\' not in fn and not f.startswith('.') and (
+        f.endswith(('.assets', '.ress', '.resource')) or f.startswith('level') or f.startswith('globalgamemanagers'))
+
+
+def make_handler(folders, game=None):
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=HERE, **kw)
@@ -126,6 +158,47 @@ def make_handler(folders):
             self.end_headers()
             self.wfile.write(body)
 
+        def _game(self, fn, head=False):
+            # Byte ranges of the game's data files, so the page can read textures
+            # out of your copy of the game the same way it would from a folder you pick.
+            full = os.path.join(game or '', fn)
+            if not game or not game_file_ok(fn) or not os.path.isfile(full):
+                return self._json(404, {'error': 'not found'})
+            size = os.path.getsize(full)
+            start, end = 0, size - 1
+            rng = self.headers.get('Range', '')
+            if rng.startswith('bytes='):
+                a, _, b = rng[6:].partition('-')
+                start = int(a or 0)
+                end = min(int(b), size - 1) if b else size - 1
+            n = max(0, end - start + 1)
+            self.send_response(206 if rng else 200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Content-Length', str(n))
+            if rng:
+                self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))
+            self.end_headers()
+            if head:
+                return
+            with open(full, 'rb') as f:
+                f.seek(start)
+                left = n
+                while left > 0:
+                    chunk = f.read(min(left, 1 << 20))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
+        def do_HEAD(self):
+            if host_name(self.headers.get('Host')) not in LOCAL_HOSTS:
+                return self._json(403, {'error': 'localhost only'})
+            url = urllib.parse.urlsplit(self.path)
+            if url.path.startswith('/game/'):
+                return self._game(urllib.parse.unquote(url.path[6:]), head=True)
+            return super().do_HEAD()
+
         def do_GET(self):
             # Refuse other host names, so a web page can't reach this server
             # by pointing a domain of its own at this computer.
@@ -137,6 +210,16 @@ def make_handler(folders):
             if url.path == '/api/recording':
                 q = urllib.parse.parse_qs(url.query)
                 return self._recording((q.get('id') or [''])[0])
+            if url.path == '/api/game':
+                files = []
+                for f in sorted(os.listdir(game)) if game else []:
+                    full = os.path.join(game, f)
+                    if game_file_ok(f) and os.path.isfile(full):
+                        st = os.stat(full)
+                        files.append({'name': f, 'size': st.st_size, 'mtime': st.st_mtime})
+                return self._json(200, {'found': bool(game), 'files': files})
+            if url.path.startswith('/game/'):
+                return self._game(urllib.parse.unquote(url.path[6:]))
             if url.path.startswith(('/tools/', '/terrain-src/')) or '/.' in url.path:
                 return self._json(404, {'error': 'not found'})
             return super().do_GET()
@@ -149,14 +232,17 @@ def main():
     ap.add_argument('--port', type=int, default=8790)
     ap.add_argument('--recordings', action='append', default=[], help='another folder of .acmi files')
     ap.add_argument('--open', action='store_true', help='open it in the browser')
+    ap.add_argument('--game', help='the Nuclear Option folder, if Steam keeps it somewhere unusual')
     args = ap.parse_args()
     folders = args.recordings + default_folders()
+    game = find_game(args.game)
     try:
-        srv = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(folders))
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(folders, game))
     except OSError:
         sys.exit('Port %d is in use. Is it already running? Try --port.' % args.port)
     url = 'http://localhost:%d/' % args.port
     print('After Action on %s  Ctrl+C to stop.' % url)
+    print('Game files: %s' % (game or 'not found (terrain needs --game)'))
     if args.open:
         webbrowser.open(url)
     try:

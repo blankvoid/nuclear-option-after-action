@@ -1,10 +1,10 @@
 # After Action
 
-A replay screen for **Nuclear Option**. Fly a mission with the game's Tacview recording on, then replay the whole fight here on a tilted holo table: every aircraft, ship, vehicle and weapon, with altitude stalks, trails, a timeline with every kill marked on it, and who shot whom.
+A replay screen for **Nuclear Option**. Fly a mission with the game's Tacview recording on, then replay the whole fight here on the game's own map: every aircraft, ship, vehicle and weapon, with altitude stalks, trails, a timeline with every kill marked on it, and who shot whom.
 
 It shares its looks with the [Briefing Theatre](../briefing-map/theatre), but it's its own project.
 
-An unofficial fan project. It isn't affiliated with or endorsed by Shockfront Studios. It contains nothing from the game: no art, terrain, models or names. It only reads the recordings your own copy of the game writes.
+An unofficial fan project. It isn't affiliated with or endorsed by Shockfront Studios. It contains nothing from the game: no art, terrain, models or names. The maps and unit names come from **your own copy of the game**, read in your browser and kept there.
 
 ## Run
 
@@ -39,6 +39,8 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | [ ] | Slower / faster (¼× to 64×) |
 | Click a unit | Select it. **F** follows it, **Esc** lets go |
 | Home | Frame the whole fight |
+| M | Next look (Shift+M: the one before) |
+| G | The ground on / off (grid only) |
 | T | Tilt on / off. Right-drag tilts and turns freely |
 | W | Weapons on / off |
 | L | Labels on / off |
@@ -55,10 +57,13 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | --- | --- |
 | `server.py` | Serves the page and lists the recordings in the folders above. It never changes them |
 | `acmi.js` | Reads Tacview's open [ACMI 2.x format](https://www.tacview.net/documentation/acmi/), zipped or not, into a track per object |
+| `unity.js` | Reads the game's Unity files: textures, and the settings objects that describe each map |
+| `game.js` | Finds the maps and unit names in your game files, builds each map's layers, and keeps them in the browser |
+| `looks.js` | The looks, and how each one colours the ground |
 | `app.js` | The map (MapLibre), the units drawn on a canvas over it, the timeline and panels |
 | `tools/make_sample.py` | Writes the sample recording |
 
-**What Nuclear Option writes** (game 0.35, checked against a real recording): positions in degrees near 0°,0° with metres alongside; sides as `Color=Orange` and `Color=Violet`; aircraft by type (`Fighter1`, `trainer`, `COIN`) with a `Pilot` only on the player; airspeed, Mach, height above ground, angle of attack and radar locks with advanced telemetry on; every building on the map, which is why towns show as clusters of dots. It writes **no kill events** and gives **weapons no `Parent`**.
+**What Nuclear Option writes** (game 0.35, checked against a real recording): positions in degrees near 0°,0° with metres alongside; sides as `Color=Orange` and `Color=Violet`; aircraft by their code names (`Fighter1`, `trainer`, `COIN`: the replay shows the game's own names, FS-12 Revoker and so on, once it has read your game files) with a `Pilot` on every player; airspeed, Mach, height above ground, angle of attack and radar locks with advanced telemetry on; every building on the map, which is why towns show as clusters of dots. It writes **no kill events** and gives **weapons no `Parent`**.
 
 **Who shot whom**, then, is worked out:
 
@@ -71,24 +76,38 @@ It's a good guess, not a record. The top right says so when kills were worked ou
 
 **Sides:** the aircraft flown by the recording's author is **you**. Your side is drawn blue and the other red, the way a briefing screen would, and the roster puts yours first.
 
-## Terrain
+## Maps and names
 
-The maps are the game's own, so the terrain comes from **your own copy of Nuclear Option** and stays on your computer: `terrain/` is ignored by git, and nothing from the game is in this repo. Make it once, and again if a game update changes the maps:
+The maps are the game's own, so they come from **your own copy of Nuclear Option**, read by the browser and kept in its storage on your computer. Nothing from the game is in this repo, and nothing is sent anywhere.
 
-```
-python -m venv tools/.venv
-tools/.venv/Scripts/python -m pip install UnityPy
-tools/.venv/Scripts/python tools/extract_terrain.py
-```
+- **With the server**, it finds the game in your Steam library by itself (`--game "D:/…/Nuclear Option"` if it's somewhere unusual).
+- **Without it**, or with the game elsewhere: **Open** (O), then **Choose game folder…**, and pick the `Nuclear Option` folder (in Steam: right-click the game, Manage, Browse local files). The browser may ask whether to "upload" the folder: that only means let this page read it, and it stays on your computer.
 
-It takes under half a minute and makes all three maps: Heartland (82 km square), Inverno Highlands (164 km) and the naval map (164 × 82 km). Each has two looks, changed with **M**:
+The first time takes a few seconds per map. After that it comes from the browser's storage, and is made again by itself when a game update changes the files.
 
-- **HOLO:** the game's own map-screen picture tinted cyan, over a dark sea with the coast glowing
-- **COLOUR:** the ground's colours, with the sea and lakes in blue
+**How it finds the maps:** the way the game does. Every level with a `MapSettings` gives the map's size, its name and the key a recording names it by (`Theater=NuclearOption.Terrain1` is Heartland), its map-screen picture, water depth and ground colour. So it finds all three of today's maps (Heartland, Inverno, Ignus Archipelago) and should find any new or custom map made the same way.
 
-The replay picks the map from the recording's `Theater`. Without terrain, it falls back to a 10 km grid.
+**What it builds:** four layers per map at up to 4096 px: the map picture's brightness, the water's depth, where the land is, and the ground's colour (from the terrain's own colour tiles where it has them). Each look colours those, which is why changing look takes a moment rather than a rebuild.
 
-How it lines up: the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The terrain covers the map's size from its `MapSettings`, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
+**Unit names:** every unit, weapon and building definition in the game, 247 of them, so `Fighter1` shows as **FS-12 Revoker** and `PatrolBoat1` as **Surf Class Patrol Boat**, on the map, in the roster, the kill feed and the card.
+
+**How it lines up:** the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The ground covers the map's size, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
+
+## Looks
+
+Seven, changed with **M**, after the Briefing Theatre's styles. Each sets the ground's colours, the screen's colours and type, the sides' colours, the aircraft symbol, the tilt and the screen effects (scanlines, grain, vignette).
+
+| Look | |
+| --- | --- |
+| TACTICAL | Tilted holo table: cyan on navy, crimson against pale blue |
+| SLAB | Tilted relief in steel, with ember for the enemy |
+| FLAT | Top-down, slate and warm sand |
+| RETRO | A CRT chart terminal in blue, with scanlines |
+| FUSION | A sensor picture of the ground, greyed and green, with hard red for hostiles |
+| CASEFILE | A photocopied map on a desk, coloured pencil and typewriter |
+| COLOUR | The ground in its own colours |
+
+Without the game's files, every look still works on a 10 km grid.
 
 ## Offline
 
@@ -96,12 +115,13 @@ Everything runs from this folder: MapLibre and the fonts are in `vendor/`. Nothi
 
 ## Not yet
 
-- **Terrain for other people** without running Python, if this is ever hosted: see the note on sharing below.
-- **The Theatre's other looks** (RETRO, FLAT, SLAB…). There's one look so far, TACTICAL's holo table.
+- **The Theatre's moving effects**: its depth-of-field blur, lens flare and style-change wipe.
 - **Live view**, following a game as it's played (for example from the NOTacMap mod).
-- Proper names for the game's aircraft types (it writes `Fighter1`, not what the menu calls it).
+- **Relief from the game's heightmaps.** The ground's shading comes from the map picture for now.
 - In multiplayer, every player carries a `Pilot`; "you" is the one matching the recording's `Author`. A player who swaps aircraft at spawn isn't counted as shot down, but one who leaves the server mid-flight still would be.
 
 ## Sharing
 
-Don't commit or publish anything from `terrain/`: it's made from the game's art, which belongs to Shockfront Studios. The extractor is the shareable part: each player makes the terrain from their own copy.
+All of this repo can be shared or hosted: it holds no game files. Anyone opening it reads their own copy of the game in their own browser. What it builds from the game stays in that browser's storage.
+
+Earlier versions made the ground with a Python script (`tools/extract_terrain.py`, into `terrain/`). The browser does that now. If an old `terrain/` folder is still here, it's made from the game's art: delete it, or at least never commit it (git ignores it).

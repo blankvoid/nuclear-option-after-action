@@ -1,8 +1,8 @@
-/* After Action: replays a Tacview recording on a tilted holo table.
+/* After Action: replays a Tacview recording on a briefing table.
  *
- * MapLibre draws the ground (a grid for now: the game's own terrain is a later
- * step) and moves the camera. The units are drawn on a canvas over it every
- * frame, from where each one is at the replay's current time.
+ * MapLibre draws the ground (from the player's own game files, see game.js, in
+ * one of the looks in looks.js) and moves the camera. The units are drawn on a
+ * canvas over it every frame, from where each one is at the replay's current time.
  */
 (function () {
   'use strict';
@@ -59,58 +59,105 @@
     }
   }
 
-  // ---------- terrain ----------
-  // Made on this computer by tools/extract_terrain.py from the player's own copy of
-  // the game, into terrain/ (which git ignores). Without it the fight sits on the grid.
-  const LOOKS = ['holo', 'colour', 'none'];
-  let terrainIndex = null, terrainMap = null, terrainLayers = [];
-  state.look = store.get('look', 'holo');
+  // ---------- terrain and looks ----------
+  // The ground comes from the player's own copy of the game, read in this browser
+  // (game.js) and drawn in the look of their choice (looks.js, after the Briefing
+  // Theatre's styles). Without the game's files the fight sits on the grid.
+  let terrainMap = null, layers = null, painted = null, paintJob = 0;
+  state.look = Looks.LOOKS[store.get('look', 'tactical')] ? store.get('look', 'tactical') : 'tactical';
+  state.terrain = store.get('terrain', true);
+  let look = Looks.get(state.look);
 
-  // The names the game's menus use ("FS-12 Revoker" for "Fighter1"), from the same extraction
-  let unitNames = {};
-  async function loadTerrainIndex() {
-    try { const r = await fetch('terrain/index.json'); if (r.ok) terrainIndex = (await r.json()).maps || {}; }
-    catch (e) { terrainIndex = null; }
-    try { const r = await fetch('terrain/units.json'); if (r.ok) unitNames = (await r.json()).units || {}; }
-    catch (e) { unitNames = {}; }
-  }
   function shownName(o) {
-    const u = unitNames[o.name] || unitNames[String(o.name).toLowerCase()];
+    const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
 
-  function pickTerrain(rec) {
-    if (!terrainIndex) return null;
-    const th = (rec.meta.Theater || '').toLowerCase();
-    for (const [key, m] of Object.entries(terrainIndex)) {
-      if (th && m.match.some((s) => th.includes(s.toLowerCase()))) return Object.assign({ key }, m);
+  // The screen's colours, type and effects, from the look
+  function styleScreen() {
+    const r = document.documentElement.style, u = look.ui;
+    r.setProperty('--bg', u.bg); r.setProperty('--ui', u.ui); r.setProperty('--ui-hi', u.hi); r.setProperty('--dim', u.dim);
+    r.setProperty('--panel', u.panel); r.setProperty('--font', u.font); r.setProperty('--head', u.head);
+    for (const [k, v] of Object.entries(look.side)) r.setProperty('--' + k, v);
+    r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
+    document.body.classList.toggle('ink', !!look.ink);
+    for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+    if (map.getLayer('bg')) map.setPaintProperty('bg', 'background-color', u.bg);
+    if (map.getLayer('grid-minor')) {
+      for (const id of ['grid-minor', 'grid-major', 'area']) map.setPaintProperty(id, 'line-color', look.grid[0]);
     }
-    return null;
+    styleGrid();
+  }
+  function styleGrid() {
+    if (!map.getLayer('grid-minor')) return;
+    const on = !!painted, a = look.grid[1];
+    map.setPaintProperty('grid-minor', 'line-opacity', a * (on ? 0.3 : 0.5));
+    map.setPaintProperty('grid-major', 'line-opacity', a * (on ? 0.8 : 1.1));
+    map.setPaintProperty('area', 'line-opacity', Math.min(1, a * 2.2));
   }
 
-  function applyTerrain() {
-    for (const id of terrainLayers) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); }
-    terrainLayers = [];
-    const m = terrainMap, look = state.look;
-    const tiles = m && look !== 'none' && (m.looks[look] || m.looks[Object.keys(m.looks)[0]]);
-    if (tiles) {
-      tiles.forEach((t, i) => {
-        const id = 'terrain-' + i;
-        map.addSource(id, { type: 'image', url: 'terrain/' + m.key + '/' + t.url, coordinates: t.coordinates });
-        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-opacity': look === 'colour' ? 0.85 : 1, 'raster-resampling': 'linear' } }, 'grid-minor');
-        terrainLayers.push(id);
-      });
+  async function loadTerrain(rec) {
+    terrainMap = Game.mapFor(rec.meta.Theater);
+    layers = null; painted = null;
+    showGround();
+    if (!terrainMap) return;
+    try { layers = await Game.layers(terrainMap, (m) => setStatus(m)); }
+    catch (e) { console.error(e); setStatus('COULD NOT BUILD THE TERRAIN: ' + e.message); }
+    if (state.rec === rec) await paintGround();
+  }
+
+  // Recolours the map's layers in the current look; a moment's work, so it waits a frame
+  async function paintGround() {
+    const job = ++paintJob;
+    if (!layers || !state.terrain) { painted = null; showGround(); return; }
+    setStatus('DRAWING ' + terrainMap.name + ' · ' + look.name + '…');
+    await new Promise((r) => setTimeout(r, 30));
+    if (job !== paintJob) return;
+    painted = Looks.paint(layers, look);
+    showGround();
+  }
+  function showGround() {
+    if (map.getLayer('ground')) map.removeLayer('ground');
+    if (map.getSource('ground')) map.removeSource('ground');
+    if (painted && terrainMap) {
+      const x = terrainMap.halfLon, y = terrainMap.halfLat;
+      map.addSource('ground', { type: 'canvas', canvas: painted, animate: false, coordinates: [[-x, y], [x, y], [x, -y], [-x, -y]] });
+      map.addLayer({ id: 'ground', type: 'raster', source: 'ground', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'grid-minor');
     }
-    const on = !!tiles;
-    map.setPaintProperty('grid-minor', 'line-opacity', on ? 0.04 : 0.07);
-    map.setPaintProperty('grid-major', 'line-opacity', on ? 0.12 : 0.18);
+    styleGrid();
     setStatus();
   }
 
-  function cycleLook() {
-    state.look = LOOKS[(LOOKS.indexOf(state.look) + 1) % LOOKS.length];
-    store.set('look', state.look);
-    applyTerrain();
+  function setLook(key) {
+    state.look = key; look = Looks.get(key); store.set('look', key);
+    styleScreen();
+    if (state.tilt) map.easeTo({ pitch: look.pitch || 0, bearing: look.bearing || 0, duration: 700 });
+    else map.easeTo({ bearing: look.bearing || 0, duration: 700 });
+    paintGround();
+  }
+  function cycleLook(back) {
+    const o = Looks.ORDER, i = o.indexOf(state.look);
+    setLook(o[(i + (back ? o.length - 1 : 1)) % o.length]);
+  }
+  function toggleGround() {
+    state.terrain = !state.terrain; store.set('terrain', state.terrain);
+    paintGround();
+  }
+
+  // The game's folder, for anyone without the local server's help (or with the game elsewhere)
+  async function chooseGame(fileList) {
+    try {
+      await Game.setFolder([...fileList], (m) => setStatus(m));
+      gameNote();
+      if (state.rec) { buildRoster(); lastFeed = ''; lastCard = -1; await loadTerrain(state.rec); }
+    } catch (e) { setStatus(e.message.toUpperCase()); gameNote(e.message); }
+  }
+  function gameNote(err) {
+    const el = $('game-note');
+    if (!el) return;
+    el.textContent = err ? err : Game.ready()
+      ? 'Maps and unit names read from ' + (Game.status.source || 'your game files, earlier') + '. Kept in this browser only.'
+      : 'Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) to draw the maps. It is read here, in this browser, and kept here.';
   }
 
   // ---------- canvas ----------
@@ -207,7 +254,9 @@
       const x = g.x, y = g.y - h;
       const rot = (s.hdg - bearing) * Math.PI / 180;
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
       icon(o.kind, x, y, rot);
+      ctx.shadowBlur = 0;
       if (o === state.selected) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11, y - 11, 22, 22);
@@ -215,7 +264,7 @@
       // Labels for aircraft and ships; ground units only close up, where there's room
       const labelled = o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
       if (state.labels && (labelled || o === state.selected)) {
-        ctx.font = '11px "Share Tech Mono", monospace';
+        ctx.font = look.label;
         const text = label(o), w = ctx.measureText(text).width + 4;
         // Two units side by side would print over each other: move the later label down a line
         let ly = y - 6;
@@ -286,12 +335,17 @@
   function icon(kind, x, y, rot) {
     ctx.save(); ctx.translate(x, y);
     switch (kind) {
-      case 'air':   // a chevron pointing where it flies
-        ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 2); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); break;
+      case 'air':   // pointing where it flies, in the look's own shape
+        ctx.rotate(rot); ctx.beginPath();
+        if (look.air === 'dart') { ctx.moveTo(0, -10); ctx.lineTo(4.5, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-4.5, 7); ctx.closePath(); ctx.fill(); }
+        else if (look.air === 'delta') { ctx.moveTo(0, -9); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); }
+        else if (look.air === 'arrow') { ctx.lineWidth = 2; ctx.moveTo(0, 8); ctx.lineTo(0, -8); ctx.moveTo(-5, -2); ctx.lineTo(0, -8); ctx.lineTo(5, -2); ctx.stroke(); }
+        else { ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 2); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); }
+        break;
       case 'heli':
         ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke(); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke(); break;
       case 'missile': case 'bomb':
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
+        ctx.fillStyle = COLOR['ui-hi']; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
       case 'shell': case 'decoy':
         ctx.globalAlpha = 0.7; ctx.fillRect(-1, -1, 2, 2); break;
       case 'ground':
@@ -345,12 +399,11 @@
     bits.push(fmtT(rec.end - rec.start));
     $('sub').textContent = bits.join(' // ').toUpperCase();
     $('len').textContent = fmtT(rec.end - rec.start);
-    terrainMap = pickTerrain(rec);
-    if (terrainMap) {   // the grid covers the whole map, so it lines up with the terrain
-      const hx = terrainMap.size[0] / 2 / 111319.49, hz = terrainMap.size[1] / 2 / 111319.49;
-      addGrid([[-hx + 0.25, -hz + 0.25], [hx - 0.25, hz - 0.25]]);
-    } else addGrid(rec.bounds);
-    applyTerrain();
+    const m = Game.mapFor(rec.meta.Theater);
+    if (m) addGrid([[-m.halfLon + 0.25, -m.halfLat + 0.25], [m.halfLon - 0.25, m.halfLat - 0.25]]);   // the whole map, lined up with it
+    else addGrid(rec.bounds);
+    styleScreen();
+    loadTerrain(rec);   // the replay doesn't wait for it
     frame(false);
     buildRoster(); buildTicks();
     $('picker').hidden = true;
@@ -546,7 +599,7 @@
   // ---------- camera ----------
   function frame(animate) {
     if (!state.rec) return;
-    map.fitBounds(state.rec.bounds, { padding: { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt ? 50 : 0, bearing: map.getBearing(), duration: animate ? 800 : 0, maxZoom: 13 });
+    map.fitBounds(state.rec.bounds, { padding: { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
   }
 
   // ---------- the loop ----------
@@ -607,6 +660,7 @@
   $('speed').onclick = (e) => setSpeed(e.shiftKey ? state.speedIdx - 1 : (state.speedIdx + 1) % SPEEDS.length);
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
+  $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
   $('file').onchange = async () => {
     const f = $('file').files[0];
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
@@ -636,10 +690,11 @@
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
     else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else select(null); }
-    else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? 50 : 0, duration: 600 }); }
+    else if (k === 't' || k === 'T') { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
-    else if (k === 'm' || k === 'M') cycleLook();
+    else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
+    else if (k === 'g' || k === 'G') toggleGround();
     else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
     else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
@@ -692,9 +747,12 @@
     const st = [];
     if (msg) st.push(msg);
     else if (state.rec) {
-      if (terrainMap) st.push(terrainMap.name + ' · ' + (state.look === 'none' ? 'GRID ONLY' : state.look.toUpperCase()) + ' · M TO CHANGE');
-      else if (!terrainIndex) st.push('NO TERRAIN YET: RUN tools/extract_terrain.py · GRID 10 KM');
-      else st.push('NO TERRAIN FOR THIS MAP · GRID 10 KM');
+      st.push(look.name + ' // ' + look.era + ' · M TO CHANGE');
+      if (terrainMap && painted) st.push(terrainMap.name);
+      else if (terrainMap && !state.terrain) st.push(terrainMap.name + ' · GRID ONLY · G FOR THE GROUND');
+      else if (terrainMap && !layers && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
+      else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
+      else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
       if (state.rec.meta.Theater && !terrainMap) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
@@ -705,7 +763,10 @@
   }
 
   async function boot() {
-    await loadTerrainIndex();
+    styleScreen();
+    setStatus('LOOKING FOR YOUR GAME…');
+    try { await Game.init((m) => setStatus(m)); } catch (e) { console.error(e); }
+    gameNote();
     setStatus();
     const want = new URLSearchParams(location.search).get('id') || store.get('last', null);
     const l = await fetchList();
@@ -714,5 +775,5 @@
     else showPicker();
   }
 
-  window.aar = { state, map };   // for poking at from the console
+  window.aar = { state, map, setLook };   // for poking at from the console
 })();

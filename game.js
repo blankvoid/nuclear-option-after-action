@@ -1,0 +1,351 @@
+/* What After Action takes from the player's own copy of Nuclear Option: each map's
+ * pictures, and the names the game gives its units. It is read in the browser,
+ * from the game's folder on this computer, and kept in the browser's own storage
+ * here, so it never travels anywhere and nobody has to share the game's art.
+ *
+ * Maps are found the way the game finds them: each level that has a MapSettings
+ * names its size, its MapDetails (name and key) and its pictures. So any map built
+ * that way is found too, not only the ones that ship today.
+ *
+ * window.Game = { init, setFolder, forget, mapFor, layers, names, status }
+ */
+(function () {
+  'use strict';
+
+  const MAX = 4096;                 // the layers' longest side, in pixels
+  const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
+  const VERSION = 2;                // bump to rebuild everyone's cache when the recipe changes
+
+  // ---------- the browser's own storage ----------
+  function idb() {
+    return new Promise((ok, no) => {
+      const r = indexedDB.open('after-action', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('game');
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    });
+  }
+  async function dbDo(mode, fn) {
+    const d = await idb();
+    return new Promise((ok, no) => {
+      const tx = d.transaction('game', mode), r = fn(tx.objectStore('game'));
+      tx.oncomplete = () => ok(r && r.result); tx.onerror = () => no(tx.error);
+    });
+  }
+  const dbGet = (k) => dbDo('readonly', (s) => s.get(k)).catch(() => null);
+  const dbPut = (k, v) => dbDo('readwrite', (s) => s.put(v, k)).catch(() => null);
+  const dbClear = () => dbDo('readwrite', (s) => s.clear()).catch(() => null);
+
+  // ---------- where the game's files come from ----------
+  let source = null, stamp = null, index = null;
+  const status = { text: '', source: null };
+
+  // The local server can hand them over (python server.py finds the game in Steam)
+  async function serverSource() {
+    try {
+      const r = await fetch('/api/game');
+      if (!r.ok) return null;
+      const j = await r.json();
+      if (!j.found || !j.files.length) return null;
+      return { src: Unity.httpSource('/game/', j.files.map((f) => f.name)), stamp: stampOf(j.files), where: 'Steam' };
+    } catch (e) { return null; }
+  }
+  // Or the player points at the game's folder: Nuclear Option, or its NuclearOption_Data
+  function folderSourceFrom(files) {
+    const data = files.filter((f) => {
+      const p = (f.webkitRelativePath || f.relPath || f.name).split('/');
+      return p.length < 2 || /^NuclearOption_Data$/i.test(p[p.length - 2]) || p.length === 2;
+    });
+    const named = (n) => data.find((f) => f.name.toLowerCase() === n);
+    if (!named('globalgamemanagers.assets')) return null;
+    return { src: Unity.folderSource(data), stamp: stampOf(data.map((f) => ({ name: f.name, size: f.size, mtime: f.lastModified / 1000 }))), where: 'your folder' };
+  }
+  // A game update changes these files, and then the cache is made again
+  function stampOf(files) {
+    return VERSION + ':' + files.filter((f) => /^(level\d+|globalgamemanagers.*|resources\.assets)$/i.test(f.name))
+      .map((f) => f.name + '=' + f.size + '@' + Math.round(f.mtime || 0)).sort().join(',');
+  }
+
+  async function init(progress) {
+    index = await dbGet('index');
+    const s = await serverSource();
+    if (s) await use(s, progress);
+    return ready();
+  }
+  async function setFolder(files, progress) {
+    const s = folderSourceFrom(files);
+    if (!s) throw new Error('That folder has no Nuclear Option data in it. Choose the Nuclear Option folder in your Steam library.');
+    await use(s, progress);
+    return ready();
+  }
+  async function use(s, progress) {
+    source = s.src; stamp = s.stamp; status.source = s.where;
+    if (!index || index.stamp !== stamp) {
+      index = await scan(source, progress);
+      index.stamp = stamp;
+      await dbPut('index', index);
+    }
+  }
+  async function forget() { index = null; await dbClear(); }
+  function ready() { return !!index; }
+
+  // ---------- finding the maps and the names ----------
+  const files = new Map();
+  async function open(name) {
+    if (!files.has(name)) files.set(name, Unity.open(source, name));
+    return files.get(name);
+  }
+
+  function strings(u8) {
+    const out = [];
+    let s = -1;
+    for (let i = 0; i <= u8.length; i++) {
+      const c = i < u8.length ? u8[i] : 0;
+      if (c >= 0x20 && c <= 0x7e) { if (s < 0) s = i; }
+      else { if (s >= 0 && i - s >= 2) out.push(new TextDecoder().decode(u8.subarray(s, i))); s = -1; }
+    }
+    return out;
+  }
+
+  async function scan(src, progress) {
+    files.clear();
+    progress && progress('READING YOUR GAME FILES…');
+    const ggm = await open('globalgamemanagers.assets');
+    const scripts = await ggm.scripts();
+    const scriptOf = (f, b) => b.script.file > 0 && f.externals[b.script.file - 1] === 'globalgamemanagers.assets' ? scripts.get(b.script.pathId) || '' : '';
+    const ref = (f, v, off) => {
+      const fid = v.getInt32(off, true), pid = Number(v.getBigInt64(off + 4, true));
+      return fid > 0 && fid <= f.externals.length && !f.externals[fid - 1].startsWith('Library/') ? { file: f.externals[fid - 1], pathId: pid } : null;
+    };
+    const maps = {};
+    const levels = src.names().filter((n) => /^level\d+$/i.test(n)).sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)));
+    for (const lv of levels) {
+      progress && progress('LOOKING FOR MAPS · ' + lv.toUpperCase());
+      const f = await open(lv);
+      const [ms] = await f.behaviours((b) => scriptOf(f, b) === 'MapSettings');
+      if (!ms || ms.data.length < 112) continue;
+      const v = new DataView(ms.data.buffer, ms.data.byteOffset, ms.data.byteLength);
+      const size = [v.getFloat32(12, true), v.getFloat32(16, true)];
+      if (!(size[0] > 1000 && size[1] > 1000)) continue;
+      const m = { level: lv, size, key: lv, name: lv.toUpperCase(), tex: {} };
+      // MapDetails: the map's name, and the key a recording's Theater gives ("Terrain1")
+      const d = ref(f, v, 0);
+      if (d) {
+        const df = await open(d.file), o = df.object(d.pathId);
+        if (o) {
+          const [det] = await df.behaviours((b) => b.object === o);
+          if (det) {
+            const ss = strings(det.data).filter((x) => !x.includes('/'));
+            m.key = ss.slice(1).find((x) => /^[A-Za-z][A-Za-z0-9_]{2,}$/.test(x)) || det.name;
+            m.name = (ss[ss.length - 1] || det.name).toUpperCase();
+          }
+        }
+      }
+      for (const [k, off] of [['water', 64], ['depth', 76], ['ground', 88], ['picture', 100]]) {
+        const r = ref(f, v, off);
+        if (!r) continue;
+        const tf = await open(r.file), o = tf.object(r.pathId);
+        if (!o) continue;
+        const name = await tf.nameOf(o);
+        if (o.classId === Unity.classes.TEXTURE2D) m.tex[k] = { file: r.file, pathId: r.pathId, name };
+        else {   // the map screen's picture is a Sprite: its texture has the same name
+          const t = (await tf.textures()).find((x) => x.name === name);
+          if (t) m.tex[k] = { file: r.file, pathId: Number(t.object.pathId), name };
+        }
+      }
+      // The terrain's own colour, in tiles named <prefix>_basecolor_x0y0 and so on
+      const prefix = ((m.tex.depth || m.tex.ground || {}).name || '').replace(/_(water_?depth|ocean_depth|groundcolor|color)$/i, '');
+      if (prefix) {
+        const re = new RegExp('^' + prefix.replace(/[^\w]/g, '\\$&') + '_basecolor_x(\\d+)y(\\d+)$', 'i');
+        const tiles = [];
+        for (const ext of f.externals.filter((x) => /^sharedassets\d+\.assets$/i.test(x))) {
+          for (const t of await (await open(ext)).textures()) {
+            const mm = re.exec(t.name);
+            if (mm) tiles.push({ x: +mm[1], y: +mm[2], file: ext, pathId: Number(t.object.pathId) });
+          }
+        }
+        const grid = tiles.length ? Math.max(...tiles.map((t) => t.x)) + 1 : 0;
+        if (grid && tiles.length === grid * grid) m.base = { grid, tiles };
+      }
+      if (m.tex.picture || m.tex.ground) maps[m.key.toLowerCase()] = m;
+    }
+    progress && progress('READING UNIT NAMES…');
+    const res = await open('resources.assets');
+    const defs = await res.behaviours((b) => scriptOf(res, b).endsWith('Definition'));
+    const names = {};
+    const ident = /^[A-Za-z0-9_\-.]+$/;
+    for (const b of defs) {
+      // A definition holds its code name, then the name the game shows ("FS-12 Revoker")
+      const rest = strings(b.data);
+      const key = rest.slice(0, 2).find((x) => ident.test(x)) || b.name;
+      const after = rest.includes(key) ? rest.slice(rest.indexOf(key) + 1) : rest;
+      const shown = after.find((x) => x !== key && x !== b.name && x.length > 2 && !/^[\W\d]{2,5}$/.test(x));
+      if (!shown) continue;
+      const e = { name: shown.trim(), kind: scriptOf(res, b).replace(/Definition$/, '').toLowerCase() };
+      if (!names[key]) names[key] = e;
+      if (!names[b.name]) names[b.name] = e;
+    }
+    return { maps, names, made: Date.now() };
+  }
+
+  function mapFor(theater) {
+    if (!index || !theater) return null;
+    const key = String(theater).split('.').pop().toLowerCase();
+    const m = index.maps[key];
+    return m ? Object.assign({ halfLon: m.size[0] / 2 / DEG, halfLat: m.size[1] / 2 / DEG }, m) : null;
+  }
+  function names() { return (index && index.names) || {}; }
+
+  // ---------- a map's layers ----------
+  // pic: the map screen's picture, as brightness; depth: 0 deepest .. 255 at the shore;
+  // mask: 255 on land; colour: the ground's own colours (RGBA). All the same size.
+  const built = new Map();
+  async function layers(m, progress) {
+    const key = 'layers:' + m.key + ':' + (index && index.stamp);
+    if (built.has(key)) return built.get(key);
+    const job = (async () => {
+      const cached = await dbGet(key);
+      if (cached) return unpack(cached);
+      if (!source) return null;
+      const L = await build(m, progress);
+      progress && progress('SAVING ' + m.name + ' FOR NEXT TIME…');
+      await dbPut(key, await pack(L));
+      return L;
+    })();
+    built.set(key, job);
+    job.catch(() => built.delete(key));
+    return job;
+  }
+
+  function sizeFor(m) {
+    const a = m.size[0] / m.size[1];
+    return a >= 1 ? [MAX, Math.round(MAX / a)] : [Math.round(MAX * a), MAX];
+  }
+
+  async function texture(ref, maxSide) {
+    const f = await open(ref.file);
+    const t = await f.texture(f.object(ref.pathId));
+    return Unity.decode(t, maxSide);
+  }
+  // ImageData to w x h, with the browser's own smooth scaling
+  async function scaled(img, w, h) {
+    const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(await createImageBitmap(img), 0, 0, w, h);
+    return x.getImageData(0, 0, w, h);
+  }
+  function grey(img) {
+    const n = img.width * img.height, out = new Uint8Array(n), d = img.data;
+    for (let i = 0; i < n; i++) out[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    return out;
+  }
+  // stretches the levels so the darkest and lightest half-percent become black and white
+  function autocontrast(g, cut) {
+    const h = new Uint32Array(256);
+    for (let i = 0; i < g.length; i++) h[g[i]]++;
+    const n = g.length * cut;
+    let lo = 0, hi = 255, s = 0;
+    while (lo < 255 && (s += h[lo]) <= n) lo++;
+    s = 0;
+    while (hi > 0 && (s += h[hi]) <= n) hi--;
+    if (hi <= lo) return g;
+    for (let i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, (g[i] - lo) * 255 / (hi - lo)));
+    return g;
+  }
+  // The grey level that best splits a picture in two (Otsu's method)
+  function otsu(g) {
+    const h = new Float64Array(256);
+    for (let i = 0; i < g.length; i++) h[g[i]]++;
+    let all = 0; for (let i = 0; i < 256; i++) all += i * h[i];
+    let best = -1, cut = 128, w0 = 0, s0 = 0;
+    for (let i = 0; i < 256; i++) {
+      w0 += h[i];
+      if (!w0 || w0 === g.length) continue;
+      s0 += i * h[i];
+      const m0 = s0 / w0, m1 = (all - s0) / (g.length - w0), between = w0 * (g.length - w0) * (m0 - m1) ** 2;
+      if (between > best) { best = between; cut = i; }
+    }
+    return cut;
+  }
+  function blurGrey(g, w, h, px) {
+    const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    const img = new ImageData(w, h);
+    for (let i = 0; i < g.length; i++) { img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = g[i]; img.data[i * 4 + 3] = 255; }
+    x.putImageData(img, 0, 0);
+    const c2 = new OffscreenCanvas(w, h), x2 = c2.getContext('2d', { willReadFrequently: true });
+    x2.filter = 'blur(' + px + 'px)';
+    x2.drawImage(c, 0, 0);
+    const d = x2.getImageData(0, 0, w, h).data, out = new Uint8Array(g.length);
+    for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
+    return out;
+  }
+
+  async function build(m, progress) {
+    const [w, h] = sizeFor(m);
+    const L = { w, h };
+    if (m.tex.picture) {
+      progress && progress('BUILDING ' + m.name + ' · MAP PICTURE');
+      L.pic = autocontrast(grey(await scaled(await texture(m.tex.picture, MAX), w, h)), 0.005);
+    }
+    if (m.tex.depth) {
+      progress && progress('BUILDING ' + m.name + ' · COASTLINE');
+      // Every map's depth picture is brighter on land than under water, each in its own range
+      const g = grey(await scaled(await texture(m.tex.depth, MAX), w, h));
+      const cut = otsu(g);
+      let lo = 255; for (let i = 0; i < g.length; i++) if (g[i] < lo) lo = g[i];
+      L.depth = new Uint8Array(g.length);
+      const mask = new Uint8Array(g.length);
+      for (let i = 0; i < g.length; i++) {
+        if (g[i] > cut) { L.depth[i] = 255; mask[i] = 255; }
+        else L.depth[i] = 255 * (g[i] - lo) / Math.max(1, cut - lo);
+      }
+      L.mask = blurGrey(mask, w, h, 1.5);
+    }
+    progress && progress('BUILDING ' + m.name + ' · GROUND COLOUR');
+    const cc = new OffscreenCanvas(w, h), cx = cc.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingQuality = 'high';
+    if (m.base) {
+      const n = m.base.grid, tw = w / n, th = h / n;
+      let k = 0;
+      for (const t of m.base.tiles) {
+        progress && progress('BUILDING ' + m.name + ' · GROUND COLOUR ' + (++k) + '/' + m.base.tiles.length);
+        const img = await texture(t, Math.max(tw, th) * 2);
+        cx.drawImage(await createImageBitmap(img), t.x * tw, t.y * th, tw, th);
+      }
+      cx.filter = 'contrast(1.2)';
+      cx.drawImage(cc, 0, 0);
+      cx.filter = 'none';
+    } else if (m.tex.ground) {
+      cx.drawImage(await createImageBitmap(await texture(m.tex.ground, MAX)), 0, 0, w, h);
+    }
+    L.colour = cx.getImageData(0, 0, w, h).data;
+    if (!L.pic) L.pic = autocontrast(grey(new ImageData(new Uint8ClampedArray(L.colour), w, h)), 0.005);
+    if (!L.depth) { L.depth = new Uint8Array(w * h).fill(255); L.mask = new Uint8Array(w * h).fill(255); }
+    return L;
+  }
+
+  // Stored as two pictures: the greys packed in one PNG (picture, depth, land), the colour as a JPEG
+  async function pack(L) {
+    const n = L.w * L.h, g = new ImageData(L.w, L.h);
+    for (let i = 0; i < n; i++) { g.data[i * 4] = L.pic[i]; g.data[i * 4 + 1] = L.depth[i]; g.data[i * 4 + 2] = L.mask[i]; g.data[i * 4 + 3] = 255; }
+    const c = new OffscreenCanvas(L.w, L.h), x = c.getContext('2d');
+    x.putImageData(g, 0, 0);
+    const greys = await c.convertToBlob({ type: 'image/png' });
+    x.putImageData(new ImageData(new Uint8ClampedArray(L.colour), L.w, L.h), 0, 0);
+    const colour = await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
+    return { w: L.w, h: L.h, greys, colour };
+  }
+  async function unpack(p) {
+    const read = async (blob) => {
+      const b = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const c = new OffscreenCanvas(p.w, p.h), x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(b, 0, 0);
+      return x.getImageData(0, 0, p.w, p.h).data;
+    };
+    const g = await read(p.greys), n = p.w * p.h;
+    const L = { w: p.w, h: p.h, pic: new Uint8Array(n), depth: new Uint8Array(n), mask: new Uint8Array(n), colour: await read(p.colour) };
+    for (let i = 0; i < n; i++) { L.pic[i] = g[i * 4]; L.depth[i] = g[i * 4 + 1]; L.mask[i] = g[i * 4 + 2]; }
+    return L;
+  }
+
+  window.Game = { init, setFolder, forget, mapFor, layers, names, ready, status, blurGrey, hasSource: () => !!source };
+})();

@@ -4,7 +4,8 @@
 *.acmi
 !samples/sample-furball.zip.acmi
 
-# Terrain taken from your own copy of the game. It belongs to the game's makers: never commit it.
+# What the old Python extractor made from your copy of the game. It belongs to the
+# game's makers: never commit it. (The browser builds the ground now, and keeps it.)
 terrain/
 terrain-src/
 

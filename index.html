@@ -12,6 +12,7 @@
 <div id="map"></div>
 <canvas id="units"></canvas>
 <div class="fx" id="fx-scan"></div>
+<div class="fx" id="fx-grain"></div>
 <div class="fx" id="fx-vignette"></div>
 
 <header id="head">
@@ -49,6 +50,11 @@
       <button id="close-picker" class="btn">CLOSE</button>
     </div>
     <p class="hint" id="folders"></p>
+    <h2 class="sub">MAPS &amp; NAMES</h2>
+    <p class="hint" id="game-note"></p>
+    <div class="row">
+      <label class="btn">CHOOSE GAME FOLDER…<input id="game-dir" type="file" webkitdirectory hidden></label>
+    </div>
   </div>
 </div>
 
@@ -63,7 +69,8 @@
     <tr><td>Click a unit</td><td>Select it; F follows it</td></tr>
     <tr><td>Esc</td><td>Let go of it</td></tr>
     <tr><td>Home</td><td>Frame the whole fight</td></tr>
-    <tr><td>M</td><td>Terrain: holo / colour / grid only</td></tr>
+    <tr><td>M</td><td>Next look (Shift: the one before)</td></tr>
+    <tr><td>G</td><td>Ground on / off (grid only)</td></tr>
     <tr><td>T</td><td>Tilt on / off</td></tr>
     <tr><td>W</td><td>Show weapons on / off</td></tr>
     <tr><td>L</td><td>Labels on / off</td></tr>
@@ -78,6 +85,9 @@
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
 <script src="acmi.js"></script>
+<script src="unity.js"></script>
+<script src="game.js"></script>
+<script src="looks.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
