@@ -144,6 +144,17 @@
 
   // feed(text) as many times as it comes, then finish() for the recording
   function parser() {
+    // A string cut from the text is kept by the engine as a view into the piece of
+    // text it came from, so keeping it keeps that whole piece: a 600 MB recording
+    // stays in memory, and every garbage collection has to wade through it. So what
+    // the recording keeps is one copy of each different value (most repeat).
+    const pool = new Map();
+    const own = (x) => {
+      if (x.length < 13) return x;   // short ones are copied anyway
+      let c = pool.get(x);
+      if (c === undefined) { c = (' ' + x).slice(1); pool.set(c, c); }
+      return c;
+    };
     const meta = {};
     const objects = new Map();
     const events = [];
@@ -157,6 +168,10 @@
           // the last full T, so an empty field means "unchanged"
           cur: [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN], flat: false,
           st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], series: {},
+          // everything worked out later, here from the start, so all objects keep one
+          // shape and the draw loop's reads of them stay quick
+          name: '', side: '', disp: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
+          shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _sx: 0, _sy: 0,
         };
         objects.set(id, o);
       }
@@ -212,7 +227,7 @@
       if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); return; }
       if (line.startsWith('FileVersion=')) { meta.fileVersion = line.slice(12); return; }
       const fields = splitFields(line);
-      const id = fields[0];
+      const id = own(fields[0]);
       if (id === '0') {
         for (let i = 1; i < fields.length; i++) {
           const eq = fields[i].indexOf('=');
@@ -222,9 +237,9 @@
             const p = v.split('|');
             // Event=Type|id|id|text. The text is always last, but be kind to "Type|id" without it.
             const ids = p.length > 2 ? p.slice(1, -1) : p.slice(1);
-            events.push({ t, type: p[0], ids: ids.filter(Boolean), text: p.length > 2 ? p[p.length - 1] : '' });
+            events.push({ t, type: own(p[0]), ids: ids.filter(Boolean).map(own), text: p.length > 2 ? own(p[p.length - 1]) : '' });
           } else {
-            meta[k] = v;
+            meta[own(k)] = own(v);
             if (k === 'ReferenceLongitude') refLon = +v || 0;
             if (k === 'ReferenceLatitude') refLat = +v || 0;
           }
@@ -239,7 +254,7 @@
         const k = fv.slice(0, eq);
         if (k === 'T') applyT(o, fv.slice(eq + 1));
         else {
-          o.props[k] = fv.slice(eq + 1);
+          o.props[own(k)] = own(fv.slice(eq + 1));
           if (SERIES.has(k)) {   // values that change in flight: keep their history
             const s = o.series[k] || (o.series[k] = { t: [], v: [] });
             // as numbers where they are (all but a locked target's id): a long game has millions
@@ -282,7 +297,7 @@
       }
       o.name = o.props.Name || o.props.ShortName || o.props.Type || o.id;
       o.side = sideOf(o.props);
-      delete o.cur;
+      o.cur = null;   // not delete: that would turn every object into a slow dictionary one
       list.push(o);
     }
 

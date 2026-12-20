@@ -485,7 +485,7 @@
     // what the mission and the tools draw with (theirs goes under the units and over)
     const env = { ctx, P, E, raised, gh, t, look, map, flying: (o) => FLYING.has(o.kind),
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
-    Tools.draw(env, true);
+    timed('tools-under', () => Tools.draw(env, true));
 
     // Wrecks first, under everything, and only for a while: an aircraft's for 20 s,
     // anything else's for a minute, fading out over the last third. Otherwise a long
@@ -511,7 +511,23 @@
 
     const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
     const order = state.selected && live.includes(state.selected) ? live.filter((o) => o !== state.selected).concat(state.selected) : live;   // the picked one on top
+    // Buildings never move and are only faint dots: one path for the lot, no state
+    // to work out (there are more than a thousand of them on Inverno)
+    const dots = new Map();
     for (const o of order) {
+      if (o.kind === 'building' && o !== state.selected) {   // (a picked one is drawn in full)
+        if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
+        if (t < o.t0 || t > o.t1) continue;
+        const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n];
+        const q = P(lon, lat, raised ? gh(lon, lat) * E : 0);
+        if (!q[2]) continue;
+        const col = o === state.selected ? COLOR.sel : sideColor(o);
+        let path = dots.get(col);
+        if (!path) dots.set(col, path = new Path2D());
+        path.rect(q[0] - 1.5, q[1] - 1.5, 3, 3);
+        shown.push({ o, x: q[0], y: q[1] });
+        continue;
+      }
       if (o.kind === 'marker') continue;
       if (WEAPON.has(o.kind) && !state.weapons) continue;
       if (o.destroyedAt !== null && o.destroyedAt <= t && !WEAPON.has(o.kind)) continue;
@@ -534,17 +550,26 @@
       else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
         if (pts.length > 1) {
+          // fading toward its tail, in a few bands of one stroke each, not a stroke a piece
           ctx.strokeStyle = col; ctx.lineWidth = WEAPON.has(o.kind) ? 1.2 : 1.5;
-          ctx.beginPath();
-          for (let i = 0; i < pts.length; i++) {
-            const a = altAtIndex(o, t - tl, i);
-            const qz = !flying ? baseZ : raised ? Math.max(a, gh(pts[i][0], pts[i][1])) * E : Math.max(0, a - ground) * E;
-            const q = P(pts[i][0], pts[i][1], qz);
-            ctx.globalAlpha = 0.15 + 0.6 * (i / pts.length);
-            if (i) { ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.beginPath(); }
-            ctx.moveTo(q[0], q[1]);
+          const bands = Math.min(6, pts.length);
+          let px = 0, py = 0, band = -1;
+          for (let i = 0; i <= pts.length; i++) {
+            let qx, qy;
+            if (i < pts.length) {
+              const a = altAtIndex(o, t - tl, i);
+              const qz = !flying ? baseZ : raised ? Math.max(a, gh(pts[i][0], pts[i][1])) * E : Math.max(0, a - ground) * E;
+              const q = P(pts[i][0], pts[i][1], qz); qx = q[0]; qy = q[1];
+            } else { qx = tp[0]; qy = tp[1]; }
+            const b = Math.min(bands - 1, Math.floor(i / pts.length * bands));
+            if (b !== band) {
+              if (band >= 0) ctx.stroke();
+              band = b; ctx.globalAlpha = 0.15 + 0.6 * ((b + 0.5) / bands);
+              ctx.beginPath(); ctx.moveTo(i ? px : qx, i ? py : qy);
+            }
+            ctx.lineTo(qx, qy); px = qx; py = qy;
           }
-          ctx.lineTo(tp[0], tp[1]); ctx.stroke();
+          ctx.stroke();
           ctx.globalAlpha = 1;
         }
       }
@@ -602,6 +627,10 @@
       shown.push({ o, x, y });
     }
 
+    ctx.globalAlpha = 0.3;
+    for (const [col, path] of dots) { ctx.fillStyle = col; ctx.fill(path); }
+    ctx.globalAlpha = 1;
+
     // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
     // Missiles get a fainter one to their target.
     if (state.locks) {
@@ -621,7 +650,7 @@
       }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    Tools.draw(env, false);
+    timed('tools', () => Tools.draw(env, false));
   }
 
   // The ground's height under something flying: its altitude less its height above
@@ -1299,6 +1328,14 @@
 
   // ---------- the loop ----------
   let lastNow = performance.now(), lastCard = -1, lastUi = 0;
+  // aar.perf = {} in the console times each part of a frame: total ms, count, worst
+  function timed(k, f) {
+    const p = window.aar && window.aar.perf;
+    if (!p) return f();
+    const a = performance.now(), r = f(), d = performance.now() - a, e = p[k] || (p[k] = [0, 0, 0]);
+    e[0] += d; e[1]++; if (d > e[2]) e[2] = d;
+    return r;
+  }
   function tick(now) {
     const dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
     lastNow = now;
@@ -1335,17 +1372,17 @@
       }
       followAt = now;
     }
-    drawGround();
-    draw();
+    timed('ground', drawGround);
+    timed('draw', draw);
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
       const len = rec.end - rec.start || 1;
       if (!scrubbing) $('scrub').value = Math.round((state.t - rec.start) / len * 1000);
       $('elapsed').textContent = fmtT(state.t - rec.start);
       $('zulu').textContent = zulu(state.t);
-      updateRoster(); updateFeed();
+      timed('roster', updateRoster); timed('feed', updateFeed);
       const ck = Math.floor(state.t * 4);
-      if (ck !== lastCard) { lastCard = ck; updateCard(); }
+      if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
     }
     requestAnimationFrame(tick);
   }

@@ -128,7 +128,7 @@
   // blocks of the height grid, and kept (as grid positions and heights), so moving the
   // camera only has to project them. A block is BLOCK points of the given step across.
   const BLOCK = 32, traced = new WeakMap();
-  function block(R, S, step, I, coast, bi, bj) {
+  function block(R, S, step, I, coast, bi, bj, m) {
     let cache = traced.get(R);
     if (!cache) { cache = new Map(); traced.set(R, cache); }
     const key = step + '|' + I + '|' + (coast ? 1 : 0) + '|' + bi + '|' + bj;
@@ -159,7 +159,16 @@
         }
       }
     }
-    out = Float32Array.from(seg);
+    // c1, r1, c2, r2, level, kind as above, then each end where the map's projection puts
+    // it (as a share of the world's width): the ground doesn't move, so that's worked out
+    // once here, and each frame only has the camera's matrix to apply
+    const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
+    out = new Float64Array(seg.length / 6 * 10);
+    for (let q = 0, o = 0; q < seg.length; q += 6, o += 10) {
+      for (let k = 0; k < 6; k++) out[o + k] = seg[q + k];
+      out[o + 6] = mercU(ox + seg[q] * kx); out[o + 7] = mercV(oy + seg[q + 1] * ky);
+      out[o + 8] = mercU(ox + seg[q + 2] * kx); out[o + 9] = mercV(oy + seg[q + 3] * ky);
+    }
     if (cache.size > 3000) cache.clear();   // a few hundred MB never: start again past this
     cache.set(key, out);
     return out;
@@ -184,6 +193,7 @@
     const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
     const off = (a, b2) => (a[0] < 0 && b2[0] < 0) || (a[1] < 0 && b2[1] < 0) || (a[0] > W && b2[0] > W) || (a[1] > H && b2[1] > H);
     const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
+    const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
     const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
     for (let L = 0; L < RINGS.length; L++) {
       const st = step << L, span = BLOCK * st;
@@ -192,24 +202,37 @@
       const r0 = Math.max(0, Math.max(toR(b.getNorth()), cr - rOut)), r1 = Math.min(R.h - 1, Math.min(toR(b.getSouth()), cr + rOut));
       if (c1 <= c0 || r1 <= r0) continue;
       for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) {
-        const seg = block(R, S, st, I, coast, bi, bj);
-        for (let q = 0; q < seg.length; q += 6) {
+        const seg = block(R, S, st, I, coast, bi, bj, m);
+        for (let q = 0; q < seg.length; q += 10) {
           // each piece in exactly one ring, by where its middle is
           const mx = (seg[q] + seg[q + 2]) / 2 - cc, my = (seg[q + 1] + seg[q + 3]) / 2 - cr, d2 = mx * mx + my * my;
           if (d2 < rIn2 || d2 >= rOut2) continue;
           const z = raised ? seg[q + 4] * E : 0;
-          const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
-          if (!p1[2]) continue;
-          const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
-          if (!p2[2] || off(p1, p2)) continue;
+          let x1, y1, x2, y2;
+          if (M) {   // the projection, written out: no new arrays, no logarithms
+            const a = seg[q + 6] * ws, b2 = seg[q + 7] * ws, c = seg[q + 8] * ws, d = seg[q + 9] * ws;
+            const w1 = M[3] * a + M[7] * b2 + M[11] * z + M[15], w2 = M[3] * c + M[7] * d + M[11] * z + M[15];
+            if (w1 <= 0 || w2 <= 0) continue;
+            x1 = (M[0] * a + M[4] * b2 + M[8] * z + M[12]) / w1; y1 = (M[1] * a + M[5] * b2 + M[9] * z + M[13]) / w1;
+            x2 = (M[0] * c + M[4] * d + M[8] * z + M[12]) / w2; y2 = (M[1] * c + M[5] * d + M[9] * z + M[13]) / w2;
+          } else {
+            const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
+            if (!p1[2]) continue;
+            const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
+            if (!p2[2]) continue;
+            x1 = p1[0]; y1 = p1[1]; x2 = p2[0]; y2 = p2[1];
+          }
+          if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 > W && x2 > W) || (y1 > H && y2 > H)) continue;
           const path = paths[seg[q + 5]];
-          path.moveTo(p1[0], p1[1]); path.lineTo(p2[0], p2[1]);
+          path.moveTo(x1, y1); path.lineTo(x2, y2);
         }
       }
     }
     const col = look.terrain.contour || look.ui.ui;
-    ctx.lineWidth = 0.8; ctx.strokeStyle = rgba(col, faint ? 0.22 : 0.34); ctx.stroke(thin);
-    ctx.lineWidth = 1.3; ctx.strokeStyle = rgba(col, faint ? 0.42 : 0.62); ctx.stroke(heavy);
+    // The thin ones a hairline, one pixel of the screen exactly: the canvas draws those
+    // several times faster than anything wider (and there are tens of thousands)
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, faint ? 0.28 : 0.42); ctx.stroke(thin);
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, faint ? 0.6 : 0.9); ctx.stroke(heavy);   // every fifth: brighter, not wider (same reason)
     if (coast) { ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(look.terrain.coast || col, 0.75); ctx.stroke(shore); }
     return I;
   }
@@ -301,8 +324,8 @@
       else if (z >= nz0 && z <= nz1) run(minor, z, nx0, nx1, false);
     }
     const col = look.ui.ui;
-    ctx.lineWidth = 0.7; ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);
-    ctx.lineWidth = strong ? 1.8 : 1.3; ctx.strokeStyle = rgba(col, strong ? 0.5 : 0.38); ctx.stroke(major);
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);   // (a hairline: see contours())
+    band(ctx, major, col, strong ? 0.5 : 0.38);
 
     if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
@@ -390,6 +413,24 @@
   }
 
   // opt: { mode: 'wire' | 'contour' | 'picture', exag, font }
+  // Web Mercator, as a share of the world's width: what MapLibre's matrix takes
+  const mercU = (lon) => (lon + 180) / 360;
+  const mercV = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
+
+  // one pixel of the screen, whatever the canvas is scaled by
+  function hairline(ctx) { const t = ctx.getTransform(); return 1 / (Math.hypot(t.a, t.b) || 1); }
+  // A line two or three pixels wide drawn as three hairlines a pixel apart: the canvas
+  // draws them in well under half the time of one wide stroke. Each is fainter, so
+  // where they overlap (most of the line) it comes to the colour asked for.
+  function band(ctx, path, col, a) {
+    const h = hairline(ctx);
+    ctx.lineWidth = h; ctx.strokeStyle = rgba(col, 1 - Math.sqrt(1 - Math.min(0.99, a)));
+    ctx.stroke(path);
+    ctx.translate(h, 0); ctx.stroke(path);
+    ctx.translate(-h, h); ctx.stroke(path);
+    ctx.translate(0, -h);
+  }
+
   function draw(ctx, map, R, m, look, opt) {
     const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'both' || opt.mode === 'wire';
     opt = Object.assign({ raised: !flat, roads: true, bases: true }, opt);
@@ -408,12 +449,20 @@
         const { cs, rs } = V, nc = cs.length, nr = rs.length;
         const X = new Float32Array(nc * nr), Y = new Float32Array(nc * nr), Z = new Float32Array(nc * nr), ok = new Uint8Array(nc * nr);
         const span = Math.max(1, R.hi);
+        const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
+        const us = M ? cs.map((c) => mercU(lonOf(R, m, c)) * ws) : null;   // once a column and a row, not a point
         for (let j = 0; j < nr; j++) {
-          const lat = latOf(R, m, rs[j]);
+          const lat = latOf(R, m, rs[j]), v = M ? mercV(lat) * ws : 0;
           for (let i = 0; i < nc; i++) {
-            const h = R.heights[rs[j] * R.w + cs[i]], k = j * nc + i;
-            const p = P(lonOf(R, m, cs[i]), lat, Math.max(0, h) * E);
-            X[k] = p[0]; Y[k] = p[1]; Z[k] = h; ok[k] = p[2] ? 1 : 0;
+            const h = R.heights[rs[j] * R.w + cs[i]], k = j * nc + i, z = Math.max(0, h) * E;
+            Z[k] = h;
+            if (M) {
+              const u = us[i], w = M[3] * u + M[7] * v + M[11] * z + M[15];
+              X[k] = (M[0] * u + M[4] * v + M[8] * z + M[12]) / w; Y[k] = (M[1] * u + M[5] * v + M[9] * z + M[13]) / w; ok[k] = w > 0 ? 1 : 0;
+            } else {
+              const p = P(lonOf(R, m, cs[i]), lat, z);
+              X[k] = p[0]; Y[k] = p[1]; ok[k] = p[2] ? 1 : 0;
+            }
           }
         }
         // Land lines, brighter the higher they run; nothing over the sea but its coast
@@ -429,9 +478,9 @@
           if (i + 1 < nc) seg(k, k + 1);
           if (j + 1 < nr) seg(k, k + nc);
         }
-        ctx.lineWidth = 1;
-        const dim = opt.mode === 'both' ? 0.6 : 1;   // under contours the mesh steps back
-        for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, (0.10 + q * 0.09) * dim); ctx.stroke(paths[q]); }
+        ctx.lineWidth = hairline(ctx);   // see contours(): far quicker to draw
+        const dim = (opt.mode === 'both' ? 0.6 : 1) * 1.25;   // under contours the mesh steps back (a hairline wants a little more)
+        for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, Math.min(1, (0.10 + q * 0.09) * dim)); ctx.stroke(paths[q]); }
         // The coast: where the ground crosses sea level, between grid points
         const cp = new Path2D();
         const cross = (a, c) => { const t = Z[a] / (Z[a] - Z[c]); return [X[a] + (X[c] - X[a]) * t, Y[a] + (Y[c] - Y[a]) * t]; };
@@ -469,14 +518,18 @@
         }
         return false;
       };
+      // A road's points are metres apart, so from any height most of them fall on the
+      // same few pixels as the last; those are left out (a wide line's every corner costs)
       const line = (path, pts) => {
-        let first = true;
+        let first = true, lx = 0, ly = 0, held = null;
         for (let j = 0; j < pts.length; j += 3) {
           const p = P(pts[j] / DEG, pts[j + 2] / DEG, z(pts[j + 1]));
-          if (!p[2]) { first = true; continue; }
-          if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]);
-          first = false;
+          if (!p[2]) { if (held) path.lineTo(held[0], held[1]); held = null; first = true; continue; }
+          if (first) { path.moveTo(p[0], p[1]); lx = p[0]; ly = p[1]; first = false; continue; }
+          if ((p[0] - lx) * (p[0] - lx) + (p[1] - ly) * (p[1] - ly) < 9) { held = p; continue; }
+          path.lineTo(p[0], p[1]); lx = p[0]; ly = p[1]; held = null;
         }
+        if (held) path.lineTo(held[0], held[1]);   // always to its very end
       };
       const lanes = new Path2D();
       for (const r of R.lanes) if (near(r.pts)) line(lanes, r.pts);
@@ -484,9 +537,9 @@
       const roads = new Path2D();
       for (const r of R.roads) if (near(r.pts)) line(roads, r.pts);
       // Roads stand apart from the contours: wider, brighter, on a dark edge of the screen's own colour
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineCap = 'butt'; ctx.lineJoin = 'bevel';
       ctx.strokeStyle = rgba(look.ui.bg, 0.75); ctx.lineWidth = 4.2; ctx.stroke(roads);
-      ctx.strokeStyle = rgba(look.road || hi, 0.8); ctx.lineWidth = 2; ctx.stroke(roads);
+      band(ctx, roads, look.road || hi, 0.8);
       ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     }
 
