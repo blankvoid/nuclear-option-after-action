@@ -216,7 +216,7 @@
     el.firstChild.textContent = look.name; el.lastChild.textContent = look.era;
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(lookCardTimer);
-    lookCardTimer = setTimeout(() => el.classList.remove('on'), state.demo ? 1500 : 2600);
+    lookCardTimer = setTimeout(() => el.classList.remove('on'), 2600);
   }
 
   // DEMO (D): the looks take turns by themselves, for showing it off
