@@ -237,7 +237,9 @@
   function listen() {
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
-      if (!plan || e.button !== 0 || placing || Tools.active()) return;
+      // a token drags whether or not PLACE is on, and with the select tool; the drawing
+      // tools keep their own drags
+      if (!plan || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
       const o = app.unitAt(e);
       if (!o || !o.planTok) return;
       // the gap on screen between the unit and its spot on the ground (it's drawn at its
@@ -265,6 +267,13 @@
       app.select(d.o, false);
       rebuild();
     });
+  }
+  // the pointer over a token: it can be dragged (or is being)
+  function cursor(unit) {
+    if (!plan) return null;
+    if (drag) return 'grabbing';
+    if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
+    return placing ? 'crosshair' : null;
   }
   function key(e) {
     if (!plan) return false;
@@ -376,5 +385,5 @@
     document.body.appendChild(pan);
     listen();
   }
-  window.Plan = { init, open, active: () => !!plan, click, key, sync, reliefReady, importFile, leave };
+  window.Plan = { init, open, active: () => !!plan, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

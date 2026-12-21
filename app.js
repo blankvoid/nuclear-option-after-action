@@ -645,7 +645,8 @@
         ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
       } else if (groupKeys.size && groupKeys.has(o.pilot || o)) brackets(x, y, 11 * k);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
-      const labelled = o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
+      // (in a plan, aircraft too: they sit parked in rows at their bases)
+      const labelled = o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
       if (state.labels && (labelled || o === state.selected)) {
         ctx.font = look.label;
         const text = label(o), w = ctx.measureText(text).width + 4;
@@ -1763,7 +1764,7 @@
   // The mission and the tools for looking at a fight (tools.js)
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
-    wingPair, selectBox, toggleGroup,
+    wingPair, selectBox, toggleGroup, unitAt,
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),
@@ -1840,8 +1841,9 @@
   // button is held, the map's own grabbing hand
   map.getCanvas().addEventListener('mousemove', (e) => {
     const c = map.getCanvas();
-    if (e.buttons) { if (c.style.cursor !== 'grabbing') c.style.cursor = Tools.active() ? '' : 'grabbing'; return; }
-    c.style.cursor = Tools.cursor(e, unitAt(e)) || (unitAt(e, true) ? 'pointer' : '');
+    if (e.buttons) { if (c.style.cursor !== 'grabbing') c.style.cursor = Tools.active() && !Plan.cursor(null) ? '' : 'grabbing'; return; }
+    const u = unitAt(e);
+    c.style.cursor = Plan.cursor(u) || Tools.cursor(e, u) || (unitAt(e, true) ? 'pointer' : '');
   });
   map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });

@@ -352,6 +352,7 @@
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
       if (tool === 'select' && e.button === 0 && rec) {
+        if (!e.shiftKey) { const u = app.unitAt(e); if (u && u.planTok) return; }   // a plan's token: it's dragged instead (plan.js)
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         box = { x0: x, y0: y, x1: x, y1: y };
         e.preventDefault();
@@ -856,5 +857,5 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, toggleBrief, opts, show, lines: () => lines, objectives: () => objectives, mission: () => mission };
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, tool: () => tool, toggleBrief, opts, show, lines: () => lines, objectives: () => objectives, mission: () => mission };
 })();
