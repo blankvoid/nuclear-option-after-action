@@ -104,6 +104,7 @@
     r.setProperty('--sel', look.selected || u.hi);
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
+    r.setProperty('--bloom', look.fx.bloom || 0);
     document.body.classList.toggle('ink', !!look.ink);
     document.body.classList.toggle('chart', !!look.chart);
     document.body.classList.toggle('tilted', !look.flat);
@@ -377,6 +378,7 @@
 
   // ---------- canvas ----------
   const cv = $('units'), ctx = cv.getContext('2d');
+  const bcv = $('bloom'), bctx = bcv.getContext('2d');
   let dpr = 1;
   function resize() {
     dpr = window.devicePixelRatio || 1;
@@ -511,7 +513,7 @@
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     shown = [];
     const rec = state.rec;
-    if (!rec) return;
+    if (!rec) { bloom(); return; }   // (so no glow is left behind)
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
     const placed = [], zoom = map.getZoom();
     // Everything goes through one 3D projection. On the raised wireframe, heights are
@@ -550,6 +552,7 @@
     // Buildings never move and are only faint dots: one path for the lot, no state
     // to work out (there are more than a thousand of them on Inverno)
     const dots = new Map();
+    const labels = [];
     for (const o of order) {
       if (o.kind === 'building' && o !== state.selected) {   // (a picked one is drawn in full)
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
@@ -663,16 +666,20 @@
         let ly = y - 6;
         for (let tries = 0; tries < 4 && placed.some((r) => x + 10 < r.x + r.w && r.x < x + 10 + w && Math.abs(r.y - ly) < 24); tries++) ly += 24;
         placed.push({ x: x + 10, y: ly, w });
-        if (ly !== y - 6) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 9, ly - 4); ctx.stroke(); }
-        // on a dark halo, so it reads over the ground's lines and other labels
-        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
-        ctx.strokeText(text, x + 10, ly);
-        if (flying) ctx.strokeText(fmtAlt(s.alt), x + 10, ly + 12);
-        ctx.lineJoin = 'miter';
-        ctx.fillStyle = col; ctx.globalAlpha = 0.95;
-        ctx.fillText(text, x + 10, ly);
-        if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), x + 10, ly + 12); }
-        ctx.globalAlpha = 1;
+        // written after all the units (so over them, and left out of the bloom)
+        labels.push(() => {
+          ctx.font = look.label; ctx.lineWidth = 1;
+          if (ly !== y - 6) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 9, ly - 4); ctx.stroke(); }
+          // on a dark halo, so it reads over the ground's lines and other labels
+          ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
+          ctx.strokeText(text, x + 10, ly);
+          if (flying) ctx.strokeText(fmtAlt(s.alt), x + 10, ly + 12);
+          ctx.lineJoin = 'miter';
+          ctx.fillStyle = col; ctx.globalAlpha = 0.95;
+          ctx.fillText(text, x + 10, ly);
+          if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), x + 10, ly + 12); }
+          ctx.globalAlpha = 1;
+        });
       }
       shown.push({ o, x, y });
     }
@@ -700,6 +707,8 @@
       }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+    timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
+    for (const f of labels) f();
     timed('tools', () => Tools.draw(env, false));
   }
 
@@ -1572,6 +1581,16 @@
     const a = performance.now(), r = f(), d = performance.now() - a, e = p[k] || (p[k] = [0, 0, 0]);
     e[0] += d; e[1]++; if (d > e[2]) e[2] = d;
     return r;
+  }
+  // Bloom, as in the Briefing Theatre: the units copied at a quarter of the size into a
+  // canvas that CSS blurs and adds over them (taken in draw(), before the labels).
+  // Nothing to copy in a look without it
+  function bloom() {
+    const on = (look.fx.bloom || 0) > 0, bw = Math.ceil(innerWidth / 4), bh = Math.ceil(innerHeight / 4);
+    if (!on) { if (bcv.width > 1) bcv.width = bcv.height = 1; return; }
+    if (bcv.width !== bw || bcv.height !== bh) { bcv.width = bw; bcv.height = bh; }
+    bctx.clearRect(0, 0, bw, bh);
+    bctx.drawImage(cv, 0, 0, bw, bh);
   }
   function tick(now) {
     const dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab

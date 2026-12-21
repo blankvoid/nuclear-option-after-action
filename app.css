@@ -13,6 +13,10 @@ body { font-family: var(--font); letter-spacing: .06em; font-size: 13px; }
 h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; letter-spacing: .12em; }
 #map, #units, #groundcv { position: absolute; inset: 0; }
 #units { pointer-events: none; z-index: 2; }
+/* Bloom: a quarter-size copy of the units, blurred and added on top, so they bleed light
+   like a screen's (bloom() in app.js; a look's fx.bloom is how strongly) */
+#bloom { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2;
+  filter: blur(5px) brightness(1.6); mix-blend-mode: screen; opacity: var(--bloom, 0); }
 /* a look change: the old look's picture, fading out over the new */
 #fade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; opacity: 0; }
 /* and the panels' colours glide to the new look's */

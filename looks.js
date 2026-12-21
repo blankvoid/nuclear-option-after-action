@@ -20,7 +20,7 @@
       ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#5fe0ff', red: '#ff3f9e', green: '#6effa0', orange: '#ffdc6e', violet: '#e27bff', neutral: '#dcebf5' },
-      fx: { scan: 0, grain: 0.08, vignette: 0.7 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
       grid: ['#8cb4dc', 0.16],
       // after Ace Combat 7's briefings: cyan and magenta, a hexagon lattice, beams on targets
       hex: { size: 1500, colour: '#5fe0ff', alpha: 0.32 }, beam: 140,
@@ -37,7 +37,7 @@
       // other side a cool blue, the map a slab in a glowing blue frame
       ui: { bg: '#050607', ui: '#b4c4d0', hi: '#f2f6fa', dim: '#5e6870', panel: 'rgba(8, 10, 12, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ff7a2e', violet: '#86b8ff', neutral: '#e1e6ea' },
-      fx: { scan: 0, grain: 0.08, vignette: 0.65 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
       grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
       terrain: {
         land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
@@ -80,7 +80,7 @@
       ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffb43c', violet: '#b6a8ff', neutral: '#c8dccd' },
-      fx: { scan: 0.12, grain: 0.16, vignette: 0.75 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
+      fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
       grid: ['#6fcf94', 0.12],
       terrain: {
         // the ground's own imagery, greyed and tinted like a sensor's picture
@@ -111,7 +111,7 @@
       ribbon: 6,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02070d', ui: '#8fe3ff', hi: '#e6fbff', dim: '#3f6d80', panel: 'rgba(4, 16, 26, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#4aa8ff', red: '#ff4646', green: '#5dff9a', orange: '#ffb347', violet: '#c58bff', neutral: '#b8c4cc' },
-      fx: { scan: 0, grain: 0.05, vignette: 0.6 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',
+      fx: { scan: 0, grain: 0.05, vignette: 0.6, bloom: 0.35 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',
       edge: true,   // units outlined in black: over the ground's own colours nothing else stands out
       grid: ['#8fe3ff', 0.12],
       terrain: {
