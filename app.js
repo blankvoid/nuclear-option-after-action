@@ -143,10 +143,11 @@
     if (!terrainMap) return;
     try { relief = await Game.relief(terrainMap, (m) => setStatus(m)); }
     catch (e) { console.error(e); setStatus('COULD NOT READ THE GROUND: ' + e.message); }
-    if (state.rec !== rec) return;
+    if (!state.rec || state.rec.meta.Theater !== rec.meta.Theater) return;   // (a plan is rebuilt as it's edited: the same map)
     groundSig = ''; setStatus();
     drape();   // the heights are known: MapLibre's camera can use them now
-    if (state.ground === 'picture') await loadPicture(rec);
+    Plan.reliefReady();
+    if (state.ground === 'picture') await loadPicture(state.rec);
   }
   async function loadPicture(rec) {
     if (!layers && terrainMap) {
@@ -468,7 +469,7 @@
   function isPlayer(o) {
     if (o._player === undefined) {
       const from = o.shooter || o.ejectedFrom;
-      o._player = !!(o.props.Pilot && (o.kind === 'air' || o.kind === 'heli')) || !!(from && from !== o && isPlayer(from));
+      o._player = !!o.planTok || !!(o.props.Pilot && (o.kind === 'air' || o.kind === 'heli')) || !!(from && from !== o && isPlayer(from));
     }
     return o._player;
   }
@@ -885,6 +886,7 @@
     const p = o.props;
     const n = o.kind === 'para' ? 'PILOT' : shownName(o) || String(o.name).replace(/_/g, ' ');
     if (p.Pilot && p.Pilot !== o.name) return n + ' · ' + p.Pilot;
+    if (p.CallSign) return n + ' · ' + p.CallSign;
     return n;
   }
 
@@ -941,15 +943,18 @@
     }
     for (const l of rec.fired.values()) l.sort((a, b) => a.t - b.t);
   }
-  async function openRec(rec, label) {
-    setStatus('WORKING OUT WHO SHOT WHOM…');
-    await new Promise((r) => setTimeout(r, 0));
+  // opts.plan: a plan (plan.js); opts.keep: the same plan again, edited: the camera, the
+  // ground and the time stay, and opts.select (its token) stays picked
+  async function openRec(rec, label, opts = {}) {
+    if (!opts.plan && Plan.active()) Plan.leave(true);
+    if (!opts.keep) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); }
     inferShooters(rec);
     tallyShots(rec);
     indexTime(rec);
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
-    state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
+    state.rec = rec; state.t = rec.start; state.follow = false;
+    state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
     $('title').textContent = rec.title.toUpperCase();
     const bits = [];
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
@@ -958,22 +963,24 @@
     if (rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
     bits.push(fmtT(rec.end - rec.start));
     if (rec.unfinished) bits.push('UNFINISHED');
-    $('sub').textContent = bits.join(' // ').toUpperCase();
+    if (opts.plan) { bits.length = 0; bits.push('PLAN', (Game.mapFor(rec.meta.Theater) || {}).name || '', rec.objects.length + ' UNITS'); }
+    $('sub').textContent = bits.filter(Boolean).join(' // ').toUpperCase();
     $('len').textContent = fmtT(rec.end - rec.start);
     const m = Game.mapFor(rec.meta.Theater);
     if (m) addGrid([[-m.halfLon + 0.25, -m.halfLat + 0.25], [m.halfLon - 0.25, m.halfLat - 0.25]]);   // the whole map, lined up with it
     else addGrid(rec.bounds);
     styleScreen();
-    loadTerrain(rec);   // the replay doesn't wait for it
+    if (!(opts.keep && terrainMap && terrainMap.key === (Game.mapFor(rec.meta.Theater) || {}).key)) loadTerrain(rec);   // the replay doesn't wait for it (an edited plan keeps its ground)
     // the unit list before the briefing: a mission the briefing can't read must not
     // leave the last recording's units listed
     buildRoster(); buildTicks();
     try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title)); }
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
-    frame(false);
+    if (!opts.keep) frame(false);
     $('picker').hidden = true;
-    setStatus(); markView();
-    document.title = 'AFTER ACTION // ' + rec.title.toUpperCase();
+    if (!opts.keep) setStatus();
+    markView(); lastCard = -1;
+    document.title = 'AFTER ACTION // ' + (opts.plan ? 'PLAN // ' : '') + rec.title.toUpperCase();
   }
 
   async function openFromServer(f) {
@@ -1568,7 +1575,7 @@
       if (!scrubbing) $('scrub').value = Math.round((state.t - rec.start) / len * 1000);
       $('elapsed').textContent = fmtT(state.t - rec.start);
       $('zulu').textContent = zulu(state.t);
-      timed('roster', updateRoster); timed('feed', updateFeed); markTicks(); if (!$('views').hidden || !viewMarked) markView();
+      timed('roster', updateRoster); timed('feed', updateFeed); markTicks(); Plan.sync(); if (!$('views').hidden || !viewMarked) markView();
       if (!$('debrief').hidden && Math.floor(state.t) !== debriefAt) updateDebrief();
       const ck = Math.floor(state.t * 4);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
@@ -1766,6 +1773,22 @@
   // the debrief in the icon pane, under the tools
   $('toolrail').insertAdjacentHTML('beforeend', '<hr><button data-a="debrief" title="Debrief: every pilot\'s score so far (Q)"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5h14v13H3z"/><path d="M3 7.5h14M8 7.5v9M6 5.5h0M5 10.5h1.5M5 13.5h1.5M10 10.5h5M10 13.5h3.5"/></svg><kbd>Q</kbd></button>');
   $('toolrail').querySelector('button[data-a=debrief]').onclick = (e) => { closeMenus(); toggleDebrief(); e.currentTarget.blur(); };
+  // Planning (plan.js): a mission or a blank map, with units placed by hand
+  Plan.init({
+    map, state, store, select, unitAt, closeMenus, openRec,
+    P: () => Wire.projector(map),
+    groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),
+    unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },
+    groundAt: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) : null),
+    say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
+    closePlan: () => {
+      state.rec = null; state.selected = null; state.group = []; tickFor = undefined;
+      $('title').textContent = 'NO RECORDING'; $('sub').textContent = ''; $('roster').innerHTML = ''; $('ticks').innerHTML = ''; $('card').hidden = true;
+      document.title = 'AFTER ACTION';
+      showPicker();
+    },
+  });
+  $('planbtn').onclick = (e) => { Plan.open(); e.currentTarget.blur(); };
   markView();
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
@@ -1792,6 +1815,7 @@
   map.getCanvas().addEventListener('click', (e) => {
     const unit = unitAt(e);
     if (Tools.click(e, unit)) return;   // a tool in use takes the click
+    if (Plan.click(e, unit)) return;    // planning: placing and picking units
     const best = unit || unitAt(e, true);
     if (best) select(best, true);
     else if (!state.follow) select(null);
@@ -1815,6 +1839,7 @@
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
     if (Tools.key(e)) return;   // the tools' keys, and Esc while one is in use
+    if (Plan.key(e)) return;    // planning: Esc stops placing, Delete removes the picked unit
     const k = e.key;
     if (k === ' ') { setPlaying(!state.playing); e.preventDefault(); }
     else if (k === 'ArrowRight') { seek(state.t + (e.shiftKey ? 60 : 10)); e.preventDefault(); }
@@ -1837,6 +1862,7 @@
     else if (k === 'r' || k === 'R') toggleRoster();
     else if (k === 'u' || k === 'U') toggleUnits();
     else if (k === 'o' || k === 'O') showPicker();
+    else if (k === 'j' || k === 'J') Plan.open();
     else if (k === 'q' || k === 'Q') toggleDebrief();
     else if (k === 'h' || k === 'H') toggleBare();
     else if (k === '.' || k === '>') stepKill(1, e.shiftKey || k === '>');
@@ -1853,6 +1879,7 @@
   addEventListener('drop', async (e) => {
     e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
     const f = e.dataTransfer.files[0];
+    if (f && /\.json$/i.test(f.name)) { await Plan.importFile(f); return; }   // a plan
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
   });
 

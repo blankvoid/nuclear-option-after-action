@@ -157,6 +157,18 @@ On all three: the coast, the roads (wide and bright, on a dark edge, so they nev
 
 **How it lines up:** the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The ground covers the map's size, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
 
+## Planning
+
+**PLAN** (or **J**) plans a fight before it's flown. Start from any of the game's missions, which puts every unit where the mission starts it (their side, type, height and heading, read from the mission file) with its objectives, airbases and routes, or from a blank map. The plan is drawn like a replay with nothing moving, so the looks, ground modes, grid, card, roster and every tool work on it: measure, lines, arrows, range rings, radar and visual ranges, the briefing.
+
+The panel along the top edits units:
+
+- **+ PLACE**, then click the map to put down a unit; it stays on until Esc.
+- The side (**violet**, **orange** or **unknown**), the **type** (every aircraft, helicopter, vehicle and ship in the game, by its own name), the **height** above the ground for anything that flies, and the **heading** (or **⟲ ⟳** for 15°).
+- Pick a unit to edit it the same way, give it a **callsign**, or **DELETE** it (or the Delete key). Drag a unit to move it; it stays under the pointer at its height.
+
+Plans are saved in the browser as you go, listed under **YOUR PLANS** next time. **EXPORT** saves one to a `.plan.json` file with its drawings, to keep or share; whoever has After Action and the game opens it with **IMPORT A PLAN FILE…** or by dropping it on the page, and sees the same plan on their own copy of the map. **EXIT** goes back to the recordings.
+
 ## Missions
 
 The game's own missions are in its files too, and a recording names its mission (its title is the mission's name), so a replay of one of them gets its briefing (**B**) and its marks on the map, from your copy of the game like the maps:

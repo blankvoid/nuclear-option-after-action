@@ -17,7 +17,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 7;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 8;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -279,6 +279,15 @@
       name, description: S.description || '', mode: S.playerMode || '',
       env: { time: E.timeOfDay, cloud: E.cloudAltitude, wind: E.windSpeed, windFrom: E.windHeading, weather: E.weatherIntensity },
       factions: arr(M.factions).map((f) => f.factionName),
+      // the map it's flown on ("Terrain1"), when it says (most leave it to the default, Heartland)
+      map: (M.MapKey && M.MapKey.Path) || '',
+      // where everything starts, for planning on it: its height above the sea and its heading
+      start: ['aircraft', 'vehicles', 'ships'].flatMap((k) => arr(M[k]).filter((u) => u && u.globalPosition).map((u) => {
+        const q = u.rotation || {}, x = +q.x || 0, y = +q.y || 0, z = +q.z || 0, w = q.w === undefined ? 1 : +q.w;
+        const fx = 2 * (x * z + w * y), fz = 1 - 2 * (x * x + y * y);   // the nose: Unity's forward, turned
+        return { cat: k, name: u.UniqueName || '', type: u.type || '', faction: u.faction || '', at: at(u.globalPosition),
+          alt: Math.round(+u.globalPosition.y || 0), hdg: Math.round((Math.atan2(fx, fz) * 180 / Math.PI + 360) % 360), player: !!u.playerControlled };
+      })),
       bases: arr(M.airbases).filter((b) => b && b.Center && !b.Disabled).map((b) => ({ id: b.UniqueName, name: b.DisplayName || b.UniqueName, faction: b.faction || '', at: at(b.Center), r: b.CaptureRange || 0, capturable: !!b.Capturable })),
       objectives: [], messages: [], routes: [],
     };
@@ -660,7 +669,9 @@
   }
 
   // The mission a recording is of, by its title ("05. Furball"); and a unit's figures
+  function maps() { return (index && index.maps) || {}; }
+  function missions() { return (index && index.missions) || {}; }
   function missionFor(title) { return (index && index.missions && title && index.missions[String(title).trim().toLowerCase()]) || null; }
   function statsOf(shownName) { return (index && index.stats && index.stats[shownName]) || null; }
-  window.Game = { init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
+  window.Game = { maps, missions, init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
 })();
