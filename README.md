@@ -2,7 +2,7 @@
 
 Replay your **Nuclear Option** flights on the game's own map, and plan new ones.
 
-Every aircraft, ship, vehicle and weapon, with trails, altitude stalks, a timeline of every kill, who shot whom and a debrief. Separetly, there's a planning mode lays out a mission or a blank map with units you place, saved to a file to share.
+Every aircraft, ship, vehicle and weapon, with trails, altitude stalks, a timeline of every kill, who shot whom and a debrief. Separately, there's a planning mode that lays out a mission or a blank map with units you place, saved to a file to share.
 
 An unofficial fan project, not affiliated with Shockfront Studios. Maps and unit names are read from **your own copy**, in your browser. If it says "upload", it's just loading it into your html.
 
@@ -33,7 +33,7 @@ No recordings yet? **DEMO** in the list opens a made-up four-minute fight.
 ## What you can do
 
 - **Replay:** play, scrub, change speed, jump kill to kill (**, .**). Click a unit to follow it.
-- **See it your way:** nine looks (**M**), two of them the sides' own (the BDF's command net, and PALA's Kramenka software: a plan briefed for a side opens in its look, which VIEW lets you change or turn off, and REPLAYS IN THEIR SIDE'S LOOK does the same for a player's own recordings), three ground styles (**G**: contours, wireframe, the game's map picture), and the game's own map grid. In the 2D looks the contours are for reading heights: every fifth is thicker and labelled, with a key in the corner.
+- **See it your way:** nine looks (**M**), two of them the sides' own (BDF and PALA, set in VIEW), three ground styles (**G**: contours, wireframe, the game's map picture) and the game's map grid. The 2D looks' contours are labelled, with a key.
 - **Who shot whom:** kill feed, kill marks on the timeline, a card per unit, and a debrief scoreboard (**Q**).
 - **Mark your people:** right-click a player for your squadron; **MAKE WINGMAN** on their card keeps a range line to them.
 - **Tools** (left edge): box-select groups, measure, draw lines, arrows and zones, range rings, radar and visual ranges, and the mission's briefing with its objectives (in your own recording, your side's: the enemy's show only when you ask).
@@ -63,37 +63,34 @@ New here? A short tour runs the first time; **?** → **TAKE THE TOUR** runs it 
 | O · J | Open a recording · plan |
 | ? | All keys, settings and the tour |
 
-**Tools:** Z select (a click picks a unit, else the arrow, line or zone under it; Shift + click only ever takes units) · S measure · P lines · A arrows · Y zones · I range rings · E radar ranges · B briefing · Delete removes the picked drawing · X clears all (press twice).
+**Tools:** Z select (a unit, or a drawing under the click; Shift + click: units only) · S measure · P lines · A arrows · Y zones · I range rings · E radar ranges · B briefing · Delete removes the picked drawing · X clears all (press twice).
 
 Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 
 ## Planning
 
-**PLAN** (or **J**), then start from:
+**PLAN** (**J**) starts from one of the game's missions (its units, objectives and airbases), a custom mission (from the editor or the Workshop, or any mission `.json` dropped on the page), or a blank map. Every tool works on a plan.
 
-- **one of the game's missions:** its units where they start, plus its objectives and airbases;
-- **a custom mission:** yours from the mission editor or the Workshop, found by the server, or any mission `.json` you open or drop on the page;
-- **a blank map.**
+**Units.** **+ PLACE** a side, a type (anything in the game, or an **unknown** contact, marked ?), a height and a heading. Click a unit to edit it; drag it to move it; Delete removes it.
 
-Then **+ PLACE** units: pick a side, a type (every aircraft, vehicle and ship in the game, or an **unknown** air, ground or sea contact, marked with a ?), height and heading. Click a unit to edit it, drag it to move it, Delete to remove it. All the tools work on a plan.
+**Steps.** A plan runs in steps, like a briefing. **+ STEP** copies the step you're on; drag units to where they go next and title it. **▶**, Space or **.** plays on to the next step, **,** goes back. Name a **phase** at a step and it runs until the next one; both are captioned over the map and marked on the timeline. **LAST STEP** ends a unit or drawing after the step on screen; a unit placed at a later step appears from then on.
 
-A plan runs in **steps**, like a briefing. **+ STEP** adds one after the step you're on, with every unit where it stands; drag units to where they go next (a moved unit turns to face the way it went) and give the step a title. **▶**, Space or **.** moves on to the next step, the units travelling there (turning onto their way first, and to the heading they're given as they arrive); a picked unit shows the way it came to the step on screen, dashed, with a ring in its middle: drag the ring to bend the way (round a SAM, out wide), and double-click it to straighten it; to turn a picked unit, drag the knob just ahead of its nose (or right-drag the unit itself) and it faces the pointer, in 15° steps with Shift; with a group picked (Z, a box or Shift + click), dragging one of it moves them all, and its knob (ahead of the group's middle) or a right-drag on one of it swings the group round its middle as a formation; **,** goes back. A unit placed at a later step appears from that step on; **LAST STEP** on a picked unit, or line, arrow or zone, has it gone after the step on screen.
+**Moving and turning.**
 
-Steps fall into **phases**: name one at a step and it runs until a later step starts another. The phase and the step's title are captioned over the map, and each phase is marked on the timeline.
+- A moved unit turns to face the way it went, and travels there between steps.
+- A picked unit's route shows dashed with a ring in its middle: drag the ring to bend the route, double-click it to straighten it.
+- Drag the knob ahead of a unit's nose, or right-drag the unit, to turn it (Shift: 15° steps).
+- A group (Z, then a box or Shift + click) moves together, and its knob or a right-drag on one of it swings it round as a formation.
 
-**Zones** (**Y**) mark an area, like airspace or a target area: drag a box, drag its corners to reshape it (a side's middle adds a corner), double-click inside to name it, and colour it amber or either side's colour.
+**Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, drag corners to reshape, double-click to name. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
 
-Lines, arrows and zones drawn at a step show from that step on. An arrow is as wide as suits its length; click one of its points and **WIDTH** beside the colours makes it wider or narrower there. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
+**FOR BDF / FOR PALA** briefs a plan for one side: its own units friendly, the briefing showing only its objectives, and the side's own look. A plan from a mission starts for that mission's side.
 
-**FOR BDF** or **FOR PALA** briefs a plan for one side: its units are friendly and the enemy's hostile, as in a player's own recording, and the briefing (B) shows only that side's objectives.
+**PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. F11 for full screen.
 
-**PRESENT** shows the plan as a briefing from its first step (F11 makes it full screen): just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
+**Saving.** Plans save as you go, as files in `plans/` while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page.
 
-Plans save as you go. With the server running (`start.bat` or `start.sh`) each is a file in the project's `plans/` folder, its drawings with it, so it outlasts the browser: clearing its data, another browser, another port. The browser keeps a copy too, which is all there is without the server; plans kept only there are moved into `plans/` the next time PLAN opens with the server running. A plan deleted in PLAN goes to `plans/deleted/`.
-
-**EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
-
-Two made-up demos are in `plans/demos/`: **Operation Dust Curtain**, for the BDF, and **Operation Iron Sirocco**, for PALA. Opening one under **DEMOS** starts a plan of your own from it, and the demo stays as it is. They're the only plans git keeps: your own in `plans/` stay out of it.
+**Demos:** `plans/demos/` holds **Operation Dust Curtain** (BDF) and **Operation Iron Sirocco** (PALA). Opening one starts your own copy. They're the only plans git keeps.
 
 ## How kills are worked out
 
@@ -107,8 +104,6 @@ It's right for most missile and bomb kills. Crashes show as "cause unknown", and
 ## Sharing
 
 The repo holds no game files, so it's safe to share or host: everyone reads their own copy of the game. Settings, squadron marks, drawings and plans are kept per browser.
-
-Don't commit an old `terrain/` folder if one is lying around (git ignores it): it was built from the game's art by an earlier version.
 
 ## Files
 
