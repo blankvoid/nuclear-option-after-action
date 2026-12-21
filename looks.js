@@ -19,9 +19,11 @@
       selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
       ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#96dcff', red: '#ff508c', green: '#6effa0', orange: '#ffdc6e', violet: '#c58bff', neutral: '#dcebf5' },
+      side: { blue: '#5fe0ff', red: '#ff3f9e', green: '#6effa0', orange: '#ffdc6e', violet: '#e27bff', neutral: '#dcebf5' },
       fx: { scan: 0, grain: 0.08, vignette: 0.7 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
       grid: ['#8cb4dc', 0.16],
+      // after Ace Combat 7's briefings: cyan and magenta, a hexagon lattice, beams on targets
+      hex: { size: 1500, colour: '#5fe0ff', alpha: 0.32 }, beam: 140,
       terrain: {
         land: [[0, '#040d1a'], [0.45, '#123a52'], [1, '#8fe3ff']], sea: ['#02060e', '#062236'],
         coast: '#dcf0ff', glow: '#2e6680', texture: 'cloud', amount: 0.025,
@@ -31,37 +33,45 @@
       name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
       selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
       ribbon: 7,   // trails as ribbons across the wings, this many px from the track to a tip
-      ui: { bg: '#03060b', ui: '#b8cce0', hi: '#f2f8ff', dim: '#5d6f82', panel: 'rgba(8, 14, 22, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#aad7ff', red: '#ff6034', green: '#78f582', orange: '#ffdc78', violet: '#c9a4ff', neutral: '#e1ebf5' },
+      // after Ace Combat 8's briefings: charcoal relief, the enemy a hot orange-red, the
+      // other side a cool blue, the map a slab in a glowing blue frame
+      ui: { bg: '#050607', ui: '#b4c4d0', hi: '#f2f6fa', dim: '#5e6870', panel: 'rgba(8, 10, 12, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+      side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ff7a2e', violet: '#86b8ff', neutral: '#e1e6ea' },
       fx: { scan: 0, grain: 0.08, vignette: 0.65 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
-      grid: ['#aac3dc', 0.18],
+      grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
       terrain: {
-        land: [[0, '#141c27'], [0.5, '#3a4a5e'], [1, '#b4c2d0']], sea: ['#05090f', '#0c1724'],
-        coast: '#e6eef8', glow: '#6a4a36', texture: 'relief', amount: 0.6,
+        land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
+        coast: '#d8ecff', glow: '#2a5a7a', texture: 'relief', amount: 0.6, contour: '#a4adb6',
       },
     },
     flat: {
       name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
+      // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map
       selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
-      ui: { bg: '#05090f', ui: '#d8c0a8', hi: '#fff2e6', dim: '#7a6a5c', panel: 'rgba(10, 14, 20, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#bed7ff', red: '#ff9664', green: '#8cf096', orange: '#ffdc78', violet: '#d2aaff', neutral: '#e6e6e6' },
+      ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+      side: { blue: '#a8d4ff', red: '#ff4a40', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
       fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', label: '600 13px Rajdhani, sans-serif',
-      grid: ['#aac3dc', 0.14],
+      grid: ['#d8b870', 0.14], groundDim: 0.8,
       terrain: {
-        land: [[0, '#222a36'], [0.6, '#3c4656'], [1, '#98a2b2']], sea: ['#05090f', '#0b131e'],
-        coast: '#f0dccc', glow: '#5a3c2c', texture: 'mosaic', amount: 0.06,
+        land: [[0, '#15110a'], [0.6, '#352c1c'], [1, '#a2916a']], sea: ['#060504', '#110e09'],
+        coast: '#f2d698', glow: '#6a4614', texture: 'mosaic', amount: 0.06, contour: '#a88c58',
       },
     },
     retro: {
       name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
+      // after Ace Combat 04 and 5: a saturated blue chart under a crosshair, the units in
+      // strong colours with a navy edge so they stand off the blue, the ground behind them
+      chart: true, edge: true, groundDim: 0.72,
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#04157a', ui: '#9cc8ff', hi: '#e8f2ff', dim: '#6a8fd0', panel: 'rgba(4, 18, 90, .82)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
-      side: { blue: '#ebf5ff', red: '#ff8cdc', green: '#96ffaa', orange: '#ffe678', violet: '#d8b4ff', neutral: '#d2e6ff' },
+      side: { blue: '#ffffff', red: '#ff6ad2', green: '#7dffa0', orange: '#ffd94a', violet: '#ff8ae6', neutral: '#d2e6ff' },
+      // AI units: dimmer by hand, as fading toward the navy would sink them into the blue ground
+      ai: { blue: '#c8d8f0', red: '#d070b8', green: '#78d090', orange: '#d8b850', violet: '#d27ac4', neutral: '#a8bce0' },
       fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', label: '600 12px Rajdhani, sans-serif',
       grid: ['#a0c8ff', 0.16],
       terrain: {
         land: [[0, '#1838b8'], [0.6, '#2e5ad8'], [1, '#a8c8ff']], sea: ['#04137a', '#0a2ca8'],
-        coast: '#c8e0ff', glow: '#3a6cf0', texture: null,
+        coast: '#c8e0ff', glow: '#3a6cf0', texture: null, contour: '#7aa4ff',
       },
     },
     fusion: {
@@ -69,7 +79,7 @@
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
-      side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffd65c', violet: '#b6a8ff', neutral: '#c8dccd' },
+      side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffb43c', violet: '#b6a8ff', neutral: '#c8dccd' },
       fx: { scan: 0.12, grain: 0.16, vignette: 0.75 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
       grid: ['#6fcf94', 0.12],
       terrain: {
@@ -83,7 +93,10 @@
       name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true, flat: true,
       selected: '#b0108a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#d9d3c1', ui: '#3a2e22', hi: '#1c150e', dim: '#7a6a56', panel: 'rgba(236, 229, 210, .92)', font: '"Courier New", monospace', head: '"Courier New", monospace' },
-      side: { blue: '#2846aa', red: '#be1e18', green: '#1e6e32', orange: '#aa780a', violet: '#6a3a9a', neutral: '#322c24' },
+      side: { blue: '#2846aa', red: '#be1e18', green: '#1e6e32', orange: '#c2600c', violet: '#6a3a9a', neutral: '#322c24' },
+      // AI units: a lighter ink by hand, as fading toward the paper left them tan on tan
+      ai: { blue: '#6a80c4', red: '#cc6a5a', green: '#5a9468', orange: '#cf8a4a', violet: '#9474bc', neutral: '#7a6e5e' },
+      groundDim: 0.8,   // the contours a touch lighter, behind the units
       fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'chevron', label: '700 12px "Courier New", monospace',
       grid: ['#5a4a38', 0.18],
       terrain: {

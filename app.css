@@ -27,6 +27,14 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 #fx-scan { background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .5) 0 1px, transparent 1px 3px); opacity: var(--scan); }
 #fx-grain { opacity: var(--grain); mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* Retro: a bright band rolling slowly down the tube, and the chart's crosshair through the middle (Ace Combat 04) */
+body.chart #fx-scan::after { content: ''; position: absolute; left: 0; right: 0; height: 22%;
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .14), transparent); animation: roll 9s linear infinite; }
+@keyframes roll { from { top: -25%; } to { top: 105%; } }
+#fx-chart { display: none;
+  background: linear-gradient(rgba(255, 150, 200, .34), rgba(255, 150, 200, .34)) center / 100% 1px no-repeat,
+              linear-gradient(rgba(255, 150, 200, .34), rgba(255, 150, 200, .34)) center / 1px 100% no-repeat; }
+body.chart #fx-chart { display: block; }
 #fx-vignette { background: radial-gradient(ellipse at center, transparent 55%, #000 140%); opacity: var(--vignette); }
 body.ink #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #5a4a30 150%); }
 
@@ -187,7 +195,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #sens { flex: 1; min-width: 140px; accent-color: var(--ui-hi); }
 #sens-v { width: 44px; text-align: right; color: var(--ui-hi); }
 
-@media (prefers-reduced-motion: reduce) { #fx-scan { opacity: calc(var(--scan) * .6); } }
+@media (prefers-reduced-motion: reduce) { #fx-scan { opacity: calc(var(--scan) * .6); } #fx-scan::after { animation: none; } }
 
 /* The tools (tools.js): their menu, the hint while one is in use, and the briefing */
 #toolrail { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 3px; padding: 5px; }

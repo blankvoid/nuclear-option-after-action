@@ -325,6 +325,7 @@
     const col = look.ui.ui;
     ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);   // (a hairline: see contours())
     band(ctx, major, col, strong ? 0.5 : 0.38);
+    if (look.hex) hexes(ctx, look, at, wsG, nx0, nx1, nz0, nz1);
 
     if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
@@ -405,6 +406,55 @@
     gridState.strides = seen;
   }
 
+  // A faint lattice of hexagons laid over the ground near the middle of the view (the
+  // look's hex: { size: m, centre to corner; colour; alpha }), only once they're big
+  // enough on screen to read as cells. Three sides a cell: with its neighbours', every
+  // side once.
+  function hexes(ctx, look, at, ws, x0, x1, z0, z1) {
+    const H = look.hex, s = H.size, px = s / DEG / 360 * ws;
+    if (px < 9) return;
+    const w = Math.sqrt(3) * s, h = 1.5 * s, path = new Path2D();
+    const r0 = Math.floor(z0 / h) - 1, r1 = Math.ceil(z1 / h) + 1;
+    const corner = [];
+    for (let i = 0; i < 4; i++) { const a = (60 * i - 30) * Math.PI / 180; corner.push([s * Math.cos(a), s * Math.sin(a)]); }
+    for (let r = r0; r <= r1; r++) {
+      const off = (r & 1) ? w / 2 : 0, cz = r * h;
+      for (let q = Math.floor((x0 - off) / w) - 1; q <= Math.ceil((x1 - off) / w) + 1; q++) {
+        const cx = q * w + off;
+        let first = true;
+        for (const [dx, dz] of corner) {
+          const p = at(cx + dx, cz + dz);
+          if (!p[2]) { first = true; continue; }
+          if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]);
+          first = false;
+        }
+      }
+    }
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(H.colour || look.ui.ui, H.alpha || 0.12); ctx.stroke(path);
+  }
+
+  // The map's edge as a glowing frame at sea level, as if the map were a slab on a table
+  // (the look's frame: its colour)
+  function frame(ctx, m, P, col) {
+    const hx = m.size[0] / 2, hz = m.size[1] / 2, N = 24, path = new Path2D();
+    // in short steps, so a side running behind the camera is cut where it goes, not dropped
+    const side = (ax, az, bx, bz) => {
+      let first = true;
+      for (let i = 0; i <= N; i++) {
+        const x = ax + (bx - ax) * i / N, z = az + (bz - az) * i / N, p = P(x / DEG, z / DEG, 0);
+        if (!p[2]) { first = true; continue; }
+        if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]);
+        first = false;
+      }
+    };
+    side(-hx, -hz, hx, -hz); side(hx, -hz, hx, hz); side(hx, hz, -hx, hz); side(-hx, hz, -hx, -hz);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = rgba(col, 0.08); ctx.lineWidth = 9; ctx.stroke(path);
+    ctx.strokeStyle = rgba(col, 0.2); ctx.lineWidth = 4; ctx.stroke(path);
+    ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 1.3; ctx.stroke(path);
+    ctx.lineJoin = 'miter';
+  }
+
   function rgba(hex, a) {
     if (hex[0] !== '#') return hex;
     const n = parseInt(hex.slice(1), 16);
@@ -419,7 +469,7 @@
   // one pixel of the screen, whatever the canvas is scaled by
   // In the tilted looks the ground's lines are turned down, so the units are clearly the
   // brightest thing on the table (the flat looks are maps first, and keep theirs)
-  function groundDim(look) { return look.flat ? 1 : (look.groundDim || 0.62); }
+  function groundDim(look) { return look.groundDim || (look.flat ? 1 : 0.62); }
   function hairline(ctx) { const t = ctx.getTransform(); return 1 / (Math.hypot(t.a, t.b) || 1); }
   // A line two or three pixels wide drawn as three hairlines a pixel apart: the canvas
   // draws them in well under half the time of one wide stroke. Each is fainter, so
@@ -507,6 +557,7 @@
 
     const t2 = performance.now();
     grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh, opt.gridLabels !== false);
+    if (look.frame) frame(ctx, m, P, look.frame);
     const t3 = performance.now();
 
     const z = (h) => (opt.raised ? Math.max(0, h) * E : 0);

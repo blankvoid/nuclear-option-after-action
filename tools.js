@@ -534,6 +534,17 @@
     ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillText(text, x, y);
   }
 
+  // A shaft of light straight up from a target, fading as it rises (the look's beam: its
+  // height in px), as a briefing table marks what's to be hit
+  function beam(ctx, p, col, h) {
+    const g = ctx.createLinearGradient(p[0], p[1], p[0], p[1] - h);
+    g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+    const a = ctx.globalAlpha;
+    ctx.fillStyle = g;
+    ctx.globalAlpha = 0.18; ctx.fillRect(p[0] - 4, p[1] - h, 8, h);       // the glow
+    ctx.globalAlpha = 0.85; ctx.fillRect(p[0] - 0.75, p[1] - h, 1.5, h);  // the core
+    ctx.globalAlpha = a;
+  }
   function drawMission(env) {
     if (!mission) return;
     const { ctx, P, t } = env;
@@ -573,6 +584,7 @@
           ctx.strokeStyle = col; ctx.globalAlpha = gone ? 0.3 : 0.95; ctx.lineWidth = 1.5;
           const d = s.base ? 11 : 9;
           ctx.beginPath(); ctx.moveTo(p[0], p[1] - d); ctx.lineTo(p[0] + d, p[1]); ctx.lineTo(p[0], p[1] + d); ctx.lineTo(p[0] - d, p[1]); ctx.closePath(); ctx.stroke();
+          if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
           if (!first) first = p;
         }
         ctx.globalAlpha = 1;

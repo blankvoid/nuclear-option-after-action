@@ -105,6 +105,7 @@
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     document.body.classList.toggle('ink', !!look.ink);
+    document.body.classList.toggle('chart', !!look.chart);
     document.body.classList.toggle('tilted', !look.flat);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
     if (map.getLayer('grid-minor')) {
