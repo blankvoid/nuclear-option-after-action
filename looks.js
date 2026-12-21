@@ -99,6 +99,7 @@
       ui: { bg: '#02070d', ui: '#8fe3ff', hi: '#e6fbff', dim: '#3f6d80', panel: 'rgba(4, 16, 26, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#4aa8ff', red: '#ff4646', green: '#5dff9a', orange: '#ffb347', violet: '#c58bff', neutral: '#b8c4cc' },
       fx: { scan: 0, grain: 0.05, vignette: 0.6 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',
+      edge: true,   // units outlined in black: over the ground's own colours nothing else stands out
       grid: ['#8fe3ff', 0.12],
       terrain: {
         imagery: { mix: 0, contrast: 1 },

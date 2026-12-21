@@ -227,11 +227,11 @@
         }
       }
     }
-    const col = look.terrain.contour || look.ui.ui;
+    const col = look.terrain.contour || look.ui.ui, gd = groundDim(look);
     // The thin ones a hairline, one pixel of the screen exactly: the canvas draws those
     // several times faster than anything wider (and there are tens of thousands)
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, faint ? 0.28 : 0.42); ctx.stroke(thin);
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, faint ? 0.6 : 0.9); ctx.stroke(heavy);   // every fifth: brighter, not wider (same reason)
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.28 : 0.42) * gd); ctx.stroke(thin);
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.6 : 0.9) * gd); ctx.stroke(heavy);   // every fifth: brighter, not wider (same reason)
     if (coast) { ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(look.terrain.coast || col, 0.75); ctx.stroke(shore); }
     return I;
   }
@@ -417,6 +417,9 @@
   const mercV = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
 
   // one pixel of the screen, whatever the canvas is scaled by
+  // In the tilted looks the ground's lines are turned down, so the units are clearly the
+  // brightest thing on the table (the flat looks are maps first, and keep theirs)
+  function groundDim(look) { return look.flat ? 1 : (look.groundDim || 0.62); }
   function hairline(ctx) { const t = ctx.getTransform(); return 1 / (Math.hypot(t.a, t.b) || 1); }
   // A line two or three pixels wide drawn as three hairlines a pixel apart: the canvas
   // draws them in well under half the time of one wide stroke. Each is fainter, so
@@ -478,7 +481,7 @@
           if (j + 1 < nr) seg(k, k + nc);
         }
         ctx.lineWidth = hairline(ctx);   // see contours(): far quicker to draw
-        const dim = 1.25;   // a hairline wants a little more
+        const dim = 1.25 * groundDim(look);   // a hairline wants a little more
         for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, Math.min(1, (0.10 + q * 0.09) * dim)); ctx.stroke(paths[q]); }
         // The coast: where the ground crosses sea level, between grid points
         const cp = new Path2D();
@@ -538,7 +541,7 @@
       // Roads stand apart from the contours: wider, brighter, on a dark edge of the screen's own colour
       ctx.lineCap = 'butt'; ctx.lineJoin = 'bevel';
       ctx.strokeStyle = rgba(look.ui.bg, 0.75); ctx.lineWidth = 4.2; ctx.stroke(roads);
-      band(ctx, roads, look.road || hi, 0.8);
+      band(ctx, roads, look.road || hi, 0.8 * groundDim(look));
       ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     }
 

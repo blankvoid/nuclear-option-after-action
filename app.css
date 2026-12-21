@@ -33,6 +33,10 @@ body.ink #fx-vignette { background: radial-gradient(ellipse at center, transpare
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0 24px rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
 body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint, body.bare #toolrail { display: none !important; }
 
+/* in the tilted looks the far edge of the map rises behind the title and status: a fade under them */
+body.tilted::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 150px; z-index: 4; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 55%, transparent) 55%, transparent); }
+body.bare.tilted::before { display: none; }
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
 body.ink #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }

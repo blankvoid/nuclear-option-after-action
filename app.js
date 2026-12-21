@@ -11,7 +11,7 @@
   const css = getComputedStyle(document.documentElement);
   const COLOR = {};
   const SIDES = ['blue', 'red', 'green', 'orange', 'violet', 'neutral'];
-  for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'squad', 'ui', 'ui-hi', 'dim']) COLOR[k] = css.getPropertyValue('--' + k).trim();
+  for (const k of [...SIDES, ...SIDES.map((x) => 'ai-' + x), 'sel', 'squad', 'ui', 'ui-hi', 'dim', 'bg']) COLOR[k] = css.getPropertyValue('--' + k).trim();
   const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   let MENUS = [];   // the bar's pick-lists (speed, look, ground), set up with the bar
   const TRAIL = { air: 45, heli: 30, missile: 12, bomb: 12, shell: 2, ground: 0, sea: 0, building: 0, decoy: 3, marker: 0, other: 0 };
@@ -105,6 +105,7 @@
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     document.body.classList.toggle('ink', !!look.ink);
+    document.body.classList.toggle('tilted', !look.flat);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
     if (map.getLayer('grid-minor')) {
       for (const id of ['grid-minor', 'grid-major', 'area']) map.setPaintProperty(id, 'line-color', look.grid[0]);
@@ -634,6 +635,13 @@
       }
       const x = tp[0], y = tp[1];
       const rot = (s.hdg - bearing) * Math.PI / 180;
+      // first a dark edge in the screen's own colour, so the unit stands off whatever
+      // lines run behind it; then the unit itself
+      if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
+        edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
+        if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.kind, x, y, rot, k);
+        edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
+      }
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
@@ -655,7 +663,12 @@
         for (let tries = 0; tries < 4 && placed.some((r) => x + 10 < r.x + r.w && r.x < x + 10 + w && Math.abs(r.y - ly) < 24); tries++) ly += 24;
         placed.push({ x: x + 10, y: ly, w });
         if (ly !== y - 6) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 9, ly - 4); ctx.stroke(); }
-        ctx.fillStyle = col; ctx.globalAlpha = 0.9;
+        // on a dark halo, so it reads over the ground's lines and other labels
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
+        ctx.strokeText(text, x + 10, ly);
+        if (flying) ctx.strokeText(fmtAlt(s.alt), x + 10, ly + 12);
+        ctx.lineJoin = 'miter';
+        ctx.fillStyle = col; ctx.globalAlpha = 0.95;
         ctx.fillText(text, x + 10, ly);
         if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), x + 10, ly + 12); }
         ctx.globalAlpha = 1;
@@ -819,14 +832,15 @@
     const trace = (pts, m, dy = 0) => pts.forEach((v, i) => { const p = at([v[0] * m, v[1] * m + dy]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (shape.fill) {
       ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
+      if (edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
       if (k >= BIG) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
-        ctx.lineWidth = 1.2; ctx.globalAlpha = a * 0.6;
+        ctx.lineWidth = 1.2 + edge; ctx.globalAlpha = a * 0.6;
         ctx.beginPath(); trace(shape.fill, k * 1.45); ctx.closePath(); ctx.stroke();
         ctx.lineWidth = lw; ctx.globalAlpha = a;
       }
     } else {
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 + edge;
       ctx.beginPath();
       for (const line of shape.lines) trace(line, k);
       if (k >= BIG) trace(shape.lines[1], k, 5 * k);   // the head again, behind
@@ -855,6 +869,10 @@
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
 
+  // The units drawn with a dark edge first (edge: how much wider than the unit's own
+  // lines, while that pass is drawn; 0 the rest of the time)
+  const EDGED = new Set(['air', 'heli', 'sea', 'ground', 'para']);
+  let edge = 0;
   function icon(kind, x, y, rot, k = 1) {
     ctx.save(); ctx.translate(x, y);
     switch (kind) {
@@ -869,8 +887,15 @@
         ctx.fillStyle = COLOR['ui-hi']; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
       case 'shell': case 'decoy':
         ctx.globalAlpha = 0.7; ctx.fillRect(-1, -1, 2, 2); break;
-      case 'ground':
-        ctx.rotate(rot); ctx.strokeRect(-4, -4, 8, 8); ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, -8); ctx.stroke(); break;
+      case 'ground':   // a square with a dark middle, so it doesn't read as a kink in a contour
+        ctx.rotate(rot);
+        if (!edge) {   // the middle: a deep shade of the unit's own colour (the screen's colour, then its own over it)
+          const f = ctx.fillStyle;
+          ctx.fillStyle = COLOR.bg; ctx.globalAlpha = 0.6; ctx.fillRect(-5, -5, 10, 10);
+          ctx.fillStyle = f; ctx.globalAlpha = 0.3; ctx.fillRect(-5, -5, 10, 10);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeRect(-5, -5, 10, 10); ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, -10); ctx.stroke(); break;
       case 'sea':
         ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(3, 7); ctx.lineTo(-3, 7); ctx.lineTo(-4, 0); ctx.closePath(); ctx.stroke(); break;
       case 'building':
