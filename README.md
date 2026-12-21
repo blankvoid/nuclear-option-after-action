@@ -158,6 +158,10 @@ On all three: the coast, the roads (wide and bright, on a dark edge, so they nev
 
 **How it lines up:** the game writes positions as metres from the map's centre, and as degrees at 111,319.5 m each. The ground covers the map's size, centred on 0,0 with north up. Checked against the buildings in a real Heartland recording, which land on the towns in the picture.
 
+## The tour
+
+The first time a recording opens, a short tour boxes each control in turn with a note on what it does (NEXT, BACK, SKIP, or Enter, the arrow keys and Esc). **TAKE THE TOUR** in the help panel (?) runs it again.
+
 ## Planning
 
 **PLAN** (or **J**) plans a fight before it's flown. Start from any of the game's missions, which puts every unit where the mission starts it (their side, type, height and heading, read from the mission file) with its objectives, airbases and routes, or from a blank map. The plan is drawn like a replay with nothing moving, so the looks, ground modes, grid, card, roster and every tool work on it: measure, lines, arrows, range rings, radar and visual ranges, the briefing.

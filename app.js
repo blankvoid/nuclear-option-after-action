@@ -981,6 +981,7 @@
     if (!opts.keep) setStatus();
     markView(); lastCard = -1;
     document.title = 'AFTER ACTION // ' + (opts.plan ? 'PLAN // ' : '') + rec.title.toUpperCase();
+    if (!opts.plan) Tour.maybe();
   }
 
   async function openFromServer(f) {
@@ -1789,6 +1790,7 @@
     },
   });
   $('planbtn').onclick = (e) => { Plan.open(); e.currentTarget.blur(); };
+  $('tourbtn').onclick = () => Tour.start();
   markView();
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
