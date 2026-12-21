@@ -331,7 +331,18 @@
       id: 't' + (i + 1), type: u.type, side: FACTION[u.faction] || 'Grey', label: '',
       lon: u.at[0] / DEG, lat: u.at[1] / DEG, msl: u.cat === 'aircraft' ? u.alt : null, agl: 0, hdg: u.hdg || 0,
     }));
-    return normalise({ id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() });
+    const p = normalise({ id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() });
+    const side = missionSide(m);
+    if (side) p.side = side;   // briefed for the mission's side from the start (FOR changes it)
+    return p;
+  }
+  // Whose mission it is: the side the player flies (the campaign's), or the one its name
+  // says (a co-op's "as PALA"); none for one flown on both sides, or a free flight
+  function missionSide(m) {
+    const mine = [...new Set((m.start || []).filter((u) => u.player).map((u) => u.faction))];
+    if (mine.length === 1 && FACTION[mine[0]]) return mine[0];
+    const n = /\bas\s+(BDF|PALA)\b/i.exec(m.name || '');
+    return n ? (n[1].toUpperCase() === 'BDF' ? 'Boscali' : 'Primeva') : null;
   }
   function blank(key) {
     const m = Game.maps()[key];
