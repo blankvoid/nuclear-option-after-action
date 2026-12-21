@@ -4,6 +4,11 @@
  * is drawn like a recording with nothing moving, so every look, the card, the roster
  * and all the tools work on it as they do on a replay.
  *
+ * A plan runs in steps, like a briefing: each token has where it stands at each step
+ * (moved in a later step, it keeps that from then on), and the plan is a recording
+ * with a frame a minute, one per step, so playing it moves the tokens from step to
+ * step. A token placed at a step is there from that step on.
+ *
  * Plans are kept in the browser, and saved to a .plan.json file to share: whoever
  * opens it sees the same plan on the map from their own copy of the game.
  *
@@ -23,6 +28,12 @@
   const next = { side: 'Violet', type: '', agl: 1500, hdg: 0 };
 
   // ---------- the game's units, for the type list ----------
+  // and, for a plan only, an unknown contact: something there, not yet known what
+  const UNKNOWN = {
+    'unknown.air': { key: 'unknown.air', name: 'Unknown aircraft', cat: 'aircraft', group: 'unknown' },
+    'unknown.ground': { key: 'unknown.ground', name: 'Unknown vehicle', cat: 'vehicle', group: 'unknown' },
+    'unknown.sea': { key: 'unknown.sea', name: 'Unknown ship', cat: 'ship', group: 'unknown' },
+  };
   let typeList = null;
   function types() {
     if (typeList) return typeList;
@@ -32,11 +43,12 @@
       const heli = v.kind === 'aircraft' && /helo|heli/i.test(k);
       seen.set(v.name, { key: k, name: v.name, cat: heli ? 'heli' : v.kind });
     }
-    typeList = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-    if (!next.type) { const f = typeList.find((t) => t.cat === 'aircraft'); next.type = f ? f.key : ''; }
+    typeList = [...Object.values(UNKNOWN), ...[...seen.values()].sort((a, b) => a.name.localeCompare(b.name))];
+    if (!next.type) { const f = typeList.find((t) => t.cat === 'aircraft' && !t.group); next.type = f ? f.key : ''; }
     return typeList;
   }
   function typeOf(key) {
+    if (UNKNOWN[key]) return UNKNOWN[key];
     const n = Game.names()[key];
     if (!n) return { key, name: key, cat: 'vehicle' };
     return { key, name: n.name, cat: n.kind === 'aircraft' ? (/helo|heli/i.test(key) ? 'heli' : 'aircraft') : n.kind };
@@ -65,6 +77,77 @@
   }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+  // ---------- steps ----------
+  // plan.steps: [{ id, title }]. A token's lon, lat, agl and hdg are where it stands at
+  // its first step (tk.from, else the first); tk.keys[step id] where it's been moved to
+  // at a later one, kept until the next move.
+  const STEP = 60;   // seconds of the recording between steps: step 3 is at 2:00
+  const POSE = ['lon', 'lat', 'agl', 'hdg'];
+  function normalise(p) {   // a plan from before steps is one step
+    if (!Array.isArray(p.steps) || !p.steps.length) p.steps = [{ id: 's1', title: '' }];
+    p.v = 2;
+    return p;
+  }
+  const stepAt = (t) => Math.max(0, Math.min(plan.steps.length - 1, Math.round(t / STEP)));
+  const cur = () => stepAt(app.state.t);
+  function fromIdx(tk) { const i = tk.from ? plan.steps.findIndex((x) => x.id === tk.from) : 0; return i < 0 ? 0 : i; }
+  // where a token stands at step i (null before its first)
+  function poseAt(tk, i) {
+    const f = fromIdx(tk);
+    if (i < f) return null;
+    const out = { lon: tk.lon, lat: tk.lat, agl: tk.agl || 0, hdg: tk.hdg || 0 };
+    for (let j = f + 1; j <= i; j++) { const k = tk.keys && tk.keys[plan.steps[j].id]; if (k) Object.assign(out, k); }
+    return out;
+  }
+  // a change to where it stands, at the step on screen
+  function setPose(tk, ch, i = cur()) {
+    if (i <= fromIdx(tk)) { if (ch.agl !== undefined) delete tk.msl; Object.assign(tk, ch); return; }
+    const id = plan.steps[i].id;
+    tk.keys = tk.keys || {};
+    tk.keys[id] = Object.assign(poseAt(tk, i), ch);
+  }
+  // the step on screen, by the time: a glide to the next (the units move), a jump back
+  let glide = 0;
+  function goStep(i, smooth) {
+    if (!plan) return;
+    i = Math.max(0, Math.min(plan.steps.length - 1, i));
+    cancelAnimationFrame(glide);
+    app.setPlaying(false);
+    const to = i * STEP, from = app.state.t;
+    const arrive = () => { app.seek(to); sync(true); const st = plan.steps[i]; app.say('STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
+    const t0 = performance.now(), dur = 2200;
+    const go = (now) => {
+      const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+      app.seek(from + (to - from) * e);
+      if (f < 1) glide = requestAnimationFrame(go); else arrive();
+    };
+    glide = requestAnimationFrame(go);
+  }
+  function addStep() {
+    const i = cur();
+    plan.steps.splice(i + 1, 0, { id: 's' + newId(), title: '' });
+    rebuild(); goStep(i + 1, false);
+  }
+  const nextStep = () => goStep(cur() + 1, true);
+  function delStep() {
+    if (plan.steps.length < 2) return;
+    const i = cur(), st = plan.steps[i];
+    const moves = plan.tokens.filter((tk) => tk.keys && tk.keys[st.id]).length, born = plan.tokens.filter((tk) => fromIdx(tk) === i && i > 0);
+    if ((moves || born.length) && !confirm('Delete step ' + (i + 1) + '? Its ' + (moves ? moves + ' move(s)' : '') + (moves && born.length ? ' and ' : '') + (born.length ? born.length + ' unit(s) placed at it' : '') + ' go with it.')) return;
+    // the first step going: what started at it starts at the next, where it stood then
+    if (i === 0) for (const tk of plan.tokens) {
+      if (fromIdx(tk) !== 0) continue;
+      const at = poseAt(tk, 1); delete tk.msl;
+      Object.assign(tk, at);
+      if (tk.keys) delete tk.keys[plan.steps[1].id];
+    }
+    for (const tk of plan.tokens) if (tk.keys) delete tk.keys[st.id];
+    plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
+    plan.steps.splice(i, 1);
+    rebuild(); goStep(Math.min(i, plan.steps.length - 1), false);
+  }
+
   // ---------- making one ----------
   function mapKey(name) {
     const maps = Game.maps ? Game.maps() : {};
@@ -77,57 +160,70 @@
       id: 't' + (i + 1), type: u.type, side: FACTION[u.faction] || 'Grey', label: '',
       lon: u.at[0] / DEG, lat: u.at[1] / DEG, msl: u.cat === 'aircraft' ? u.alt : null, agl: 0, hdg: u.hdg || 0,
     }));
-    return { v: 1, id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() };
+    return normalise({ id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() });
   }
   function blank(key) {
     const m = Game.maps()[key];
-    return { v: 1, id: newId(), title: 'PLAN · ' + ((m && m.name) || key).toUpperCase(), map: key, mission: '', tokens: [], created: new Date().toISOString() };
+    return normalise({ id: newId(), title: 'PLAN · ' + ((m && m.name) || key).toUpperCase(), map: key, mission: '', tokens: [], created: new Date().toISOString() });
   }
   // A mission's own title, so the briefing finds its objectives; else the plan's
   function titleFor(p) { return p.mission || p.title; }
 
-  // The plan as a recording: one moment, everything where the plan puts it
+  // The plan as a recording: a frame for each step, a minute apart, everything where the
+  // plan puts it at that step (so playing it moves the units from step to step)
   function toRecording(p) {
     const esc = (s) => String(s).replace(/,/g, '\\,');
     const theater = (Game.maps()[p.map] && Game.maps()[p.map].key) || p.map;
-    const out = ['FileType=text/acmi/tacview', 'FileVersion=2.2', '0,ReferenceTime=' + p.created, '0,Title=' + esc(titleFor(p)), '0,Theater=NuclearOption.' + theater, '#0'];
-    p.tokens.forEach((tk, i) => {
-      const ty = typeOf(tk.type), up = flies(tk.type);
-      // heights are kept above the ground; the map's ground under it makes the altitude
-      if (tk.msl != null) { const g = app.groundAt(tk.lon, tk.lat); if (g !== null) { tk.agl = Math.max(0, Math.round(tk.msl - g)); delete tk.msl; } }
-      const g = app.groundAt(tk.lon, tk.lat), agl = up ? (tk.msl != null ? tk.msl - (g || 0) : tk.agl || 0) : 0;
-      const alt = (g || 0) + agl;
-      out.push((i + 1).toString(16) + ',T=' + tk.lon.toFixed(7) + '|' + tk.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (tk.hdg || 0) +
-        ',Type=' + ACMI_TYPE[ty.cat] + ',Name=' + esc(tk.type) + ',Color=' + tk.side + (tk.label ? ',CallSign=' + esc(tk.label) : '') + ',AGL=' + agl.toFixed(1));
+    const out = ['FileType=text/acmi/tacview', 'FileVersion=2.2', '0,ReferenceTime=' + p.created, '0,Title=' + esc(titleFor(p)), '0,Theater=NuclearOption.' + theater];
+    const prev = plan;
+    plan = p;   // (poseAt reads the plan's steps)
+    // heights are kept above the ground; the map's ground under it makes the altitude
+    for (const tk of p.tokens) if (tk.msl != null) { const g = app.groundAt(tk.lon, tk.lat); if (g !== null) { tk.agl = Math.max(0, Math.round(tk.msl - g)); delete tk.msl; } }
+    p.steps.forEach((st, si) => {
+      out.push('#' + si * STEP);
+      p.tokens.forEach((tk, i) => {
+        const at = poseAt(tk, si);
+        if (!at) return;
+        const ty = typeOf(tk.type), up = flies(tk.type);
+        const g = app.groundAt(at.lon, at.lat), agl = up ? (si === fromIdx(tk) && tk.msl != null ? tk.msl - (g || 0) : at.agl || 0) : 0;
+        const alt = (g || 0) + agl;
+        out.push((i + 1).toString(16) + ',T=' + at.lon.toFixed(7) + '|' + at.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (at.hdg || 0) +
+          (si === fromIdx(tk) ? ',Type=' + ACMI_TYPE[ty.cat] + ',Name=' + esc(tk.type) + ',Color=' + tk.side + (tk.label ? ',CallSign=' + esc(tk.label) : '') : '') + ',AGL=' + agl.toFixed(1));
+      });
     });
-    out.push('#1');
+    out.push('#' + ((p.steps.length - 1) * STEP + 1));
+    plan = prev;
     const rec = ACMI.parse(out.join('\n'));
     rec.objects.forEach((o) => { const tk = p.tokens[parseInt(o.id, 16) - 1]; if (tk) o.planTok = tk; });
+    rec.steps = p.steps.map((st, i) => ({ t: i * STEP, title: st.title }));
     return rec;
   }
 
   // ---------- open, rebuild, leave ----------
   async function openPlan(p) {
-    plan = p; placing = false; lastSel = undefined;
+    plan = normalise(p); placing = false; lastSel = undefined;
     if (Array.isArray(p.lines)) { app.store.set(linesKey(p), p.lines); delete p.lines; }   // (an imported plan's drawings)
     save(true);
     document.body.classList.add('planning');
+    document.body.classList.toggle('stepped', p.steps.length > 1);
     $('planpick').hidden = true;
     await app.openRec(toRecording(p), 'plan:' + p.id, { plan: true });
     panel();
   }
   function rebuild() {
     if (!plan) return;
+    document.body.classList.toggle('stepped', plan.steps.length > 1);
     const sel = app.state.selected && app.state.selected.planTok;
-    app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel });
+    app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, t: app.state.t });
     save();
   }
   // quietly: a recording is being opened instead, so nothing else to show
   function leave(quietly) {
     if (!plan) return;
     save(true);
+    cancelAnimationFrame(glide);
     plan = null; placing = false;
-    document.body.classList.remove('planning');
+    document.body.classList.remove('planning', 'stepped');
     $('planpanel').hidden = true;
     if (quietly !== true) app.closePlan();
   }
@@ -138,14 +234,17 @@
     const el = $('planpanel');
     el.hidden = false;
     const opts = types();
-    const groups = [['aircraft', 'AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
+    const groups = [['unknown', 'UNKNOWN'], ['aircraft', 'AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
     el.innerHTML =
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
+      '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
+      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step">' +
+      '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
       '<div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
       '<span class="sides">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" title="The unit\'s type">' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
-        opts.filter((o) => o.cat === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
+        opts.filter((o) => (o.group || o.cat) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
       '<label title="Height above the ground">HGT <input id="pl-agl" type="number" min="0" max="20000" step="100"> M</label>' +
       '<label title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
       '<button id="pl-ccw" title="Turn left 15°">⟲</button><button id="pl-cw" title="Turn right 15°">⟳</button>' +
@@ -165,8 +264,13 @@
     $('pl-cw').onclick = () => turn(15);
     $('pl-label').onchange = () => edit({ label: $('pl-label').value.trim() });
     $('pl-del').onclick = del;
+    $('pl-prev').onclick = () => goStep(cur() - 1, false);
+    $('pl-next').onclick = () => goStep(cur() + 1, true);
+    $('pl-addstep').onclick = addStep;
+    $('pl-delstep').onclick = delStep;
+    $('pl-steptitle').oninput = () => { plan.steps[cur()].title = $('pl-steptitle').value; app.state.rec.steps[cur()].title = plan.steps[cur()].title; save(); };
     for (const i of el.querySelectorAll('input, select')) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); });
-    lastSel = undefined; sync(); mark();
+    lastSel = undefined; lastStep = -1; sync(); mark();
   }
   function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) ? o.planTok : null; }
   // A change from the panel: to the picked unit, or to what the next one gets
@@ -174,27 +278,38 @@
     const tk = picked();
     if (ch.type && !flies(ch.type)) ch.agl = 0;
     if (!tk) { Object.assign(next, ch); if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500; sync(true); return; }
-    if (ch.agl !== undefined) delete tk.msl;
-    Object.assign(tk, ch);
-    if (ch.type && flies(ch.type) && !tk.agl) tk.agl = 1500;
+    // where it stands is the step's; what it is, all of them
+    const pose = {}, rest = {};
+    for (const [k, v] of Object.entries(ch)) (POSE.includes(k) ? pose : rest)[k] = v;
+    Object.assign(tk, rest);
+    if (Object.keys(pose).length) setPose(tk, pose);
+    if (ch.type && flies(ch.type) && !(poseAt(tk, cur()) || {}).agl) setPose(tk, { agl: 1500 });
     rebuild(); sync(true);
   }
-  function turn(by) { const tk = picked(); const h = ((tk ? tk.hdg : next.hdg) + by + 360) % 360; edit({ hdg: h }); }
+  function turn(by) { const tk = picked(); const h = (((tk ? (poseAt(tk, cur()) || tk).hdg : next.hdg) || 0) + by + 360) % 360; edit({ hdg: h }); }
   function del() {
     const tk = picked(); if (!tk) return;
     plan.tokens.splice(plan.tokens.indexOf(tk), 1);
     app.select(null); rebuild(); sync(true);
   }
   // The panel shows the picked unit, or what the next one gets
+  let lastStep = -1;
   function sync(force) {
     if (!plan || $('planpanel').hidden) return;
-    const tk = picked();
+    const tk = picked(), i = cur();
+    if (i !== lastStep || force) {
+      lastStep = i;
+      $('pl-step').textContent = 'STEP ' + (i + 1) + '/' + plan.steps.length;
+      if (document.activeElement !== $('pl-steptitle')) $('pl-steptitle').value = plan.steps[i].title || '';
+      $('pl-prev').disabled = i === 0; $('pl-delstep').disabled = plan.steps.length < 2;
+      force = true;
+    }
     if (!force && tk === lastSel) return;
     lastSel = tk;
-    const v = tk || next, el = $('planpanel');
+    const at = tk && poseAt(tk, i), v = tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
     for (const b of el.querySelectorAll('.sides button')) b.classList.toggle('on', b.dataset.side === v.side);
     $('pl-type').value = v.type;
-    $('pl-agl').value = tk && tk.msl != null ? Math.round(tk.msl) : Math.round(v.agl || 0);
+    $('pl-agl').value = tk && tk.msl != null && i <= fromIdx(tk) ? Math.round(tk.msl) : Math.round(v.agl || 0);
     $('pl-agl').disabled = !flies(v.type);
     $('pl-hdg').value = Math.round(v.hdg || 0);
     $('pl-label').value = (tk && tk.label) || '';
@@ -207,8 +322,8 @@
     $('pl-place').classList.toggle('on', placing);
     const tk = picked();
     $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · ESC TO STOP' :
-      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE · DELETE REMOVES IT · ESC LETS GO' :
-      'PICK A UNIT TO EDIT IT, DRAG ONE TO MOVE IT, OR + PLACE · THE TOOLS ON THE LEFT DRAW ON THE PLAN';
+      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + ' · DELETE REMOVES IT · ESC LETS GO' :
+      'PICK A UNIT TO EDIT IT, DRAG ONE TO MOVE IT, OR + PLACE · + STEP, THEN DRAG UNITS TO WHERE THEY GO NEXT · ▶ OR SPACE PLAYS IT';
     $('pl-saved').textContent = plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }
 
@@ -224,6 +339,8 @@
     if (placing && !unit) {
       const at = ll(e); if (!at) return true;
       const tk = { id: 't' + newId(), type: next.type, side: next.side, label: '', lon: at[0], lat: at[1], agl: flies(next.type) ? next.agl : 0, hdg: next.hdg };
+      if (cur() > 0) tk.from = plan.steps[cur()].id;   // there from this step on
+      app.seek(cur() * STEP);
       plan.tokens.push(tk);
       rebuild();
       const o = app.state.rec.objects.find((x) => x.planTok === tk);
@@ -242,10 +359,15 @@
       if (!plan || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
       const o = app.unitAt(e);
       if (!o || !o.planTok) return;
+      // a drag moves it at the step on screen: its frame for that step
+      cancelAnimationFrame(glide);
+      const st = cur(), k = o.st.findIndex((t) => t === st * STEP);
+      if (k < 0) return;
+      app.setPlaying(false); app.seek(st * STEP);
       // the gap on screen between the unit and its spot on the ground (it's drawn at its
       // height), kept as it's dragged so it stays under the pointer
-      const r = app.map.getCanvas().getBoundingClientRect(), g = app.P()(o.slon[0], o.slat[0], app.groundZ(o.slon[0], o.slat[0]));
-      drag = { o, moved: false, dx: e.clientX - r.left - g[0], dy: e.clientY - r.top - g[1] };
+      const r = app.map.getCanvas().getBoundingClientRect(), g = app.P()(o.slon[k], o.slat[k], app.groundZ(o.slon[k], o.slat[k]));
+      drag = { o, k, st, moved: false, dx: e.clientX - r.left - g[0], dy: e.clientY - r.top - g[1] };
       e.preventDefault(); e.stopPropagation();
     }, true);
     addEventListener('mousemove', (e) => {
@@ -253,9 +375,9 @@
       const r = app.map.getCanvas().getBoundingClientRect(), p = app.unproject(e.clientX - r.left - drag.dx, e.clientY - r.top - drag.dy);
       if (!p) return;
       const at = [p.lng, p.lat];
-      const o = drag.o, g = app.groundAt(at[0], at[1]), agl = +(o.planTok.agl || 0);
-      o.slon[0] = at[0]; o.slat[0] = at[1];
-      if (g !== null) o.salt[0] = g + (flies(o.planTok.type) ? agl : 0);
+      const o = drag.o, k = drag.k, g = app.groundAt(at[0], at[1]), agl = +((poseAt(o.planTok, drag.st) || o.planTok).agl || 0);
+      o.slon[k] = at[0]; o.slat[k] = at[1];
+      if (g !== null) o.salt[k] = g + (flies(o.planTok.type) ? agl : 0);
       drag.moved = true;
     });
     addEventListener('mouseup', () => {
@@ -263,7 +385,11 @@
       const d = drag; drag = null;
       if (!d.moved) return;
       dragged = true;
-      d.o.planTok.lon = d.o.slon[0]; d.o.planTok.lat = d.o.slat[0];
+      const tk = d.o.planTok, to = { lon: d.o.slon[d.k], lat: d.o.slat[d.k] };
+      // moved at a later step, it turns to face the way it went
+      const was = d.st > fromIdx(tk) && poseAt(tk, d.st - 1);
+      if (was) { const dx = to.lon - was.lon, dy = to.lat - was.lat; if (Math.hypot(dx, dy) * DEG > 200) to.hdg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360); }
+      setPose(tk, to, d.st);
       app.select(d.o, false);
       rebuild();
     });
@@ -279,6 +405,9 @@
     if (!plan) return false;
     if (e.key === 'Escape' && placing) { placing = false; mark(); return true; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && picked()) { del(); e.preventDefault(); return true; }
+    // the steps: on, with the units moving to it, or back
+    if (e.key === '.' || e.key === ' ' || e.key === 'ArrowRight') { goStep(cur() + 1, !e.shiftKey); e.preventDefault(); return true; }
+    if (e.key === ',' || e.key === 'ArrowLeft') { goStep(cur() - 1, false); e.preventDefault(); return true; }
     return false;
   }
 
@@ -371,6 +500,7 @@
     if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
     p.id = String(p.id || newId()); p.created = p.created || new Date().toISOString(); p.title = String(p.title || f.name);
     p.tokens = p.tokens.filter((t) => t && isFinite(t.lon) && isFinite(t.lat) && t.type);
+    normalise(p);
     delete p.app;
     if (plan) leave();
     await openPlan(p);
@@ -385,5 +515,5 @@
     document.body.appendChild(pan);
     listen();
   }
-  window.Plan = { init, open, active: () => !!plan, click, cursor, key, sync, reliefReady, importFile, leave };
+  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

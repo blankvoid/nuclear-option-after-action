@@ -73,7 +73,9 @@
   state.look = Looks.LOOKS[store.get('look', 'tactical')] ? store.get('look', 'tactical') : 'tactical';
   let look = Looks.get(state.look);
 
+  const UNKNOWN_NAME = { 'unknown.air': 'UNKNOWN AIRCRAFT', 'unknown.ground': 'UNKNOWN VEHICLE', 'unknown.sea': 'UNKNOWN SHIP' };   // a plan's unknown contacts (plan.js)
   function shownName(o) {
+    if (UNKNOWN_NAME[o.name]) return UNKNOWN_NAME[o.name];
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
@@ -653,6 +655,12 @@
       if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
       else icon(o.kind, x, y, rot, k);
       ctx.shadowBlur = 0;
+      if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
+        ctx.font = '700 ' + Math.round(13 * k) + 'px Rajdhani, sans-serif'; ctx.textAlign = 'center';
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.strokeText('?', x - 11 * k, y - 6 * k);
+        ctx.fillStyle = col; ctx.fillText('?', x - 11 * k, y - 6 * k);
+        ctx.textAlign = 'left'; ctx.lineJoin = 'miter'; ctx.lineWidth = 1.5;
+      }
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
@@ -980,8 +988,8 @@
     }
     for (const l of rec.fired.values()) l.sort((a, b) => a.t - b.t);
   }
-  // opts.plan: a plan (plan.js); opts.keep: the same plan again, edited: the camera, the
-  // ground and the time stay, and opts.select (its token) stays picked
+  // opts.plan: a plan (plan.js); opts.keep: the same plan again, edited: the camera and
+  // the ground stay, the time is opts.t (its step), and opts.select (its token) stays picked
   async function openRec(rec, label, opts = {}) {
     if (!opts.plan && Plan.active()) Plan.leave(true);
     if (!opts.keep) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); }
@@ -990,7 +998,7 @@
     indexTime(rec);
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
-    state.rec = rec; state.t = rec.start; state.follow = false;
+    state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : rec.start; state.follow = false;
     state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
     $('title').textContent = rec.title.toUpperCase();
     const bits = [];
@@ -1264,6 +1272,13 @@
   function buildTicks() {
     const el = $('ticks'); el.innerHTML = ''; tickEls = [];
     const rec = state.rec, len = rec.end - rec.start || 1;
+    // a plan's steps, where the kills would be
+    if (rec.steps && rec.steps.length > 1) for (const [n, st] of rec.steps.entries()) {
+      const i = document.createElement('i');
+      i.className = 'step'; i.style.left = ((st.t - rec.start) / len * 100) + '%';
+      i.title = 'STEP ' + (n + 1) + (st.title ? '  ' + st.title : '');
+      el.appendChild(i);
+    }
     for (const k of rec.kills) {
       const i = document.createElement('i');
       i.style.left = ((k.t - rec.start) / len * 100) + '%';
@@ -1736,7 +1751,7 @@
     if (state.rec) seek(state.rec.start + (state.rec.end - state.rec.start) * $('scrub').value / 1000);
   });
   $('scrub').addEventListener('change', () => { scrubbing = false; });
-  $('play').onclick = () => setPlaying(!state.playing);
+  $('play').onclick = () => { if (Plan.active()) Plan.next(); else setPlaying(!state.playing); };   // in a plan: on to the next step
   // The compass by the speed: it points north as the map turns; click it to turn north
   function north() { map.easeTo({ bearing: 0, duration: 700 }); }
   $('north').onclick = north;
@@ -1837,7 +1852,7 @@
   $('toolrail').querySelector('button[data-a=debrief]').onclick = (e) => { closeMenus(); toggleDebrief(); e.currentTarget.blur(); };
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
-    map, state, store, select, unitAt, closeMenus, openRec,
+    map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying,
     P: () => Wire.projector(map),
     groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),
     unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },
