@@ -2,9 +2,11 @@
 
 Replay your **Nuclear Option** flights on the game's own map, and plan new ones.
 
-Every aircraft, ship, vehicle and weapon, with trails, altitude stalks, a timeline of every kill, who shot whom and a debrief. A planning mode lays out a mission or a blank map with units you place, saved to a file to share.
+Every aircraft, ship, vehicle and weapon, with trails, altitude stalks, a timeline of every kill, who shot whom and a debrief. Separetly, there's a planning mode lays out a mission or a blank map with units you place, saved to a file to share.
 
-An unofficial fan project, not affiliated with Shockfront Studios. It contains nothing from the game: maps and unit names are read from **your own copy**, in your browser, and stay there.
+An unofficial fan project, not affiliated with Shockfront Studios. Maps and unit names are read from **your own copy**, in your browser. If it says "upload", it's just loading it into your html.
+
+This is AI slop at its finest by the way, it's really something I made for my own amusement.
 
 ## Run it
 
