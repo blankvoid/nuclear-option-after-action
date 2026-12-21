@@ -1664,6 +1664,20 @@
     bctx.clearRect(0, 0, bw, bh);
     bctx.drawImage(cv, 0, 0, bw, bh);
   }
+  // The ground, the units and the rest over the map, with the camera as it is now
+  let drawnCam = '', mapCam = '', mapDrewAt = -1e9;
+  function camKey() { const c = map.getCenter(); return c.lng + ',' + c.lat + ',' + map.getZoom() + ',' + map.getBearing() + ',' + map.getPitch(); }
+  function drawOverlays() {
+    drawnCam = camKey();
+    timed('ground', drawGround);
+    timed('draw', draw);
+  }
+  // In MapLibre's own frame, whenever its camera is somewhere we haven't drawn: the
+  // picture and everything over it move together
+  map.on('render', () => {
+    mapDrewAt = performance.now(); mapCam = camKey();
+    if (mapCam !== drawnCam) drawOverlays();
+  });
   function tick(now) {
     const dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
     lastNow = now;
@@ -1700,8 +1714,12 @@
       }
       followAt = now;
     }
-    timed('ground', drawGround);
-    timed('draw', draw);
+    // The map's picture and what's drawn over it must show the same camera. While the
+    // map moves (a drag, a zoom, a glide) MapLibre moves its camera in its own frame,
+    // after this has run; and a camera moved here (following, a tilt) it only draws in
+    // the next frame. Either way the drawing waits for MapLibre's (see 'render' below):
+    // here, only with the camera where the map last drew it
+    if (camKey() === mapCam && !(map.isMoving() && now - mapDrewAt < 50)) drawOverlays();
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
       const len = rec.end - rec.start || 1;
