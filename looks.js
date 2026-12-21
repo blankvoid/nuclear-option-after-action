@@ -125,9 +125,10 @@
       },
     },
   };
-  // In order of era, the flat paper and screens first, then the tilted tables: the
-  // order M and the demo go through them. (flat: straight down, heights laid flat.)
-  const ORDER = ['casefile', 'retro', 'flat', 'tactical', 'slab', 'colour', 'fusion'];
+  // The dark screens, then the light ones (paper and daylight), each oldest first: the
+  // order of the list, of M and of the demo. (flat: straight down, heights laid flat.)
+  const ORDER = ['retro', 'flat', 'tactical', 'slab', 'fusion', 'casefile', 'colour'];
+  const isLight = (k) => !!(LOOKS[k].ink || LOOKS[k].day);
 
   // ---------- painting ----------
   function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -233,5 +234,5 @@
     return c;
   }
 
-  window.Looks = { ORDER, LOOKS, get: (k) => LOOKS[k] || LOOKS.tactical, paint };
+  window.Looks = { ORDER, LOOKS, isLight, get: (k) => LOOKS[k] || LOOKS.tactical, paint };
 })();

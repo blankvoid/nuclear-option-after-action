@@ -1748,7 +1748,7 @@
   }
   MENUS = [
     { btn: 'speed', list: 'speeds', items: () => SPEEDS.map((v, i) => [i, v + '×']).reverse(), on: () => state.speedIdx, pick: (i) => setSpeed(+i), label: () => SPEEDS[state.speedIdx] + '×' },
-    { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.map((k) => [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]), on: () => state.look,
+    { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.flatMap((k, i, o) => [...(!i || Looks.isLight(k) !== Looks.isLight(o[i - 1]) ? [...(i ? ['-'] : []), { head: Looks.isLight(k) ? 'LIGHT' : 'DARK' }] : []), [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]]), on: () => state.look,   // the dark looks, a line, the light, each under its name
       pick: (k) => { if (k !== state.look) { changeLook(k); if (state.demo) startDemo(); } }, label: () => look.name },
     { btn: 'groundbtn', list: 'grounds', items: () => GROUNDS.map((g) => [g, GROUND_NAME[g]]), on: () => state.ground, pick: (g) => { if (g !== state.ground) setGround(g); }, label: () => GROUND_NAME[state.ground] },
   ];
@@ -1761,7 +1761,7 @@
   }
   for (const m of MENUS) {
     const l = $(m.list);
-    l.innerHTML = m.items().map(([v, t]) => '<button data-v="' + v + '">' + t + '</button>').join('');
+    l.innerHTML = m.items().map((it) => it === '-' ? '<hr>' : it.head ? '<div class="mhead">' + it.head + '</div>' : '<button data-v="' + it[0] + '">' + it[1] + '</button>').join('');
     l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }

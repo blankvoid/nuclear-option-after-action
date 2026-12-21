@@ -159,7 +159,8 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 .menu.view b { font-weight: 400; font-size: 12px; letter-spacing: .06em; }
 .menu.view button.on b { color: var(--sel); }
 .menu.view kbd { font: 11px var(--font); color: var(--dim); text-align: right; }
-.menu.view hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
+.menu .mhead { padding: 3px 8px 1px; font: 600 10px var(--head); letter-spacing: .22em; color: var(--dim); text-align: center; }
+.menu hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
 #north { width: 40px; padding: 4px 0; display: flex; align-items: center; justify-content: center; }
 #north svg { transition: none; }
 
