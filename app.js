@@ -111,6 +111,7 @@
     document.body.classList.toggle('light', !!(look.ink || look.day));   // a light screen: no glow on the writing
     document.body.classList.toggle('chart', !!look.chart);
     document.body.classList.toggle('tilted', !look.flat);
+    markKicker();
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
     if (map.getLayer('grid-minor')) {
       for (const id of ['grid-minor', 'grid-major', 'area']) map.setPaintProperty(id, 'line-color', look.grid[0]);
@@ -227,8 +228,17 @@
     draped = true;
   }
 
-  function setLook(key) {
-    state.look = key; look = Looks.get(key); store.set('look', key); markMenus();
+  // The line over the title: the app's name, or the system a side's own look stands for
+  function markKicker() {
+    const el = document.querySelector('#head .kicker');
+    if (!el) return;
+    el.innerHTML = (look.badge ? Emblems.html(look.badge) : '') + '<span></span>';
+    el.classList.toggle('sys', !!look.kicker);
+    el.lastChild.textContent = look.kicker ? look.kicker + ' // AFTER ACTION' : 'AFTER ACTION // REPLAY';
+  }
+  // auto: put on to follow the side, not picked, so it isn't kept for next time
+  function setLook(key, auto) {
+    state.look = key; look = Looks.get(key); if (!auto) store.set('look', key); markMenus();
     styleScreen();
     // Your own turn of the map stays; only the tilt is the look's, and that glides.
     // A flat look is always straight down.
@@ -239,8 +249,8 @@
   }
   // Changing look in front of you: the old one is caught as a picture and fades away
   // over the new (the panels' colours fade with it, in the CSS)
-  function changeLook(key) {
-    if (!state.rec) { setLook(key); return; }
+  function changeLook(key, auto) {
+    if (!state.rec) { setLook(key, auto); return; }
     map.once('render', () => {   // the map's own picture can only be read while it is drawn
       const f = $('fade');
       if (f) {
@@ -254,7 +264,7 @@
         void f.offsetWidth;
         f.style.transition = 'opacity .8s ease-in-out'; f.style.opacity = 0;
       }
-      setLook(key);
+      setLook(key, auto);
       announceLook();
     });
     map.triggerRepaint();
@@ -1002,6 +1012,7 @@
     state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
     $('title').textContent = rec.title.toUpperCase();
     headMark();
+    followSide();
     const bits = [];
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
     if (rec.meta.Author) bits.push(rec.meta.Author);
@@ -1149,6 +1160,14 @@
     el.innerHTML = k ? Emblems.html(k) : '';
     $('head').classList.toggle('marked', !!el.innerHTML);
   }
+  // LOOK FOLLOWS MY SIDE (in VIEW, off at first): a replay seen from a side, or a plan
+  // briefed for one, is shown in that side's own look
+  state.sideLook = store.get('sideLook', false);
+  function followSide() {
+    const k = state.sideLook && !state.demo && state.rec && state.rec.friendly && Looks.forSide(state.rec.friendly);
+    if (k && k !== state.look) changeLook(k, true);
+  }
+  function toggleSideLook() { state.sideLook = !state.sideLook; store.set('sideLook', state.sideLook); followSide(); }
   // Built in Kramenka (the KR- types). Only PALA flies them with the maker's mark still on
   const kramenka = (o) => /^KR-/i.test(shownName(o) || '');
 
@@ -1788,7 +1807,7 @@
   }
   MENUS = [
     { btn: 'speed', list: 'speeds', items: () => SPEEDS.map((v, i) => [i, v + '×']).reverse(), on: () => state.speedIdx, pick: (i) => setSpeed(+i), label: () => SPEEDS[state.speedIdx] + '×' },
-    { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.flatMap((k, i, o) => [...(!i || Looks.isLight(k) !== Looks.isLight(o[i - 1]) ? [...(i ? ['-'] : []), { head: Looks.isLight(k) ? 'LIGHT' : 'DARK' }] : []), [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]]), on: () => state.look,   // the dark looks, a line, the light, each under its name
+    { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.flatMap((k, i, o) => [...(!i || Looks.group(k) !== Looks.group(o[i - 1]) ? [...(i ? ['-'] : []), { head: Looks.group(k) }] : []), [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]]), on: () => state.look,   // the dark looks, a line, the light, a line, Nuclear Option's, each under its name
       pick: (k) => { if (k !== state.look) { changeLook(k); if (state.demo) startDemo(); } }, label: () => look.name },
     { btn: 'groundbtn', list: 'grounds', items: () => GROUNDS.map((g) => [g, GROUND_NAME[g]]), on: () => state.ground, pick: (g) => { if (g !== state.ground) setGround(g); }, label: () => GROUND_NAME[state.ground] },
   ];
@@ -1830,6 +1849,7 @@
     ['exag', 'HEIGHTS', 'V', () => '×' + state.exag, cycleExag],
     ['units', 'UNITS', 'U', () => (state.imperial ? 'FT · KT' : 'M · KM/H'), toggleUnits],
     ['demo', 'DEMO: LOOKS TAKE TURNS', 'D', () => !!state.demo, toggleDemo],
+    ['sidelook', 'LOOK FOLLOWS MY SIDE', '', () => state.sideLook, toggleSideLook],
     '-',
     ['frame', 'FRAME THE WHOLE FIGHT', 'Home', null, () => frame(true)],
     ['bare', 'HIDE ALL BUT THE MAP', 'H', null, toggleBare],
@@ -1864,7 +1884,7 @@
   // The mission and the tools for looking at a fight (tools.js)
   // the marks: once they're in, the list, the title and the card show them
   Emblems.load();
-  Emblems.ready(() => { if (state.rec) { buildRoster(); headMark(); lastCard = -1; } });
+  Emblems.ready(() => { markKicker(); if (state.rec) { buildRoster(); headMark(); lastCard = -1; } });
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, selectBox, toggleGroup, unitAt,

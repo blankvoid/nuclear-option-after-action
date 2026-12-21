@@ -325,7 +325,7 @@
     const col = look.ui.ui;
     ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);   // (a hairline: see contours())
     band(ctx, major, col, strong ? 0.5 : 0.38);
-    if (look.hex) hexes(ctx, look, at, wsG, nx0, nx1, nz0, nz1);
+    if (look.hex) hexes(ctx, look, at, wsG, nx0, nx1, nz0, nz1, look.hex.sea && R ? (x, z) => heightAt(R, m, x / DEG, z / DEG) > 0 : null);
 
     if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
@@ -409,8 +409,9 @@
   // A faint lattice of hexagons laid over the ground near the middle of the view (the
   // look's hex: { size: m, centre to corner; colour; alpha }), only once they're big
   // enough on screen to read as cells. Three sides a cell: with its neighbours', every
-  // side once.
-  function hexes(ctx, look, at, ws, x0, x1, z0, z1) {
+  // side once. With hex.sea, only over the water: each side in short pieces, those
+  // over land (onLand) left out, so the lattice stops at the shore.
+  function hexes(ctx, look, at, ws, x0, x1, z0, z1, onLand) {
     const H = look.hex, s = H.size, px = s / DEG / 360 * ws;
     if (px < 9) return;
     const w = Math.sqrt(3) * s, h = 1.5 * s, path = new Path2D();
@@ -421,6 +422,19 @@
       const off = (r & 1) ? w / 2 : 0, cz = r * h;
       for (let q = Math.floor((x0 - off) / w) - 1; q <= Math.ceil((x1 - off) / w) + 1; q++) {
         const cx = q * w + off;
+        if (onLand) {
+          for (let e = 0; e < 3; e++) {
+            const [ax, az] = corner[e], [bx, bz] = corner[e + 1], N = 6;
+            for (let i = 0; i < N; i++) {
+              const f0 = i / N, f1 = (i + 1) / N, fm = (f0 + f1) / 2;
+              if (onLand(cx + ax + (bx - ax) * fm, cz + az + (bz - az) * fm)) continue;
+              const p = at(cx + ax + (bx - ax) * f0, cz + az + (bz - az) * f0), r = at(cx + ax + (bx - ax) * f1, cz + az + (bz - az) * f1);
+              if (!p[2] || !r[2]) continue;
+              path.moveTo(p[0], p[1]); path.lineTo(r[0], r[1]);
+            }
+          }
+          continue;
+        }
         let first = true;
         for (const [dx, dz] of corner) {
           const p = at(cx + dx, cz + dz);

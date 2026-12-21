@@ -53,6 +53,8 @@ body.bare.tilted::before { display: none; }
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
 body.light #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }
+.kicker.sys { color: var(--ui); }
+.kicker .emb { width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; color: var(--ui); }
 #head h1 { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: var(--ui-hi); }
 #sub { color: var(--ui); opacity: .8; }
 #lookcard { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%); z-index: 6; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s; }

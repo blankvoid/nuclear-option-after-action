@@ -3,7 +3,7 @@
  * (see game.js). Changing look recolours the layers, so it takes a moment, not a
  * rebuild.
  *
- * window.Looks = { ORDER, get(key), paint(layers, look) -> canvas }
+ * window.Looks = { ORDER, get(key), group(key), forSide(side), paint(layers, look) -> canvas }
  */
 (function () {
   'use strict';
@@ -124,11 +124,55 @@
         sea: ['#2c6a94', '#5d9cbf'], coast: null, glow: null, contour: '#3f4f5c',
       },
     },
+
+    // Nuclear Option's own, one for each side: what that side would have on its screens.
+    // faction: the side it belongs to; badge: the emblem by its name; kicker: its name
+    // across the top of the screen
+    bdf: {
+      name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
+      group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
+      // The BDF builds its own: a grey-green map of a temperate country under a hard
+      // grid, the units in the alliance map colours, and nothing for show
+      selected: '#ffffff',   // the unit you've picked: its icon, trail and label
+      ui: { bg: '#0a0f0e', ui: '#b9c8c0', hi: '#f0f5f2', dim: '#64746c', panel: 'rgba(12, 18, 16, .9)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
+      side: { blue: '#80e0ff', red: '#ff6e6e', green: '#a8ffa8', orange: '#ffe066', violet: '#b8a4ff', neutral: '#d6e0da' },
+      fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'chevron', label: '600 12px Rajdhani, sans-serif',
+      grid: ['#c8d8d0', 0.24], groundDim: 0.85,
+      // TACTICAL's lattice in the BDF's grey-green, over the sea only (the land keeps its
+      // squares), fitted to the game's 1 km squares: each cell two squares across, its
+      // upright sides on the grid's lines (up and down it can't fit: a cell is 1.73 km
+      // from one row to the next)
+      hex: { size: 2000 / Math.sqrt(3), colour: '#c8d8d0', alpha: 0.32, sea: true },
+      terrain: {
+        land: [[0, '#121a17'], [0.5, '#2f3d36'], [1, '#a4b4a8']], sea: ['#070b0d', '#0e171b'],
+        coast: '#cfe0d6', glow: null, texture: 'relief', amount: 0.45, contour: '#8fa498',
+      },
+    },
+    pala: {
+      name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', pitch: 42, bearing: 0,
+      group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',
+      // PALA buys its own off the shelf: Kramenka's mission planner as sold abroad. Desert
+      // sand in a glossy 3D view, white type, the maker's orange round the map and its
+      // name on the screen
+      selected: '#b6ff3c',   // the unit you've picked: its icon, trail and label
+      ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
+      ui: { bg: '#0a0704', ui: '#e9ddd0', hi: '#ffffff', dim: '#8a7a66', panel: 'rgba(16, 11, 6, .88)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+      side: { blue: '#4ec2ff', red: '#ff3b2f', green: '#8ee07a', orange: '#ffa030', violet: '#c792ff', neutral: '#efe3cc' },
+      fx: { scan: 0, grain: 0.06, vignette: 0.6, bloom: 0.7 }, glow: 9, air: 'delta', label: '700 13px Rajdhani, sans-serif',
+      grid: ['#ff9a3c', 0.12], frame: '#ff8a1e',
+      terrain: {
+        land: [[0, '#140d06'], [0.45, '#5a3e22'], [1, '#f0cf98']], sea: ['#040302', '#0c0905'],
+        coast: '#ffd9a0', glow: '#8a4a10', texture: 'relief', amount: 0.5, contour: '#c8955a',
+      },
+    },
   };
-  // The dark screens, then the light ones (paper and daylight), each oldest first: the
-  // order of the list, of M and of the demo. (flat: straight down, heights laid flat.)
-  const ORDER = ['retro', 'flat', 'tactical', 'slab', 'fusion', 'casefile', 'colour'];
+  // The dark screens, then the light ones (paper and daylight), each oldest first, then
+  // Nuclear Option's own: the order of the list, of M and of the demo. (flat: straight
+  // down, heights laid flat.)
+  const ORDER = ['retro', 'flat', 'tactical', 'slab', 'fusion', 'casefile', 'colour', 'bdf', 'pala'];
   const isLight = (k) => !!(LOOKS[k].ink || LOOKS[k].day);
+  const group = (k) => LOOKS[k].group || (isLight(k) ? 'LIGHT' : 'DARK');   // its heading in the list
+  const forSide = (side) => ORDER.find((k) => LOOKS[k].faction === side) || null;   // a side's own look
 
   // ---------- painting ----------
   function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -234,5 +278,5 @@
     return c;
   }
 
-  window.Looks = { ORDER, LOOKS, isLight, get: (k) => LOOKS[k] || LOOKS.tactical, paint };
+  window.Looks = { ORDER, LOOKS, isLight, group, forSide, get: (k) => LOOKS[k] || LOOKS.tactical, paint };
 })();
