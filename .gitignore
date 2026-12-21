@@ -1,8 +1,8 @@
 # What git should leave alone in After Action.
 
-# Your own recordings, if you keep any in the project. Only the made-up sample is part of it.
+# Your own recordings, if you keep any in the project. Only the made-up demo is part of it.
 *.acmi
-!samples/sample-furball.zip.acmi
+!samples/*.acmi
 
 # What the old Python extractor made from your copy of the game. It belongs to the
 # game's makers: never commit it. (The browser builds the ground now, and keeps it.)
@@ -16,12 +16,14 @@ terrain-src/
 __pycache__/
 *.py[cod]
 
-# Claude Code: personal settings stay on this machine (launch.json is shared)
-.claude/settings.local.json
+# Claude Code's own settings for this machine
+.claude/
 
 # Windows and editors
 Thumbs.db
 desktop.ini
 .DS_Store
 *.swp
+
+# The old extractor's Python environment
 tools/.venv/

@@ -1,8 +1,8 @@
-"""Write demo/demo.zip.acmi: a made-up four-minute fight on Heartland, in the form
+"""Write samples/demo-glass-anvil.zip.acmi: a made-up four-minute fight on Heartland, in the form
 Nuclear Option's own recordings take, to show After Action off without anyone's
 real recording. Everything in it is invented: callsigns, positions and shots.
 
-    python demo/make_demo.py
+    python tools/make_demo.py
 
 The fight: VIPER 1 (the player) and VIPER 2 in FS-12 Revokers meet two orange
 KR-67 Ifrits head on. VIPER 1 shoots one down with a radar missile; VIPER 2 is
@@ -256,9 +256,10 @@ for t in sorted(frames):
     out.append('#%.2f' % t)
     out.extend(frames[t])
 text = '\n'.join(out) + '\n'
-here = os.path.dirname(os.path.abspath(__file__))
+here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'samples')
+os.makedirs(here, exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('demo.txt.acmi', text)
-open(os.path.join(here, 'demo.zip.acmi'), 'wb').write(buf.getvalue())
-print('demo.zip.acmi: %d lines, %d KB zipped' % (len(out), len(buf.getvalue()) // 1024))
+open(os.path.join(here, 'demo-glass-anvil.zip.acmi'), 'wb').write(buf.getvalue())
+print('samples/demo-glass-anvil.zip.acmi: %d lines, %d KB zipped' % (len(out), len(buf.getvalue()) // 1024))

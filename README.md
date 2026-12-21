@@ -102,7 +102,7 @@ Don't commit an old `terrain/` folder if one is lying around (git ignores it): i
 | `wire.js`, `looks.js` | Draw the ground, grid and targets; the looks |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
-| `demo/make_demo.py`, `tools/make_sample.py` | Write the demo and sample recordings |
+| `tools/make_demo.py` | Writes the demo recording, `samples/demo-glass-anvil.zip.acmi` |
 
 ## Not yet
 

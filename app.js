@@ -1792,13 +1792,13 @@
   });
   $('planbtn').onclick = (e) => { Plan.open(); e.currentTarget.blur(); };
   $('tourbtn').onclick = () => Tour.start();
-  // the demo: a made-up fight (demo/make_demo.py), so there's something to look at
+  // the demo: a made-up fight (tools/make_demo.py), so there's something to look at
   $('demobtn').onclick = async () => {
     try {
-      const r = await fetch('demo/demo.zip.acmi');
+      const r = await fetch('samples/demo-glass-anvil.zip.acmi');
       if (!r.ok) throw new Error(r.status);
       await openBytes(new Uint8Array(await r.arrayBuffer()), 'demo');
-    } catch (e) { setStatus('THE DEMO NEEDS THE SERVER: RUN start.bat (OR start.sh), OR DROP demo/demo.zip.acmi ON THE PAGE'); }
+    } catch (e) { setStatus('THE DEMO NEEDS THE SERVER: RUN start.bat (OR start.sh), OR DROP samples/demo-glass-anvil.zip.acmi ON THE PAGE'); }
   };
   markView();
   $('open').onclick = () => showPicker();
