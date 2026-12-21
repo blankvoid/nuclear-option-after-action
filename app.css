@@ -47,7 +47,15 @@ body.bare #lookcard { display: none; }
 body.bare #gridref { display: none; }
 #status { position: absolute; right: 22px; top: 16px; z-index: 5; text-align: right; color: var(--dim); font-size: 11px; line-height: 1.6; }
 
-#roster { position: absolute; right: 16px; top: 64px; bottom: 84px; width: 240px; z-index: 5; overflow: auto; padding: 8px 0; }
+#roster { position: absolute; right: 16px; top: 64px; max-height: calc(100% - 148px); width: 240px; z-index: 5; overflow: auto; padding: 4px 0 8px; }
+#roster .rtop { display: flex; justify-content: space-between; padding: 4px 12px; cursor: pointer; font: 600 12px var(--head); letter-spacing: .16em; color: var(--ui-hi); }
+#roster .rtop small { font: 10px var(--font); letter-spacing: .1em; color: var(--dim); }
+#roster .rtop:hover { background: var(--wash); }
+#roster.folded { padding-bottom: 4px; }
+#roster.folded > :not(.rtop) { display: none; }
+#roster h3 { cursor: pointer; }
+#roster h3::before { content: '▾ '; }
+#roster h3.shut::before { content: '▸ '; }
 #roster.off, #roster:empty { display: none; }
 #roster h3 { margin: 10px 12px 4px; font: 600 12px var(--head); letter-spacing: .16em; }
 #roster h3.blue { color: var(--blue); } #roster h3.red { color: var(--red); }
@@ -240,6 +248,8 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpanel .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #planpanel button { padding: 4px 9px; font-size: 13px; }
 #planpanel button.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
+#planpanel select option, #planpanel select optgroup { background: var(--bg); color: var(--ui-hi); }
+#planpanel select optgroup { color: var(--dim); }
 #planpanel input, #planpanel select { background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 13px var(--font); padding: 4px 6px; }
 #planpanel input:disabled, #planpanel button:disabled { opacity: .35; }
 #planpanel #pl-title { flex: 1; font: 600 15px var(--head); letter-spacing: .06em; }

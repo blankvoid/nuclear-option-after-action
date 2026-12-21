@@ -1103,6 +1103,14 @@
     const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
     if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
     rows = []; groups = [];
+    // a header that folds the whole list away; each side's heading folds that side
+    const top = document.createElement('div'); top.className = 'rtop';
+    top.innerHTML = '<span></span><small>R HIDES</small>';
+    top.firstChild.textContent = (rosterFolded ? '▸ ' : '▾ ') + 'UNITS · ' + units.length;
+    top.title = rosterFolded ? 'Show the unit list' : 'Fold the unit list';
+    top.onclick = () => { rosterFolded = !rosterFolded; el.classList.toggle('folded', rosterFolded); top.firstChild.textContent = (rosterFolded ? '▸ ' : '▾ ') + 'UNITS · ' + units.length; top.title = rosterFolded ? 'Show the unit list' : 'Fold the unit list'; };
+    if (units.length) el.appendChild(top);   // an empty list stays hidden (#roster:empty)
+    el.classList.toggle('folded', rosterFolded);
     for (const side of sides) {
       const us = units.filter((o) => o.side === side);
       const pilots = [...new Set(us.filter((o) => o.pilot).map((o) => o.pilot))].sort((a, b) => (b === rec.you) - (a === rec.you) || a.name.localeCompare(b.name));
@@ -1112,9 +1120,14 @@
       const friend = rec.player ? (side === rec.player.side ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
       h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend;
       el.appendChild(h);
+      // everything under the heading, so the heading can fold it
+      const wrap = document.createElement('div'); el.appendChild(wrap);
+      const fold = () => { const f = foldedSides.has(side); wrap.hidden = f; h.classList.toggle('shut', f); h.title = f ? 'Show this side' : 'Fold this side'; };
+      h.onclick = () => { foldedSides.has(side) ? foldedSides.delete(side) : foldedSides.add(side); fold(); };
+      fold();
       // Players first, one row each however many times they respawned: the row is
       // whichever aircraft they're in at the time. Then the AI.
-      const box = document.createElement('div'); el.appendChild(box);
+      const box = document.createElement('div'); wrap.appendChild(box);
       const add = (o, p) => {
         const d = document.createElement('div'); d.className = 'u' + (p && p === rec.you ? ' you' : '') + (isPlayer(o) ? ' pl' : '');
         if (isPlayer(o)) d.style.setProperty('--row', 'var(--' + (o.disp || o.side) + ')');
@@ -1137,13 +1150,14 @@
         const d = document.createElement('div'); d.className = 'u more';
         d.innerHTML = '<span></span><small>GND</small>';
         d.firstChild.textContent = '+ ' + ground.length + ' ground units (click one on the map)';
-        el.appendChild(d);
+        wrap.appendChild(d);
       }
     }
     rosterKey = '';
     markSquad();
   }
   let rows = [], groups = [], rosterKey = '';
+  let rosterFolded = false; const foldedSides = new Set();   // kept across rebuilds (a plan rebuilds on every edit)
   const LOST_AFTER = 30;   // seconds an AI loss stays on the list
   function kindWord(o) { return { air: 'AIR', heli: 'HELO', sea: 'SEA', ground: 'GND', other: '' }[o.kind] || ''; }
   // the aircraft a pilot is in at t: the last one they'd spawned in by then
@@ -1957,7 +1971,7 @@
     fitRoster();
   }
   // the roster starts below the status lines, however many there are
-  function fitRoster() { const s = $('status'); $('roster').style.top = Math.max(64, s.offsetTop + s.offsetHeight + 8) + 'px'; }
+  function fitRoster() { const s = $('status'); const top = Math.max(64, s.offsetTop + s.offsetHeight + 8); $('roster').style.top = top + 'px'; $('roster').style.maxHeight = Math.max(80, innerHeight - top - 84) + 'px'; }
   addEventListener('resize', fitRoster);
 
   async function boot() {
