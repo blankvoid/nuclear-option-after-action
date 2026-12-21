@@ -68,8 +68,8 @@
   // The grid points in view (and a margin), every step-th, at most about `most` across
   function inView(map, R, m, most, D, reach) {
     const b = map.getBounds();
-    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * (R.w - 1);
-    const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * (R.h - 1);
+    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * R.w - 0.5;   // (each grid point the middle of its cell: see heightAt)
+    const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * R.h - 0.5;
     const pad = 0.15 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
     let c0 = Math.max(0, Math.floor(toC(b.getWest() - pad))), c1 = Math.min(R.w - 1, Math.ceil(toC(b.getEast() + pad)));
     let r0 = Math.max(0, Math.floor(toR(b.getNorth() + pad))), r1 = Math.min(R.h - 1, Math.ceil(toR(b.getSouth() - pad)));
@@ -89,8 +89,10 @@
     for (let r = r0 - (r0 % step); r <= r1; r += step) rs.push(r);
     return { cs, rs, step };
   }
-  const lonOf = (R, m, c) => (c / (R.w - 1) * m.size[0] - m.size[0] / 2) / DEG;
-  const latOf = (R, m, r) => (m.size[1] / 2 - r / (R.h - 1) * m.size[1]) / DEG;
+  // A grid point is the middle of its cell (the heights are the mean of the ground in
+  // each of w × h cells), as heightAt reads them and as the map picture lies
+  const lonOf = (R, m, c) => ((c + 0.5) / R.w * m.size[0] - m.size[0] / 2) / DEG;
+  const latOf = (R, m, r) => (m.size[1] / 2 - (r + 0.5) / R.h * m.size[1]) / DEG;
 
   // A contour interval that gives about 20 lines over most of the land in view: its
   // heights from the 2nd to the 98th in a hundred, so a lone peak doesn't thin them all
@@ -113,12 +115,12 @@
   function detail(map, R, m, most) {
     const W = map.getCanvas().clientWidth || innerWidth, H = map.getCanvas().clientHeight || innerHeight;
     const ws = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
-    const mpp = DEG * 360 / ws, cell = m.size[0] / (R.w - 1);   // metres to a pixel, to a grid point
+    const mpp = DEG * 360 / ws, cell = m.size[0] / R.w;   // metres to a pixel, to a grid point
     const near = 0.5 * Math.hypot(W, H) * mpp / cell;
     let step = 1;
     while ((2 * near) / step > most) step *= 2;
     const c = map.getCenter();
-    return { step, near, cc: (c.lng * DEG + m.size[0] / 2) / cell, cr: (m.size[1] / 2 - c.lat * DEG) / (m.size[1] / (R.h - 1)) };
+    return { step, near, cc: (c.lng * DEG + m.size[0] / 2) / cell - 0.5, cr: (m.size[1] / 2 - c.lat * DEG) / (m.size[1] / R.h) - 0.5 };
   }
 
   // Marching squares over what's in view. Each level's lines sit at that height when
@@ -161,7 +163,7 @@
     // c1, r1, c2, r2, level, kind as above, then each end where the map's projection puts
     // it (as a share of the world's width): the ground doesn't move, so that's worked out
     // once here, and each frame only has the camera's matrix to apply
-    const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
+    const kx = m.size[0] / R.w / DEG, ox = lonOf(R, m, 0), ky = -m.size[1] / R.h / DEG, oy = latOf(R, m, 0);
     out = new Float64Array(seg.length / 6 * 10);
     for (let q = 0, o = 0; q < seg.length; q += 6, o += 10) {
       for (let k = 0; k < 6; k++) out[o + k] = seg[q + k];
@@ -187,8 +189,8 @@
     if (!I) return 0;
     // what's on screen, as a box of grid points
     const b = map.getBounds();
-    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * (R.w - 1);
-    const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * (R.h - 1);
+    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * R.w - 0.5;   // (each grid point the middle of its cell: see heightAt)
+    const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * R.h - 0.5;
     const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
     const off = (a, b2) => (a[0] < 0 && b2[0] < 0) || (a[1] < 0 && b2[1] < 0) || (a[0] > W && b2[0] > W) || (a[1] > H && b2[1] > H);
     const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
@@ -199,7 +201,7 @@
     const tool = !!look.flat, labels = tool ? new Map() : null;
     const gpp = 2 * near / Math.hypot(W, H), patch = Math.pow(2, Math.round(Math.log2(Math.max(1, 220 * gpp))));
     const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
-    const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
+    const kx = m.size[0] / R.w / DEG, ox = lonOf(R, m, 0), ky = -m.size[1] / R.h / DEG, oy = latOf(R, m, 0);
     for (let L = 0; L < RINGS.length; L++) {
       const st = step << L, span = BLOCK * st;
       const rIn = L ? RINGS[L - 1] * near : 0, rOut = RINGS[L] * near, rIn2 = rIn * rIn, rOut2 = rOut * rOut;
