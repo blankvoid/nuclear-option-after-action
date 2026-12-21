@@ -1958,7 +1958,7 @@
   Emblems.ready(() => { markKicker(); if (state.rec) { buildRoster(); headMark(); lastCard = -1; } });
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
-    wingPair, selectBox, toggleGroup, unitAt,
+    wingPair, select, selectBox, toggleGroup, unitAt,
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),
