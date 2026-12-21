@@ -46,6 +46,8 @@
   }
   // the icon pane down the left: [what it is, its name, its key, its icon (20×20, drawn in the look's colour)], '-' a gap between groups
   const TOOLS = [
+    ['select', 'Select: drag a box round units to make a group', 'Z', '<path d="M2.5 2.5h10v6" stroke-dasharray="2 2"/><path d="M2.5 2.5v10h6" stroke-dasharray="2 2"/><path d="M10 10l7.5 3-3.2 1.2-1.2 3.3z" fill="currentColor"/>'],
+    '-',
     ['measure', 'Measure: click two points or units', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
     ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
     ['axis', 'Axis: a big arrow for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
@@ -84,7 +86,9 @@
       b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && opts.radar) || (v === 'brief' && !$('brief').hidden));
       if (v === 'brief') b.disabled = !mission;
     }
-    if (app.map.doubleClickZoom) app.map.doubleClickZoom[tool === 'pen' ? 'disable' : 'enable']();   // a double-click ends a line there
+    if (app.map.doubleClickZoom) app.map.doubleClickZoom[tool === 'pen' ? 'disable' : 'enable']();
+    if (app.map.dragPan) app.map.dragPan[tool === 'select' ? 'disable' : 'enable']();   // a left-drag draws the box (right-drag still turns)
+    if (app.map.boxZoom) app.map.boxZoom[tool === 'select' ? 'disable' : 'enable']();   // and Shift is ours: it adds to the group   // a double-click ends a line there
     hint();
   }
 
@@ -241,7 +245,8 @@
   }
 
   // ---------- tools ----------
-  let tool = null;                 // 'measure' | 'pen' | 'axis' | null
+  let tool = null;                 // 'select' | 'measure' | 'pen' | 'axis' | null
+  let box = null, boxed = false;   // the select box being dragged: { x0, y0, x1, y1 } on the canvas; boxed: it just ended, so the click that follows isn't a pick
   const opts = { rings: false, radar: false };
   // a measure's ends are each a unit (and follow it) or a spot on the ground
   let measure = null;              // { a: { o } | { p: [lon, lat] }, b: the same | null }
@@ -275,7 +280,7 @@
   function cursor(e, near) {
     hover = near || null;
     if (!tool) return near ? 'pointer' : null;
-    if (tool === 'measure') return near ? 'pointer' : 'crosshair';
+    if (tool === 'measure' || tool === 'select') return near ? 'pointer' : 'crosshair';
     const r = app.map.getCanvas().getBoundingClientRect();
     if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return 'move';
     return 'crosshair';
@@ -283,6 +288,7 @@
   function hint() {
     const h = $('toolhint');
     const say = {
+      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG OR SHIFT-CLICK ADDS AND TAKES AWAY · CLICK ONE TO PICK IT ALONE · Z OR ESC TO STOP',
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
       axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
@@ -299,7 +305,7 @@
     if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const m = { s: 'measure', p: 'pen', a: 'axis', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
+    const m = { z: 'select', s: 'measure', p: 'pen', a: 'axis', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
     if (m) { pick(m); return true; }
     return false;
   }
@@ -326,6 +332,12 @@
   function listen() {
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
+      if (tool === 'select' && e.button === 0 && rec) {
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        box = { x0: x, y0: y, x1: x, y1: y };
+        e.preventDefault();
+        return;
+      }
       if ((tool !== 'pen' && tool !== 'axis') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
@@ -336,12 +348,24 @@
     }, true);
     addEventListener('mousemove', (e) => {
       if (!rec) return;
+      if (box) {
+        const r = app.map.getCanvas().getBoundingClientRect();
+        box.x1 = e.clientX - r.left; box.y1 = e.clientY - r.top;
+        showBox(r);
+      }
       pointer = ground(e);
       if (edit) {
         const r = app.map.getCanvas().getBoundingClientRect();
         const to = edit.z !== null ? atHeight(e.clientX - r.left, e.clientY - r.top, edit.z) : pointer;
         if (to) { edit.line.pts[edit.i] = to; edit.moved = true; }
       }
+    });
+    addEventListener('mouseup', (e) => {
+      if (!box) return;
+      const b = box; box = null; showBox();
+      if (Math.abs(b.x1 - b.x0) < 5 && Math.abs(b.y1 - b.y0) < 5) return;   // a click, not a box: left to click()
+      boxed = true;
+      app.selectBox(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.x0, b.x1), Math.max(b.y0, b.y1), e.shiftKey);
     });
     addEventListener('mouseup', () => { if (edit) { save(); edit.justDragged = edit.moved; lastEdit = edit; edit = null; } });
     c.addEventListener('dblclick', (e) => {
@@ -357,10 +381,24 @@
       }
     }, true);
   }
+  // the box, as a dashed rectangle over the map while it's dragged
+  function showBox(r) {
+    let el = $('selbox');
+    if (!el) { el = document.createElement('div'); el.id = 'selbox'; document.body.appendChild(el); }
+    el.hidden = !box;
+    if (!box) return;
+    el.style.left = r.left + Math.min(box.x0, box.x1) + 'px'; el.style.top = r.top + Math.min(box.y0, box.y1) + 'px';
+    el.style.width = Math.abs(box.x1 - box.x0) + 'px'; el.style.height = Math.abs(box.y1 - box.y0) + 'px';
+  }
   let lastEdit = null;
   // A click on the map: true when a tool took it
   function click(e, near) {
     if (!tool) return false;
+    if (tool === 'select') {
+      if (boxed) { boxed = false; return true; }   // the end of a box, not a pick
+      if (e.shiftKey && near) { app.toggleGroup(near); return true; }
+      return false;   // a plain click picks one unit, as without the tool
+    }
     const at = ground(e);
     if (tool === 'measure') {
       const end = near ? { o: near } : at ? { p: at } : null;

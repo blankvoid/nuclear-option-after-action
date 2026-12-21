@@ -642,7 +642,7 @@
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
-      }
+      } else if (groupKeys.size && groupKeys.has(o.pilot || o)) brackets(x, y, 11 * k);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
       const labelled = o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
       if (state.labels && (labelled || o === state.selected)) {
@@ -838,6 +838,17 @@
     return o.salt[Math.min(lo + i, o.st.length - 1)];
   }
 
+  // a group member's mark: the four corners of a square, in the selected colour
+  function brackets(x, y, r) {
+    const c = r * 0.45;
+    ctx.strokeStyle = COLOR.sel; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const px = x + sx * r, py = y + sy * r;
+      ctx.moveTo(px, py - sy * c); ctx.lineTo(px, py); ctx.lineTo(px - sx * c, py);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
   function cross(x, y, r) {
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
@@ -936,6 +947,7 @@
     inferShooters(rec);
     tallyShots(rec);
     indexTime(rec);
+    state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
     $('title').textContent = rec.title.toUpperCase();
@@ -1156,6 +1168,7 @@
       r.el.classList.toggle('dead', st === 'dead');
       r.el.classList.toggle('gone', st === 'gone');   // a player between lives, or gone home
       r.el.classList.toggle('sel', o === state.selected);
+      r.el.classList.toggle('grp', groupKeys.has(gkey(o)));
       key += r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : t - o.t1 > LOST_AFTER ? 'h' : 'g') : st[0];
     }
     key += groups.map((g) => (g.open ? 1 : 0)).join('');
@@ -1208,12 +1221,13 @@
   // step back: the same ones Shift + , and . step between (a pilot's across all lives)
   let tickEls = [], tickFor;
   function markTicks() {
-    const o = state.selected, who = o ? o.pilot || o : null;
+    const o = state.selected, who = o ? o.pilot || o : state.group.length ? groupKeys : null;
     if (who === tickFor) return;
     tickFor = who;
     $('ticks').classList.toggle('picking', !!who);
+    const has = (x) => (who instanceof Set ? who.has(x) : x === who);
     for (const [i, k] of tickEls) {
-      const by = !!who && !!k.shooter && (k.shooter.pilot || k.shooter) === who, lost = !!who && (k.victim.pilot || k.victim) === who;
+      const by = !!who && !!k.shooter && has(k.shooter.pilot || k.shooter), lost = !!who && has(k.victim.pilot || k.victim);
       i.classList.toggle('pick', by);
       i.classList.toggle('picklost', lost);
     }
@@ -1242,6 +1256,7 @@
 
   function updateCard() {
     const o = state.selected, el = $('card');
+    if (!o && state.group.length && state.rec) { groupCard(el); return; }
     if (!o) { el.hidden = true; return; }
     el.hidden = false;
     const s = ACMI.stateAt(o, state.t);
@@ -1318,7 +1333,9 @@
     const b = e.target.closest('.lives button');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    if (b.classList.contains('wingbtn')) toggleWingman(state.selected);
+    if (b.classList.contains('grpframe')) frameGroup();
+    else if (b.classList.contains('grpclear')) { clearGroup(); lastCard = -1; }
+    else if (b.classList.contains('wingbtn')) toggleWingman(state.selected);
     else if (b.classList.contains('sqbtn')) toggleSquad(state.selected);
     else seek(+b.dataset.t + 0.1);
   });
@@ -1405,7 +1422,80 @@
     const from = followZoom !== null ? followZoom : map.getZoom();
     followZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from - px / 450 * state.sensitivity));
   }, { passive: false });
+  // ---------- a group: units boxed with the Select tool (Z) ----------
+  // Kept by pilot for players (so through their respawns), by the object for AI.
+  state.group = [];
+  let groupKeys = new Set();
+  const GROUPABLE = new Set(['air', 'heli', 'ground', 'sea']);
+  const gkey = (o) => o.pilot || o;
+  function setGroup(list) {
+    const keys = [], seen = new Set();
+    for (const o of list) { const k = gkey(o); if (!seen.has(k)) { seen.add(k); keys.push(k); } }
+    if (keys.length === 1) { const k = keys[0]; select(k.lives ? lifeAt(k, state.t) : k, false); return; }   // one: just pick it
+    state.group = keys; groupKeys = seen;
+    if (keys.length) { state.selected = null; state.follow = false; }
+    tickFor = undefined; lastCard = -1; rosterKey = '';
+    if (keys.length) { setStatus(keys.length + ' IN THE GROUP · SHIFT , . STEPS THEIR KILLS · ESC LETS GO'); setTimeout(() => setStatus(), 3000); }
+  }
+  function clearGroup() { if (state.group.length) { state.group = []; groupKeys = new Set(); tickFor = undefined; rosterKey = ''; lastCard = -1; } }
+  // Everything drawn inside a box on the screen (add: to the group, or the picked unit)
+  function selectBox(x0, y0, x1, y1, add) {
+    const inside = shown.filter((s) => GROUPABLE.has(s.o.kind) && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1).map((s) => s.o);
+    const base = add ? state.group.map((k) => (k.lives ? lifeAt(k, state.t) : k)).concat(state.selected ? [state.selected] : []) : [];
+    if (!inside.length && !add) { clearGroup(); select(null); return; }
+    setGroup(base.concat(inside));
+  }
+  function toggleGroup(o) {
+    if (!GROUPABLE.has(o.kind)) return;
+    const k = gkey(o), cur = state.group.slice();
+    if (state.selected && !cur.includes(gkey(state.selected))) cur.push(gkey(state.selected));
+    const i = cur.indexOf(k);
+    if (i >= 0) cur.splice(i, 1); else cur.push(k);
+    setGroup(cur.map((x) => (x.lives ? lifeAt(x, state.t) : x)).filter(Boolean));
+    if (!state.group.length && !state.selected) select(null);
+  }
+  function frameGroup() {
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const k of state.group) {
+      const o = k.lives ? lifeAt(k, state.t) : k, st = o && (ACMI.stateAt(o, state.t) || lastState(o));
+      if (!st) continue;
+      w = Math.min(w, st.lon); e = Math.max(e, st.lon); s = Math.min(s, st.lat); n = Math.max(n, st.lat);
+    }
+    if (w > e) return;
+    const pad = 1500 / Wire.DEG;   // at least a few km round them
+    map.fitBounds([[w - pad, s - pad], [e + pad, n + pad]], { padding: { top: 110, bottom: 120, left: 300, right: 280 }, duration: 700, maxZoom: 13, pitch: map.getPitch(), bearing: map.getBearing() });
+  }
+  // The group's card: what's in it, how it's doing, and what it's done so far
+  function groupCard(el) {
+    const t = state.t, rec = state.rec, lives = state.group.map((k) => (k.lives ? lifeAt(k, t) : k)).filter(Boolean);
+    const up = lives.filter((o) => stateOf(o, t) === 'up').length;
+    const lost = rec.kills.filter((k) => k.t <= t && groupKeys.has(gkey(k.victim))).length;
+    const kills = rec.kills.filter((k) => k.t <= t && k.shooter && groupKeys.has(gkey(k.shooter)));
+    const air = kills.filter((k) => k.victim.kind === 'air' || k.victim.kind === 'heli').length;
+    const types = new Map();
+    for (const o of lives) { const n = (shownName(o) || String(o.name).replace(/_/g, ' ')).toUpperCase(); types.set(n, (types.get(n) || 0) + 1); }
+    const sides = new Map();
+    for (const o of lives) { const c = String(o.props.Color || '—').toUpperCase(); sides.set(c, (sides.get(c) || 0) + 1); }
+    const fired = [];
+    for (const k of state.group) for (const f of rec.fired.get(k) || []) if (f.t <= t) fired.push(f);
+    const rows = [['UP', up + ' OF ' + lives.length + (lost ? ' · ' + lost + ' LOST' : '')], ['SIDE', [...sides].map(([c, n]) => c + ' ' + n).join(' · ')]];
+    if (kills.length) rows.push(['KILLS', kills.length + (air ? ' · ' + air + ' AIR' : '')]);
+    if (fired.length) rows.push(['FIRED', fired.length + ' · ' + fired.filter((f) => f.at <= t).length + ' HIT']);
+    const list = [...types].sort((a, b) => b[1] - a[1]);
+    el.hidden = false;
+    el.innerHTML = '<div class="n"></div>' + rows.map(() => '<div><span class="k"></span><span class="v"></span></div>').join('') +
+      '<div class="types"></div><div class="lives"><button class="grpframe" title="Bring them all into view">FRAME</button><button class="grpclear" title="Let go of the group (Esc)">CLEAR</button></div>' +
+      '<div class="k" style="width:auto">SHIFT , . STEPS THEIR KILLS</div>';
+    el.querySelector('.n').textContent = 'GROUP · ' + lives.length;
+    const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
+    rows.forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = r[1]; });
+    const ty = el.querySelector('.types');
+    for (const [n, c] of list.slice(0, 8)) { const d = document.createElement('div'); d.textContent = (c > 1 ? c + ' × ' : '') + n; ty.appendChild(d); }
+    if (list.length > 8) { const d = document.createElement('div'); d.textContent = '+ ' + (list.length - 8) + ' MORE TYPES'; ty.appendChild(d); }
+  }
+
   function select(o, follow) {
+    clearGroup();
     state.selected = o;
     state.follow = !!(o && follow && ACMI.stateAt(o, state.t));
     // From the whole map, close in on it too
@@ -1547,7 +1637,7 @@
     const rec = state.rec;
     if (!rec || !rec.kills.length) return;
     const o = state.selected, p = o && o.pilot;
-    const mine = (k) => !onlyPicked || !o ? true : p ? (k.victim.pilot === p || (k.shooter && k.shooter.pilot === p)) : (k.victim === o || k.shooter === o);
+    const mine = (k) => !onlyPicked ? true : !o && state.group.length ? groupKeys.has(gkey(k.victim)) || (k.shooter && groupKeys.has(gkey(k.shooter))) : !o ? true : p ? (k.victim.pilot === p || (k.shooter && k.shooter.pilot === p)) : (k.victim === o || k.shooter === o);
     const list = rec.kills.filter(mine);
     const now = state.t + KILL_LEAD;
     const k = dir > 0 ? list.find((x) => x.t > now + 0.5) : list.filter((x) => x.t < now - 0.5).pop();
@@ -1665,7 +1755,7 @@
   // The mission and the tools for looking at a fight (tools.js)
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
-    wingPair,
+    wingPair, selectBox, toggleGroup,
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),
