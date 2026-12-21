@@ -183,6 +183,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #toolrail button:hover { color: var(--ui-hi); background: var(--wash-hi); }
 #toolrail button.on { color: var(--ui-hi); border-color: var(--ui-hi); background: var(--wash-hi); }
 #toolrail button:disabled { opacity: .3; cursor: default; background: transparent; }
+#toolrail button.armed { color: var(--red); border-color: var(--red); background: var(--wash-hi); }
 #toolrail kbd { position: absolute; right: 2px; bottom: 0; font: 9px var(--font); color: var(--dim); }
 #toolrail hr { width: 70%; margin: 3px auto; border: 0; border-top: 1px solid var(--line); }
 #toolhint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }

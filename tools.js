@@ -57,7 +57,8 @@
     '-',
     ['brief', 'Mission briefing and objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
     '-',
-    ['clear', 'Clear the measure, lines and arrows', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
+    ['del', 'Delete the picked line or arrow (click one of its points to pick it)', 'Del', '<path d="M4 16 16 4"/><path d="M11 3.5h5.5V9"/><path d="M6 11l3 3"/><path d="M3 9.5l1.5-1.5M8.5 15l1.5-1.5"/>'],
+    ['clear', 'Clear everything drawn: press twice', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
   ];
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
@@ -85,6 +86,8 @@
       const v = b.dataset.v;
       b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && opts.radar) || (v === 'brief' && !$('brief').hidden));
       if (v === 'brief') b.disabled = !mission;
+      if (v === 'del') b.disabled = !((touched && lines.includes(touched)) || measure);
+      if (v === 'clear') b.classList.toggle('armed', Date.now() - armed < 3500);
     }
     if (app.map.doubleClickZoom) app.map.doubleClickZoom[tool === 'pen' ? 'disable' : 'enable']();
     if (app.map.dragPan) app.map.dragPan[tool === 'select' ? 'disable' : 'enable']();   // a left-drag draws the box (right-drag still turns)
@@ -254,7 +257,7 @@
   // an arrow's colour: the tools' amber, or either side's; new arrows take the one picked,
   // and picking one recolours the arrow whose point was last clicked or dragged
   const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
-  let axisColour = 'ink', touched = null;
+  let axisColour = 'ink', touched = null, armed = 0;   // touched: the line or arrow last picked (its point clicked or dragged); armed: when clear was first pressed
   let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow }]
   let drawing = null;              // the line being drawn: { pts }
   let edit = null;                 // a node being dragged: { line, i, insert }
@@ -263,7 +266,14 @@
 
   function pick(v) {
     if (v === 'brief') return toggleBrief();
-    if (v === 'clear') { if (lines.length || measure) { lines = []; drawing = null; measure = null; save(); app.say('DRAWINGS CLEARED'); } mark(); return; }
+    if (v === 'del') { delPicked(); return; }
+    if (v === 'clear') {
+      const n = lines.length + (measure ? 1 : 0);
+      if (!n) { app.say('NOTHING DRAWN TO CLEAR'); return; }
+      // twice to clear: the first press only asks, for a few seconds
+      if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); return; }
+      armed = 0; lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED'); mark(); return;
+    }
     if (v === 'rings' || v === 'radar') { opts[v] = !opts[v]; app.store.set('tool.' + v, opts[v]); mark(); return; }
     if (tool === v) { stop(); return; }
     stop(); tool = v;
@@ -274,6 +284,13 @@
     drawing = null; tool = null; edit = null;
     if (measure && !measure.b) measure = null;
     mark();
+  }
+  // Delete the picked line or arrow; with none picked, the measure
+  function delPicked() {
+    if (touched && lines.includes(touched)) { lines.splice(lines.indexOf(touched), 1); touched = null; save(); app.say(''); mark(); return true; }
+    if (measure) { measure = null; mark(); return true; }
+    app.say('PICK A LINE OR ARROW FIRST: CLICK ONE OF ITS POINTS WITH ITS TOOL (P OR A)');
+    return false;
   }
   function active() { return !!tool; }
   // What the pointer should look like over the map (null: the map's own grab hand)
@@ -304,6 +321,8 @@
     if (k === 'Escape' && measure) { measure = null; return true; }
     if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
+    // Delete: the picked line or arrow, while drawing (else a planned unit, or nothing, comes first)
+    if (k === 'Delete' && touched && lines.includes(touched) && (tool === 'pen' || tool === 'axis' || !app.state.selected)) { delPicked(); e.preventDefault(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     const m = { z: 'select', s: 'measure', p: 'pen', a: 'axis', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
     if (m) { pick(m); return true; }
@@ -342,7 +361,7 @@
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
       if (hit.insert) hit.line.pts.splice(hit.i, 0, hit.insert.slice());
-      if (hit.line.kind === 'axis') touched = hit.line;
+      touched = hit.line; mark();
       edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
       e.preventDefault(); e.stopPropagation();
     }, true);
@@ -476,6 +495,7 @@
     drawRanges(env);
     drawLines(env);
     drawAxes(env);
+    drawPicked(env);
     drawWing(env);
     drawMeasure(env);
     updateBrief(false);
@@ -627,6 +647,15 @@
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
   }
   const casingOf = (env) => (inkOf(env) === '#c04a00' ? 'rgba(255,250,235,0.7)' : 'rgba(0,0,0,0.55)');
+  // the picked line or arrow: a dashed halo along it, so Delete's target is plain
+  function drawPicked(env) {
+    if (!touched || !lines.includes(touched)) return;
+    const { ctx } = env;
+    ctx.save();
+    ctx.beginPath(); groundPath(env, curve(touched.pts), 150);
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = env.look.ui.hi || '#fff'; ctx.globalAlpha = 0.45; ctx.lineWidth = 10; ctx.stroke();
+    ctx.restore();
+  }
   function drawLines(env) {
     const { ctx, P } = env, col = inkOf(env);
     ctx.save();

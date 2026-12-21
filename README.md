@@ -79,7 +79,8 @@ Most keys have a button too. Beside play, **⏮ ⏭** step to the kill before or
 | A | Axis: a big arrow for a direction of approach, as on a planning map. Click where it starts, then where it points; it bends like a line (drag the ring in a stretch's middle), widening to a head that points along its last stretch, and reads its bearing by the tail. Its colour is the planning amber or either side's, as the map draws that side in the look (picked from the swatches beside the button while the tool is on; click an arrow's point, then a swatch, to recolour it). In the tilted looks it floats above the highest ground under it, with its outline on the ground beneath. Kept with the lines |
 | I | Range rings, 5, 10, 20 and 40 km about the selected unit, dashed amber on a dark edge so they show on any ground |
 | E | Radar and visual ranges: radar rings round every radar on the ground and at sea, and round the selected unit with its visual range too |
-| X | Clear the measure, the lines and the arrows |
+| Delete | Delete the picked line or arrow: click one of its points with its tool (P or A) to pick it, and it shows a dashed halo. In a plan, with no line picked, the picked unit |
+| X | Clear the measure, the lines and the arrows: press twice, since the first press only asks |
 
 Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **?** panel; it starts at 70% of MapLibre's usual rate and is remembered.
 
