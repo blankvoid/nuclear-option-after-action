@@ -2,17 +2,25 @@
 
 A replay screen for **Nuclear Option**. Fly a mission with the game's Tacview recording on, then replay the whole fight here on the game's own map: every aircraft, ship, vehicle and weapon, with altitude stalks, trails, a timeline with every kill marked on it, and who shot whom.
 
-It shares its looks with the [Briefing Theatre](../briefing-map/theatre), but it's its own project.
+Its looks come from the Briefing Theatre, a companion project, but it stands on its own.
 
 An unofficial fan project. It isn't affiliated with or endorsed by Shockfront Studios. It contains nothing from the game: no art, terrain, models or names. The maps and unit names come from **your own copy of the game**, read in your browser and kept there.
 
 ## Run
 
-```
-python server.py --open
-```
+**You need:** Nuclear Option (from Steam), Python 3.7 or newer, and a current Chrome or Edge (Firefox should work, but has not been tried). Nothing else to install, and nothing from the internet: MapLibre and the fonts are in `vendor/`.
 
-Then open http://localhost:8790. Only the Python standard library is used, and the server only answers to `localhost`, `127.0.0.1` or `[::1]`.
+- **Windows:** double-click `start.bat`. It starts the server and opens the page. No Python yet? Get it from [python.org](https://www.python.org/downloads/) (tick *Add python.exe to PATH*) or run `winget install Python.Python.3.12`.
+- **Linux, Steam Deck or macOS:** `./start.sh`.
+- Or by hand: `python server.py --open`, then http://localhost:8790.
+
+Starting it a second time opens the copy that's already running. If something else has port 8790 it takes the next free one, and says so.
+
+The server only answers to `localhost`, `127.0.0.1` or `[::1]`, and only lists and reads: your recordings and the game's data files, never changing either. It finds the game in any Steam library on Windows, Linux or a Steam Deck (where the recordings sit in the game's Proton folder); `--game "D:/…/Nuclear Option"` if it can't.
+
+**Without Python**, open `index.html` straight from the folder: drop a recording on the page, and pick the game folder with **OPEN**, then **CHOOSE GAME FOLDER…**. Everything works but the list of recordings, and very large unfinished recordings (`.tmp.acmi`), which need the server.
+
+The first time it reads the game takes a little while, a few seconds per map. After that it's kept in the browser, and read again by itself after a game update.
 
 ## Recording a flight in Nuclear Option
 
@@ -195,6 +203,6 @@ Everything runs from this folder: MapLibre and the fonts are in `vendor/`. Nothi
 
 ## Sharing
 
-All of this repo can be shared or hosted: it holds no game files. Anyone opening it reads their own copy of the game in their own browser. What it builds from the game stays in that browser's storage.
+All of this repo can be shared or hosted: it holds no game files. Anyone opening it reads their own copy of the game in their own browser. What it builds from the game stays in that browser's storage. Squadron marks, the look and your drawings are kept per browser too, so each person starts with their own.
 
 Earlier versions made the ground with a Python script (`tools/extract_terrain.py`, into `terrain/`). The browser does that now. If an old `terrain/` folder is still here, it's made from the game's art: delete it, or at least never commit it (git ignores it).

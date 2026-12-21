@@ -1,0 +1,6 @@
+# One line ending in the repo whatever the machine: LF, and CRLF for the Windows starter.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.woff2 binary
+*.acmi binary
+*.png binary

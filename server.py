@@ -10,8 +10,8 @@ writes, so you can pick one and replay it on the map.
     python server.py --game "D:/Games/Nuclear Option"   (if it isn't in Steam's usual place)
 
 It looks in the folders Nuclear Option uses by default, plus samples/ here.
-Only the Python standard library is used, and it only answers to localhost,
-127.0.0.1 or [::1].
+Only the Python standard library is used (Python 3.7 or newer), and it only
+answers to localhost, 127.0.0.1 or [::1].
 """
 import argparse
 import http.server
@@ -34,17 +34,57 @@ def host_name(h):
     return h.rsplit(':', 1)[0] if h.count(':') == 1 else h
 
 
+STEAM_APP = '2168680'   # Nuclear Option's Steam app id
+
+
+def steam_libraries():
+    """Every Steam library folder: Windows (from the registry and the usual places), and
+    Linux or a Steam Deck (native or Flatpak Steam)."""
+    home = os.path.expanduser('~')
+    roots = [r'C:\Program Files (x86)\Steam', r'C:\Program Files\Steam',
+             os.path.join(home, '.steam', 'steam'), os.path.join(home, '.local', 'share', 'Steam'),
+             os.path.join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam'),
+             os.path.join(home, 'Library', 'Application Support', 'Steam')]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as k:
+            roots.insert(0, winreg.QueryValueEx(k, 'SteamPath')[0])
+    except (OSError, ImportError):
+        pass
+    libs = []
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        libs.append(root)
+        lib = os.path.join(root, 'steamapps', 'libraryfolders.vdf')
+        if os.path.isfile(lib):
+            with open(lib, encoding='utf-8', errors='replace') as f:
+                libs += [p.replace('\\\\', '\\') for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
+    seen, out = set(), []
+    for l in libs:
+        k = os.path.normcase(os.path.realpath(l))
+        if k not in seen:
+            seen.add(k)
+            out.append(l)
+    return out
+
+
 def default_folders():
     """Where Nuclear Option puts recordings when its export folder is left empty.
 
     The game first asks Tacview where its recordings go, then falls back to a
-    Recordings folder of its own. We look in all the likely places."""
-    home = os.path.expanduser('~')
-    game = os.path.join(home, 'AppData', 'LocalLow', 'Shockfront', 'NuclearOption')
-    docs = [os.path.join(home, 'Documents'), os.path.join(home, 'OneDrive', 'Documents')]
-    out = [os.path.join(game, 'Recordings'), os.path.join(game, 'Replays'), game]
-    for d in docs:
-        out += [os.path.join(d, 'Tacview'), os.path.join(d, 'Tacview', 'Recordings')]
+    Recordings folder of its own. We look in all the likely places: in your Windows
+    profile, or on Linux and the Steam Deck inside the game's Proton prefix."""
+    homes = [os.path.expanduser('~')]
+    for lib in steam_libraries():   # Proton keeps a Windows profile per game
+        homes.append(os.path.join(lib, 'steamapps', 'compatdata', STEAM_APP, 'pfx', 'drive_c', 'users', 'steamuser'))
+    out = []
+    for home in homes:
+        game = os.path.join(home, 'AppData', 'LocalLow', 'Shockfront', 'NuclearOption')
+        docs = [os.path.join(home, 'Documents'), os.path.join(home, 'OneDrive', 'Documents')]
+        out += [os.path.join(game, 'Recordings'), os.path.join(game, 'Replays'), game]
+        for d in docs:
+            out += [os.path.join(d, 'Tacview'), os.path.join(d, 'Tacview', 'Recordings')]
     out.append(os.path.join(HERE, 'samples'))
     return out
 
@@ -68,20 +108,7 @@ def custom_export_folder():
 def find_game(given=None):
     """The game's NuclearOption_Data folder: given, or in a Steam library."""
     cands = [given] if given else []
-    roots = [r'C:\Program Files (x86)\Steam', r'C:\Program Files\Steam']
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as k:
-            roots.insert(0, winreg.QueryValueEx(k, 'SteamPath')[0])
-    except OSError:
-        pass
-    for root in roots:
-        lib = os.path.join(root, 'steamapps', 'libraryfolders.vdf')
-        libs = [root]
-        if os.path.isfile(lib):
-            with open(lib, encoding='utf-8', errors='replace') as f:
-                libs += [p.replace('\\\\', '\\') for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
-        cands += [os.path.join(l, 'steamapps', 'common', 'Nuclear Option') for l in libs]
+    cands += [os.path.join(l, 'steamapps', 'common', 'Nuclear Option') for l in steam_libraries()]
     for c in cands:
         d = os.path.join(c, 'NuclearOption_Data')
         if os.path.isdir(d):
@@ -264,6 +291,32 @@ def make_handler(folders, game=None):
     return Handler
 
 
+def already_running(port):
+    """The address of an After Action already answering on this port, or None."""
+    import urllib.request
+    url = 'http://127.0.0.1:%d/' % port
+    try:
+        with urllib.request.urlopen(url + 'api/recordings', timeout=1.5) as r:
+            if 'recordings' in json.loads(r.read().decode('utf-8')):
+                return 'http://localhost:%d/' % port
+    except Exception:
+        pass
+    return None
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """Holds its port alone. Python's default lets a second copy share it on Windows
+    (SO_REUSEADDR means that there), and then both answer, at random."""
+    allow_reuse_address = os.name != 'nt'
+    daemon_threads = True
+
+    def server_bind(self):
+        if os.name == 'nt':
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_EXCLUSIVEADDRUSE', -5), 1)
+        super().server_bind()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--port', type=int, default=8790)
@@ -273,13 +326,28 @@ def main():
     args = ap.parse_args()
     folders = args.recordings + default_folders()
     game = find_game(args.game)
-    try:
-        srv = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(folders, game))
-    except OSError:
-        sys.exit('Port %d is in use. Is it already running? Try --port.' % args.port)
-    url = 'http://localhost:%d/' % args.port
+    # Already running? Then use that one rather than start a second.
+    running = already_running(args.port)
+    if running:
+        print('After Action is already running on %s' % running)
+        if args.open:
+            webbrowser.open(running)
+        return
+    # Port taken by something else? Try the next few.
+    srv, port = None, args.port
+    for port in range(args.port, args.port + 10):
+        try:
+            srv = Server(('127.0.0.1', port), make_handler(folders, game))
+            break
+        except OSError:
+            continue
+    if not srv:
+        sys.exit('Ports %d to %d are all in use. Try --port.' % (args.port, args.port + 9))
+    if port != args.port:
+        print('Port %d is in use, so using %d.' % (args.port, port))
+    url = 'http://localhost:%d/' % port
     print('After Action on %s  Ctrl+C to stop.' % url)
-    print('Game files: %s' % (game or 'not found (terrain needs --game)'))
+    print('Game files: %s' % (game or 'not found: use --game "<the Nuclear Option folder>", or Choose game folder in the page'))
     if args.open:
         webbrowser.open(url)
     try:
