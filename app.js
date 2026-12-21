@@ -1927,6 +1927,7 @@
 
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
+    if (Plan.presenting()) { Plan.key(e); return; }   // a plan presented as a briefing: its keys only
     if (Tools.key(e)) return;   // the tools' keys, and Esc while one is in use
     if (Plan.key(e)) return;    // planning: Esc stops placing, Delete removes the picked unit
     const k = e.key;

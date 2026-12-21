@@ -149,16 +149,19 @@
     tk.keys[id] = Object.assign(poseAt(tk, i), ch);
   }
   // the step on screen, by the time: a glide to the next (the units move), a jump back
-  let glide = 0;
+  // heading: the step a glide is on its way to, so a press during it counts on from there
+  let glide = 0, heading = -1;
+  const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth) {
     if (!plan) return;
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
-    cancelAnimationFrame(glide);
+    cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t;
-    const arrive = () => { app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     const t0 = performance.now(), dur = 2200;
+    heading = i;
     const go = (now) => {
       const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
       app.seek(from + (to - from) * e);
@@ -171,7 +174,7 @@
     plan.steps.splice(i + 1, 0, { id: 's' + newId(), title: '' });
     rebuild(); goStep(i + 1, false);
   }
-  const nextStep = () => goStep(cur() + 1, true);
+  const nextStep = () => goStep(aim() + 1, true);
   function delStep() {
     if (plan.steps.length < 2) return;
     const i = cur(), st = plan.steps[i], before = plan.steps[i - 1], after = plan.steps[i + 1];
@@ -279,7 +282,8 @@
   function leave(quietly) {
     if (!plan) return;
     save(true);
-    cancelAnimationFrame(glide);
+    cancelAnimationFrame(glide); heading = -1;
+    present(false);
     plan = null; placing = false;
     document.body.classList.remove('planning', 'stepped');
     $('planpanel').hidden = true; $('plcaption').hidden = true;
@@ -295,6 +299,7 @@
     const groups = [['unknown', 'UNKNOWN'], ['aircraft', 'AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
     el.innerHTML =
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
+      '<button id="pl-present" title="Present the plan as a briefing, full screen, from its first step: Space or → steps on, ← back, Esc ends">PRESENT</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
       '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
@@ -325,6 +330,7 @@
     $('pl-label').onchange = () => edit({ label: $('pl-label').value.trim() });
     $('pl-del').onclick = del;
     $('pl-last').onclick = toggleLast;
+    $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
@@ -376,7 +382,7 @@
         $('pl-phase').value = plan.steps[i].phase || '';
         $('pl-phase').placeholder = ph ? 'PHASE ' + ph.n + ': ' + ph.name.toUpperCase() + ' (NAME ONE TO START A NEW PHASE)' : 'PHASE: NAME ONE TO START IT HERE';
       }
-      caption(true);
+      caption(true); counter();
       $('pl-prev').disabled = i === 0; $('pl-delstep').disabled = plan.steps.length < 2;
       force = true;
     }
@@ -411,6 +417,7 @@
   }
   function click(e, unit) {
     if (!plan) return false;
+    if (presenting) return true;   // a briefing: the map pans and turns, nothing is picked or moved
     if (dragged) { dragged = false; return true; }
     if (placing && !unit) {
       const at = ll(e); if (!at) return true;
@@ -432,11 +439,11 @@
     c.addEventListener('mousedown', (e) => {
       // a token drags whether or not PLACE is on, and with the select tool; the drawing
       // tools keep their own drags
-      if (!plan || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
+      if (!plan || presenting || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
       const o = app.unitAt(e);
       if (!o || !o.planTok) return;
       // a drag moves it at the step on screen: its frame for that step
-      cancelAnimationFrame(glide);
+      cancelAnimationFrame(glide); heading = -1;
       const st = cur(), k = o.st.findIndex((t) => t === st * STEP);
       if (k < 0) return;
       app.setPlaying(false); app.seek(st * STEP);
@@ -474,16 +481,59 @@
   function cursor(unit) {
     if (!plan) return null;
     if (drag) return 'grabbing';
+    if (presenting) return 'default';
     if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
     return placing ? 'crosshair' : null;
   }
+  // ---------- presenting: the plan as a briefing, full screen ----------
+  // Only the map, the title, the caption and where the briefing has got to; the keys
+  // (or a presentation clicker's) step it, Esc ends it
+  let presenting = false, endTimer = 0;
+  function present(on) {
+    if (on === presenting || !plan) return;
+    presenting = on;
+    document.body.classList.toggle('presenting', on);
+    if (on) {
+      cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      goStep(0, false);
+      // how to drive it, for a few seconds
+      const h = $('plkeys'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+    } else {
+      $('plkeys').hidden = true; clearTimeout(endTimer);
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      sync(true);
+    }
+    counter(); mark();
+  }
+  // STEP 2 / 5, with a pip for each step, the phases' first ones taller
+  function counter() {
+    const el = $('plcount');
+    if (!el) return;
+    el.hidden = !presenting;
+    if (!presenting) return;
+    const i = cur(), n = plan.steps.length;
+    el.innerHTML = '<span>' + (i + 1 === n ? 'END · ' : '') + 'STEP ' + (i + 1) + ' / ' + n + '</span><i>' +
+      plan.steps.map((st, j) => '<b class="' + (j < i ? 'done' : j === i ? 'now' : '') + (st.phase ? ' ph' : '') + '"></b>').join('') + '</i>';
+  }
   function key(e) {
     if (!plan) return false;
+    if (presenting) {
+      const k = e.key;
+      if (k === 'Escape') present(false);
+      else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') goStep(aim() + 1, !e.shiftKey);
+      else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') goStep(aim() - 1, false);
+      else if (k === 'Home') goStep(0, false);
+      else if (k === 'End') goStep(plan.steps.length - 1, false);
+      else return true;   // nothing else while presenting: the tools' and the app's keys wait
+      e.preventDefault();
+      return true;
+    }
     if (e.key === 'Escape' && placing) { placing = false; mark(); return true; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && picked()) { del(); e.preventDefault(); return true; }
     // the steps: on, with the units moving to it, or back
-    if (e.key === '.' || e.key === ' ' || e.key === 'ArrowRight') { goStep(cur() + 1, !e.shiftKey); e.preventDefault(); return true; }
-    if (e.key === ',' || e.key === 'ArrowLeft') { goStep(cur() - 1, false); e.preventDefault(); return true; }
+    if (e.key === '.' || e.key === ' ' || e.key === 'ArrowRight') { goStep(aim() + 1, !e.shiftKey); e.preventDefault(); return true; }
+    if (e.key === ',' || e.key === 'ArrowLeft') { goStep(aim() - 1, false); e.preventDefault(); return true; }
     return false;
   }
 
@@ -591,9 +641,16 @@
     document.body.appendChild(pan);
     const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
     document.body.appendChild(cap);
+    const cnt = document.createElement('div'); cnt.id = 'plcount'; cnt.hidden = true;
+    document.body.appendChild(cnt);
+    const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
+    keys.textContent = 'SPACE OR → NEXT · ← BACK · ESC ENDS';
+    document.body.appendChild(keys);
+    // leaving full screen (the browser's own Esc) ends the briefing
+    document.addEventListener('fullscreenchange', () => { if (presenting && !document.fullscreenElement) present(false); });
     listen();
   }
-  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan,
+  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

@@ -144,6 +144,23 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #plcaption.in { animation: plcap .7s ease-out; }
 @keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } }
+/* presenting a plan: the map, the title, the caption and how far the briefing has got */
+body.presenting #status, body.presenting #gridref, body.presenting #roster, body.presenting #card, body.presenting #feed,
+body.presenting #bar, body.presenting #planpanel, body.presenting #toolrail, body.presenting #toolhint, body.presenting #brief,
+body.presenting #sub { display: none !important; }
+body.presenting #plcaption { bottom: 64px; }
+body.presenting #plcaption small { font-size: 14px; }
+body.presenting #plcaption b { font-size: 44px; }
+body.presenting #plcaption span { font-size: 15px; }
+#plcount { position: absolute; top: 18px; right: 22px; z-index: 6; text-align: right; pointer-events: none; text-shadow: 0 0 10px var(--bg); }
+#plcount span { display: block; font: 600 13px var(--head); letter-spacing: .3em; color: var(--ui-hi); }
+#plcount i { display: flex; gap: 4px; justify-content: flex-end; margin-top: 7px; align-items: flex-end; }
+#plcount i b { width: 14px; height: 3px; background: var(--dim); opacity: .6; }
+#plcount i b.ph { height: 7px; }
+#plcount i b.done { background: var(--ui); opacity: .9; }
+#plcount i b.now { background: var(--sel); opacity: 1; }
+#plkeys { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; font: 12px var(--font); letter-spacing: .14em; color: var(--ui); background: var(--panel); border: 1px solid var(--line); pointer-events: none; transition: opacity 1s; }
+#plkeys.gone { opacity: 0; }
 #ticks i.mine { top: 1px; height: 14px; opacity: 1; }
 #ticks i.you { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: 1; }
 /* a unit picked: its kills and losses stand out, the rest step back */

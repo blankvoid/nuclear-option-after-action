@@ -976,6 +976,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, tool: () => tool, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, toggleBrief, opts, show, lines: () => lines,
     touched: () => (touched && lines.includes(touched) && seen(touched) ? touched : null), saveLines: () => save(), stepChanged, objectives: () => objectives, mission: () => mission };
 })();

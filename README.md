@@ -85,6 +85,8 @@ Steps fall into **phases**: name one at a step and it runs until a later step st
 
 Lines, arrows and zones drawn at a step show from that step on. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
 
+**PRESENT** shows the plan as a briefing, full screen from its first step: just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
+
 Plans save in the browser as you go. **EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
 
 ## How kills are worked out
