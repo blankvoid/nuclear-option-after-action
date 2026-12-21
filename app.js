@@ -382,7 +382,7 @@
     const el = $('ckey'), on = !!(step && look.flat), sig = on ? step + '|' + state.look : '';
     if (sig === keySig) return;
     keySig = sig; el.hidden = !on;
-    if (on) el.innerHTML = '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span>';
+    if (on) el.innerHTML = '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span><span><i class="p">▲</i>SUMMIT, ITS HEIGHT</span>';
   }
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)

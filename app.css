@@ -70,6 +70,7 @@ body.bare #lookcard { display: none; }
 #ckey i.t { opacity: .7; }
 #ckey i.h { border-top-width: 3px; }
 #ckey i.s { border-top: 2px solid var(--coastc); }
+#ckey i.p { border: 0; height: auto; text-align: center; font-style: normal; font-size: 9px; line-height: 1; color: var(--ui-hi); }
 body.bare #ckey, body.presenting #ckey { display: none; }
 #gridref { position: absolute; right: 22px; bottom: 64px; z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
 body.bare #gridref { display: none; }

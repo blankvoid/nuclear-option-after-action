@@ -263,6 +263,42 @@
     return I;
   }
 
+  // Summits, as a map marks them: each grid point the highest within PEAK_R points
+  // (about 800 m) that stands at least PEAK_DROP m above the lowest ground within
+  // DROP_R points (about 2 km). Found once a map: [column, row, height, drop], the
+  // most prominent first, so where they crowd the lesser ones give way.
+  const PEAK_R = 10, DROP_R = 25, PEAK_DROP = 60, peaksOf = new WeakMap();
+  function summits(R) {
+    if (peaksOf.has(R)) return peaksOf.get(R);
+    const S = smooth(R), w = R.w, h = R.h, n = w * h;
+    // the most (or least) in a square about each point, a row then a column at a time,
+    // each line in blocks of the window's width (van Herk's way: three looks a point,
+    // however wide the window)
+    const line = (src, dst, o, st, len, r, most) => {
+      const k = 2 * r + 1, g = new Float32Array(len), hh = new Float32Array(len), best = most ? (x, y) => (x > y ? x : y) : (x, y) => (x < y ? x : y);
+      for (let i = 0; i < len; i++) g[i] = i % k ? best(g[i - 1], src[o + i * st]) : src[o + i * st];
+      for (let i = len - 1; i >= 0; i--) hh[i] = (i % k === k - 1 || i === len - 1) ? src[o + i * st] : best(hh[i + 1], src[o + i * st]);
+      for (let i = 0; i < len; i++) dst[o + i * st] = best(hh[Math.max(0, i - r)], g[Math.min(len - 1, i + r)]);
+    };
+    const filter = (src, r, most) => {
+      const A = new Float32Array(n), B = new Float32Array(n);
+      for (let y = 0; y < h; y++) line(src, A, y * w, 1, w, r, most);
+      for (let x = 0; x < w; x++) line(A, B, x, w, h, r, most);
+      return B;
+    };
+    const top = filter(S, PEAK_R, true), low = filter(S, DROP_R, false), out = [];
+    for (let i = 0; i < n; i++) {
+      const v = S[i];
+      if (v <= 30 || v < top[i] || v - low[i] < PEAK_DROP) continue;
+      const c = i % w, r = (i / w) | 0;
+      if (out.some((q) => Math.abs(q[0] - c) <= PEAK_R && Math.abs(q[1] - r) <= PEAK_R)) continue;   // one to a flat top
+      out.push([c, r, Math.round(R.heights[i]), v - low[i]]);
+    }
+    out.sort((a, b) => b[3] - a[3]);
+    peaksOf.set(R, out);
+    return out;
+  }
+
   // A small mark for each kind of target, in the look's own colours
   function glyph(ctx, kind, x, y) {
     ctx.beginPath();
@@ -691,6 +727,28 @@
         ctx.fillText(text, p[0], p[1] - 9);
       }
       ctx.textAlign = 'left';
+    }
+    // Summits: a small triangle and the height in metres. In the 2D looks, where the
+    // contours are for reading, as many as there's room for; tilted, fewer and fainter
+    if (R) {
+      const gap = look.flat ? 70 : 120, a = look.flat ? 0.95 : 0.7, placed = [];
+      ctx.save();
+      ctx.font = '600 10px ' + look.ui.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      for (const [c, r, hgt] of summits(R)) {
+        if (placed.length >= 40) break;
+        const p = P(lonOf(R, m, c), latOf(R, m, r), z(hgt));
+        if (!on(p) || p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > Hh) continue;
+        if (placed.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < gap)) continue;
+        const text = String(hgt), tw = ctx.measureText(text).width + 4;
+        if (!free(p[0] + 7 + tw / 2, p[1] + 1, tw)) continue;
+        take(p[0] + 7 + tw / 2, p[1] + 1, tw); placed.push(p);
+        ctx.beginPath(); ctx.moveTo(p[0], p[1] - 5); ctx.lineTo(p[0] + 4.5, p[1] + 3); ctx.lineTo(p[0] - 4.5, p[1] + 3); ctx.closePath();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = look.ui.bg; ctx.stroke();
+        ctx.fillStyle = rgba(hi, a); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeText(text, p[0] + 7, p[1] + 1);
+        ctx.fillStyle = rgba(hi, a * 0.9); ctx.fillText(text, p[0] + 7, p[1] + 1);
+      }
+      ctx.restore();
     }
     const t4 = performance.now();
     T.contours = t1 - t0; T.mesh = t2 - t1; T.grid = t3 - t2; T.rest = t4 - t3;
