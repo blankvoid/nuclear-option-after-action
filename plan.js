@@ -445,7 +445,7 @@
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
-      '<button id="pl-present" title="Present the plan as a briefing, full screen, from its first step: Space or → steps on, ← back, Esc ends">PRESENT</button>' +
+      '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
       '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
@@ -736,7 +736,7 @@
     if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
     return placing ? 'crosshair' : null;
   }
-  // ---------- presenting: the plan as a briefing, full screen ----------
+  // ---------- presenting: the plan as a briefing (F11, the browser's own, for full screen) ----------
   // Only the map, the title, the caption and where the briefing has got to; the keys
   // (or a presentation clicker's) step it, Esc ends it
   let presenting = false, endTimer = 0;
@@ -748,13 +748,11 @@
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
       cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
-      if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
       goStep(0, false);
       // how to drive it, for a few seconds
       const h = $('plkeys'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     } else {
       $('plkeys').hidden = true; clearTimeout(endTimer);
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       sync(true);
     }
     counter(); mark();
@@ -938,10 +936,8 @@
     const cnt = document.createElement('div'); cnt.id = 'plcount'; cnt.hidden = true;
     document.body.appendChild(cnt);
     const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
-    keys.textContent = 'SPACE OR → NEXT · ← BACK · ESC ENDS';
+    keys.textContent = 'SPACE OR → NEXT · ← BACK · F11 FULL SCREEN · ESC ENDS';
     document.body.appendChild(keys);
-    // leaving full screen (the browser's own Esc) ends the briefing
-    document.addEventListener('fullscreenchange', () => { if (presenting && !document.fullscreenElement) present(false); });
     listen();
   }
   window.Plan = { init, open, draw, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,

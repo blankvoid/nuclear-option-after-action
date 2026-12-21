@@ -87,7 +87,7 @@ Lines, arrows and zones drawn at a step show from that step on. An arrow is as w
 
 **FOR BDF** or **FOR PALA** briefs a plan for one side: its units are friendly and the enemy's hostile, as in a player's own recording, and the briefing (B) shows only that side's objectives.
 
-**PRESENT** shows the plan as a briefing, full screen from its first step: just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
+**PRESENT** shows the plan as a briefing from its first step (F11 makes it full screen): just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
 
 Plans save as you go. With the server running (`start.bat` or `start.sh`) each is a file in the project's `plans/` folder, its drawings with it, so it outlasts the browser: clearing its data, another browser, another port. The browser keeps a copy too, which is all there is without the server; plans kept only there are moved into `plans/` the next time PLAN opens with the server running. A plan deleted in PLAN goes to `plans/deleted/`.
 
