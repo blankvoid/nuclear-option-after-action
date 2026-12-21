@@ -77,19 +77,20 @@
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
-  // How much bigger than a fighter to draw an aircraft. The game's own table gives each
-  // a size: fighters and light jets are 16 to 27 m, the heavies (the Darkreach bomber,
-  // the Tarantula transport) 37 and more. Those get a larger token with a heavy's mark.
-  const HEAVY = 30;
-  function heavy(o) {
-    if (o._heavy === undefined) {
-      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o), st = n && Game.statsOf && Game.statsOf(n);
-      if (!Game.ready()) return false;   // (asked again once the game's table is read)
-      o._heavy = !!(st && st.size >= HEAVY);
+  // How much bigger than a fighter to draw an aircraft, by the hangar it would spawn
+  // from. The game's own table gives each a size: the small ones (Cricket, Compass,
+  // Chicane, Revoker, Vortex) are 16 to 20 m, the medium (Ifrit, Medusa) 24 to 27, the
+  // large (the Darkreach bomber, the Tarantula transport) 37 and more. A medium one is a
+  // touch bigger; a large one half as big again, with a heavy's mark.
+  const MEDIUM = 22, LARGE = 30, MID = 1.2, BIG = 1.5;
+  function sizeOf(o) {
+    if (o._k === undefined) {
+      if (!Game.ready()) return 1;   // (asked again once the game's table is read)
+      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o), st = n && Game.statsOf && Game.statsOf(n), m = (st && st.size) || 0;
+      o._k = m >= LARGE ? BIG : m >= MEDIUM ? MID : 1;
     }
-    return o._heavy;
+    return o._k;
   }
-  const BIG = 1.5;
 
   // The screen's colours, type and effects, from the look
   function styleScreen() {
@@ -578,7 +579,7 @@
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
-      const k = heavy(o) ? BIG : 1;
+      const k = sizeOf(o);
       if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground, k);
       else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
@@ -809,14 +810,14 @@
     }, k);
   }
   // The look's aircraft through at(), which takes its px (nose up) to the screen; k
-  // times the size. A heavy (k > 1) gets its mark: a filled shape a second outline
+  // times the size. A heavy (k at BIG) gets its mark: a filled shape a second outline
   // around it, and a line arrow a second head behind the first, like a rank chevron.
   function aircraft(at, k) {
     const shape = SHAPES[look.air] || SHAPES.chevron;
     const trace = (pts, m, dy = 0) => pts.forEach((v, i) => { const p = at([v[0] * m, v[1] * m + dy]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (shape.fill) {
       ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
-      if (k > 1) {
+      if (k >= BIG) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
         ctx.lineWidth = 1.2; ctx.globalAlpha = a * 0.6;
         ctx.beginPath(); trace(shape.fill, k * 1.45); ctx.closePath(); ctx.stroke();
@@ -826,7 +827,7 @@
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (const line of shape.lines) trace(line, k);
-      if (k > 1) trace(shape.lines[1], k, 5 * k);   // the head again, behind
+      if (k >= BIG) trace(shape.lines[1], k, 5 * k);   // the head again, behind
       ctx.stroke();
     }
   }
