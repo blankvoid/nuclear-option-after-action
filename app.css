@@ -228,6 +228,14 @@ body.presenting #plcaption span { font-size: 15px; }
 #files li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #files li small { color: var(--dim); white-space: nowrap; }
 #files li.empty { cursor: default; color: var(--dim); }
+/* a recording in its player's side's colour (once opened here), a plan in the side it's for;
+   an unfinished recording hatched, whichever side */
+#files li.sided, #planpick .plist li[data-side] { border-left: 4px solid var(--row); padding-left: 8px; }
+#files li.sided span, #planpick .plist li[data-side] span { color: var(--row); }
+#files li.unfinished { border-style: dashed; border-left: 1px dashed var(--line); padding-left: 16px;
+  background: repeating-linear-gradient(135deg, var(--ui-hi) 0 3px, transparent 3px 7px) left / 6px 100% no-repeat; }
+#files li.unfinished.sided { border-left: 4px solid var(--row); background-position: 4px 0; }
+#files li.unfinished small { color: var(--ui-hi); }
 .row { display: flex; gap: 10px; }
 
 #drop { position: absolute; inset: 20px; z-index: 11; border: 2px dashed var(--ui); display: flex; align-items: center; justify-content: center;

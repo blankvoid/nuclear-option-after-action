@@ -1068,6 +1068,9 @@
     catch (e) { setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     await openRec(rec, label);
+    // the player's side, kept for the list of recordings (which can't tell without reading one)
+    const sides = store.get('recSides', {});
+    if (sides[f.name] !== (rec.friendly || '')) { sides[f.name] = rec.friendly || ''; store.set('recSides', sides); }
   }
 
   // Who fired each weapon, and who killed whom. A recording may say neither:
@@ -2104,9 +2107,14 @@
       li.textContent = l.offline ? 'No server: open a file instead, or start it with python server.py.' : 'No recordings found yet.';
       ul.appendChild(li);
     }
+    // each in its player's side's colour, once it's been opened here; unfinished ones hatched
+    const sides = store.get('recSides', {});
     for (const f of l.recordings) {
       const li = document.createElement('li');
       li.innerHTML = '<span></span><small></small>';
+      const side = sides[f.name];
+      if (side) { li.classList.add('sided'); li.style.setProperty('--row', 'var(--' + side + ')'); }
+      if (f.unfinished) li.classList.add('unfinished');
       li.firstChild.textContent = f.name;
       li.lastChild.textContent = new Date(f.modified * 1000).toLocaleString() + ' · ' + (f.size / 1048576).toFixed(1) + ' MB' +
         (f.unfinished ? ' · UNFINISHED: THE GAME DIDN\'T CLOSE IT' : '');

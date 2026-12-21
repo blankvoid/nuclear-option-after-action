@@ -843,6 +843,8 @@
   }
 
   // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
+  // a plan briefed for a side, in that side's colour
+  const rowSide = (p) => (FACTION[p.side] ? ' data-side style="--row: var(--' + FACTION[p.side].toLowerCase() + ')"' : '');
   function yours(local, d, mapName) {
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const side = { Boscali: 'FOR BDF · ', Primeva: 'FOR PALA · ' };
@@ -852,9 +854,9 @@
     const when = (m) => { const t = new Date(m); return isNaN(t) ? '' : ' · ' + t.toLocaleString(); };
     return (list.length ? '<h2 class="sub">YOUR PLANS</h2>' +
       '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
-      '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
+      '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
-      (d && d.demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + d.demos.map((p) => '<li data-demo="' + esc(p.file) + '"><span>' + esc(p.title) + '</span><small>' +
+      (d && d.demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + d.demos.map((p) => '<li data-demo="' + esc(p.file) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS</small></li>').join('') + '</ul>' : '');
   }
 
