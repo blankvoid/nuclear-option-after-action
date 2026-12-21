@@ -744,6 +744,8 @@
     if (on === presenting || !plan) return;
     presenting = on;
     document.body.classList.toggle('presenting', on);
+    // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
+    if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
       cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
       if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
