@@ -75,6 +75,17 @@ body.bare #gridref { display: none; }
 #roster h3.shut::before { content: '▸ '; }
 #roster.off, #roster:empty { display: none; }
 #roster h3 { margin: 10px 12px 4px; font: 600 12px var(--head); letter-spacing: .16em; }
+/* the emblems (emblems.js): in the colour of what they sit in */
+.emb { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; }
+#roster h3 { display: flex; align-items: center; gap: 4px; }
+#roster h3 .emb { margin-left: auto; width: 14px; height: 14px; }
+#card .emb.maker { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
+#headmark:empty { display: none; }
+#head.marked { padding-left: 62px; }
+#headmark { position: absolute; left: 0; top: 4px; width: 50px; height: 50px; color: var(--ui-hi); filter: drop-shadow(0 0 8px var(--bg)); }
+#headmark .emb { width: 50px; height: 50px; }
+#brief .for { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font: 600 12px var(--head); letter-spacing: .16em; color: var(--blue); }
+#brief .for .emb { width: 22px; height: 22px; }
 #roster h3.blue { color: var(--blue); } #roster h3.red { color: var(--red); }
 #roster h3.green { color: var(--green); } #roster h3.orange { color: var(--orange); } #roster h3.violet { color: var(--violet); } #roster h3.neutral { color: var(--neutral); }
 #roster div.u.you span:first-child::after { content: ' ◀ YOU'; color: var(--ui-hi); }

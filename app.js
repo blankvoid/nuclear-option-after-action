@@ -1001,6 +1001,7 @@
     state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : rec.start; state.follow = false;
     state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
     $('title').textContent = rec.title.toUpperCase();
+    headMark();
     const bits = [];
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
     if (rec.meta.Author) bits.push(rec.meta.Author);
@@ -1131,11 +1132,25 @@
     const mine = (rec.meta.Author && rec.pilots.get(rec.meta.Author)) || (rec.pilots.size === 1 ? [...rec.pilots.values()][0] : null);
     rec.you = mine;
     rec.player = mine ? mine.lives[0] : null;
-    const friendly = rec.player ? rec.player.side : null;
+    // whose side the replay is seen from: the player's, or the side a plan is briefed for
+    const friendly = rec.player ? rec.player.side : rec.forSide || null;
+    rec.friendly = friendly;
     for (const o of rec.objects) {
       o.disp = !friendly || o.side === 'neutral' || o.side === 'green' ? o.side : (o.side === friendly ? 'blue' : 'red');
     }
   }
+
+  // The emblem of the side the replay is seen from, by the title: a player's recording,
+  // or a plan briefed for a side
+  function headMark() {
+    let el = $('headmark');
+    if (!el) { el = document.createElement('div'); el.id = 'headmark'; $('head').prepend(el); }
+    const k = state.rec && state.rec.friendly && Emblems.ofSide(state.rec.friendly);
+    el.innerHTML = k ? Emblems.html(k) : '';
+    $('head').classList.toggle('marked', !!el.innerHTML);
+  }
+  // Built in Kramenka (the KR- types). Only PALA flies them with the maker's mark still on
+  const kramenka = (o) => /^KR-/i.test(shownName(o) || '');
 
   // ---------- roster, ticks, feed, card ----------
   const SIDE_ORDER = ['blue', 'red', 'orange', 'violet', 'green', 'neutral'];
@@ -1161,8 +1176,11 @@
       const ai = us.filter((o) => !o.pilot).sort((a, b) => (KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || a.name.localeCompare(b.name));
       const h = document.createElement('h3'); h.className = us[0].disp || side;
       const sideName = (us.find((o) => o.props.Coalition) || {}).props;
-      const friend = rec.player ? (side === rec.player.side ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
-      h.textContent = ((sideName && sideName.Coalition) || side).toUpperCase() + friend;
+      const friend = rec.friendly ? (side === rec.friendly ? ' · FRIENDLY' : (us[0].disp === 'red' ? ' · HOSTILE' : '')) : '';
+      // its text in a span of its own (the count rewrites it), then the side's mark once it's drawn
+      const title = ((sideName && sideName.Coalition) || Emblems.short(Emblems.ofSide(side)) || side).toUpperCase() + friend;   // BDF and PALA, not the game's colour names
+      h.innerHTML = '<span></span>' + Emblems.html(Emblems.ofSide(side));
+      h.firstChild.textContent = title;
       el.appendChild(h);
       // everything under the heading, so the heading can fold it
       const wrap = document.createElement('div'); el.appendChild(wrap);
@@ -1183,7 +1201,7 @@
         rows.push(row);
         return row;
       };
-      const group = { box, h, rows: [], title: h.textContent };
+      const group = { box, h, rows: [], title };
       for (const p of pilots) group.rows.push(add(p.lives[0], p));
       // A big multiplayer map has hundreds of vehicles: past 25, they're one line
       const ground = ai.filter((o) => o.kind === 'ground');
@@ -1250,7 +1268,7 @@
       const fresh = dead.filter((r) => t - r.o.destroyedAt <= LOST_AFTER), old = dead.filter((r) => !fresh.includes(r));
       const order = shown.filter((r) => !r.ai).concat(shown.filter((r) => r.ai && r.st !== 'dead'), g.open ? dead : fresh);
       const up = shown.filter((r) => r.st === 'up').length;
-      g.h.textContent = g.title + ' · ' + up + ' UP' + (dead.length ? ' · ' + dead.length + ' LOST' : '');
+      g.h.firstChild.textContent = g.title + ' · ' + up + ' UP' + (dead.length ? ' · ' + dead.length + ' LOST' : '');
       if (!g.lost) {
         g.lost = document.createElement('div'); g.lost.className = 'u more lost';
         g.lost.innerHTML = '<span></span><small></small>';
@@ -1338,6 +1356,7 @@
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
     const rows = [['TYPE', shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
+    if (kramenka(o)) rows.push(['MAKER', 'KRAMENKA · UNDER LICENCE']);
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
     const back = next ? ' · BACK ' + fmtT(next.t0 - state.rec.start) : '';
@@ -1379,7 +1398,11 @@
       (state.follow ? '<div class="follow">FOLLOWING · ESC TO STOP</div>' : '<div class="k" style="width:auto">F TO FOLLOW</div>');
     el.querySelector('.n').textContent = label(o).toUpperCase();
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
-    rows.filter((r) => r[1]).forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = String(r[1]).toUpperCase(); });
+    rows.filter((r) => r[1]).forEach((r, i) => {
+      ks[i].textContent = r[0]; vs[i].textContent = String(r[1]).toUpperCase();
+      // PALA leaves the maker's plate on; the BDF paints over it
+      if (r[0] === 'MAKER' && o.side === 'orange') { vs[i].insertAdjacentHTML('afterbegin', Emblems.html('kramenka', 'maker')); const m = vs[i].querySelector('.emb'); if (m) m.style.color = 'var(--' + (o.disp || o.side) + ')'; }
+    });
     if (markable(o) && !isYou(o) && state.rec.you) {   // make them your wingman (or not)
       const k = memberOf(o), who = memberName(o);
       const w = document.createElement('div'); w.className = 'lives';
@@ -1839,6 +1862,9 @@
   $('helpbtn').onclick = (e) => { closeMenus(); $('help').hidden = !$('help').hidden; e.currentTarget.blur(); };
 
   // The mission and the tools for looking at a fight (tools.js)
+  // the marks: once they're in, the list, the title and the card show them
+  Emblems.load();
+  Emblems.ready(() => { if (state.rec) { buildRoster(); headMark(); lastCard = -1; } });
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, selectBox, toggleGroup, unitAt,

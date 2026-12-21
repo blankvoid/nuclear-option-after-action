@@ -36,7 +36,7 @@ No recordings yet? **DEMO** in the list opens a made-up four-minute fight.
 - **See it your way:** seven looks (**M**), three ground styles (**G**: contours, wireframe, the game's map picture), and the game's own map grid.
 - **Who shot whom:** kill feed, kill marks on the timeline, a card per unit, and a debrief scoreboard (**Q**).
 - **Mark your people:** right-click a player for your squadron; **MAKE WINGMAN** on their card keeps a range line to them.
-- **Tools** (left edge): box-select groups, measure, draw lines, arrows and zones, range rings, radar and visual ranges, and the mission's briefing with its objectives.
+- **Tools** (left edge): box-select groups, measure, draw lines, arrows and zones, range rings, radar and visual ranges, and the mission's briefing with its objectives (in your own recording, your side's: the enemy's show only when you ask).
 - **Plan** (**J**): see below.
 
 New here? A short tour runs the first time; **?** → **TAKE THE TOUR** runs it again.
@@ -85,6 +85,8 @@ Steps fall into **phases**: name one at a step and it runs until a later step st
 
 Lines, arrows and zones drawn at a step show from that step on. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
 
+**FOR BDF** or **FOR PALA** briefs a plan for one side: its units are friendly and the enemy's hostile, as in a player's own recording, and the briefing (B) shows only that side's objectives.
+
 **PRESENT** shows the plan as a briefing, full screen from its first step: just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
 
 Plans save in the browser as you go. **EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
@@ -114,6 +116,7 @@ Don't commit an old `terrain/` folder if one is lying around (git ignores it): i
 | `wire.js`, `looks.js` | Draw the ground, grid and targets; the looks |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
+| `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `tools/make_demo.py` | Writes the demo recording, `samples/demo-glass-anvil.zip.acmi` |
 
 ## Not yet

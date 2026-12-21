@@ -16,6 +16,10 @@
   // Which side each of the game's factions flies for, in a recording's colours
   // (checked against both test recordings: every mission unit started where it says)
   const FACTION_SIDE = { Boscali: 'violet', Primeva: 'orange' };
+  // The side the briefing is for: a player's (their recording) or a plan's chosen side.
+  // It shows that side's objectives; the enemy's, like the hidden ones, only when asked
+  let briefFor = null;
+  const enemyOf = (ob) => !!briefFor && !!ob.faction && ob.faction !== briefFor;
   const PLUMBING = new Set(['None', 'WaitSeconds', 'CompleteOtherObjective', 'DialogueBox']);
 
   let app = null;          // { map, state, store, colorOf(side), fmt*, select, gh, heightE, shownName, ... }
@@ -160,7 +164,8 @@
       }
     }
     // shown ones first, then yours (the recording's author's side) before theirs
-    const mine = rec.player ? Object.keys(FACTION_SIDE).find((f) => FACTION_SIDE[f] === rec.player.side) : null;
+    const mine = rec.friendly ? Object.keys(FACTION_SIDE).find((f) => FACTION_SIDE[f] === rec.friendly) || null : null;
+    briefFor = mine;
     const rank = (o) => (o.hidden ? 4 : 0) + (o.faction === mine ? 0 : o.faction ? 2 : 1);
     objectives.sort((a, b) => rank(a) - rank(b));
     bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, faction: b.faction, name: b.name, capturable: b.capturable }));
@@ -208,9 +213,12 @@
     if (e.cloud) bits.push('CLOUD ' + app.fmtAlt(e.cloud).toUpperCase());
     if (e.wind) bits.push('WIND ' + String(Math.round(e.windFrom || 0)).padStart(3, '0') + '° ' + (app.state.imperial ? Math.round(e.wind * 1.94384) + ' KT' : Math.round(e.wind) + ' M/S'));
     else bits.push('NO WIND');
-    const list = objectives.filter((o) => show.hidden || !o.hidden);
+    const list = objectives.filter((o) => show.hidden || (!o.hidden && !enemyOf(o)));
+    const theirs = show.hidden ? 0 : objectives.filter((o) => !o.hidden && enemyOf(o)).length;
+    const mark = briefFor && Emblems.html(Emblems.ofSide(FACTION_SIDE[briefFor]));
     el.innerHTML =
       '<h2>MISSION // ' + esc(mission.name.toUpperCase()) + '</h2>' +
+      (briefFor ? '<div class="for">' + (mark || '') + '<span>' + esc(Emblems.name(Emblems.ofSide(FACTION_SIDE[briefFor])) || briefFor.toUpperCase()) + ' · YOUR BRIEFING</span></div>' : '') +
       '<div class="cond">' + bits.join(' · ') + '</div>' +
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
@@ -218,7 +226,8 @@
         esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
         '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
-      '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', 'HIDDEN ONES']]
+      (theirs ? '<p class="src">+ ' + theirs + ' OF THE ENEMY\'S, NOT IN YOUR BRIEFING: TICK ' + 'HIDDEN AND THE ENEMY\'S TO SEE THEM.</p>' : '') +
+      '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', briefFor ? 'HIDDEN AND THE ENEMY\'S' : 'HIDDEN ONES']]
         .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + ((k === 'hidden' ? show[k] : at(k, show[k])) ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
       (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
       (mission.messages.length ? '<details><summary>MESSAGES THE MISSION CAN SHOW (' + mission.messages.length + ')</summary><ul>' + mission.messages.slice(0, 80).map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></details>' : '') +
@@ -625,6 +634,7 @@
     if (at('routes', show.routes)) {
       ctx.setLineDash([2, 5]); ctx.lineWidth = 1;
       for (const r of routes) {
+        if (enemyOf(r) && !show.hidden) continue;   // the enemy's routes aren't in your briefing
         ctx.strokeStyle = factionColour(r.faction); ctx.globalAlpha = 0.45;
         ctx.beginPath(); groundPath(env, r.pts); ctx.stroke();
         for (const p of r.pts.slice(1)) { const s = P(p[0], p[1], gz(env, p[0], p[1])); if (s[2]) { ctx.beginPath(); ctx.arc(s[0], s[1], 2, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); } }
@@ -642,7 +652,7 @@
     if (at('objectives', show.objectives)) {
       const zoom = env.map.getZoom();
       for (const ob of objectives) {
-        if (ob.hidden && !show.hidden) continue;
+        if ((ob.hidden || enemyOf(ob)) && !show.hidden) continue;
         const col = factionColour(ob.faction);
         let first = null;
         for (const s of ob.spots) {

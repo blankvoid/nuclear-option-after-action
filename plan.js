@@ -256,6 +256,8 @@
     plan = p;
     for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
     plan = prev;
+    // briefed for a side: seen from it, as a player's recording is (theirs red, yours blue)
+    rec.forSide = FACTION[p.side] ? FACTION[p.side].toLowerCase() : null;
     rec.steps = p.steps.map((st, i) => { const ph = phaseAt(i, p); return { t: i * STEP, title: st.title, phase: st.phase ? ph : null }; });
     return rec;
   }
@@ -299,6 +301,8 @@
     const groups = [['unknown', 'UNKNOWN'], ['aircraft', 'AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
     el.innerHTML =
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
+      '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
+        '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
       '<button id="pl-present" title="Present the plan as a briefing, full screen, from its first step: Space or → steps on, ← back, Esc ends">PRESENT</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
       '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
@@ -331,6 +335,8 @@
     $('pl-del').onclick = del;
     $('pl-last').onclick = toggleLast;
     $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
+    $('pl-for').value = plan.side || '';
+    $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); };
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
