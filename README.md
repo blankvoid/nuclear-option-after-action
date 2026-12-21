@@ -113,3 +113,5 @@ Don't commit an old `terrain/` folder if one is lying around (git ignores it): i
 ## Licence
 
 MIT, see `LICENSE`. MapLibre and the fonts in `vendor/` keep their own licences.
+
+Built with AI help: the code was written with Claude Code, with a human directing the work and testing it against real recordings.
