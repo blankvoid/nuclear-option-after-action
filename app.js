@@ -1455,6 +1455,7 @@
       $('elapsed').textContent = fmtT(state.t - rec.start);
       $('zulu').textContent = zulu(state.t);
       timed('roster', updateRoster); timed('feed', updateFeed); markTicks();
+      if (!$('debrief').hidden && Math.floor(state.t) !== debriefAt) updateDebrief();
       const ck = Math.floor(state.t * 4);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
     }
@@ -1472,6 +1473,47 @@
     state.t = Math.max(state.rec.start, Math.min(state.rec.end, t));
     lastCard = -1;
   }
+  // ---------- the debrief (Q): every pilot's score up to now ----------
+  let debriefAt = null;
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function toggleDebrief() {
+    if (!state.rec) return;
+    $('debrief').hidden = !$('debrief').hidden;
+    if (!$('debrief').hidden) updateDebrief();
+  }
+  function updateDebrief() {
+    const rec = state.rec, t = state.t, el = $('debrief');
+    debriefAt = Math.floor(t);
+    const air = (o) => o.kind === 'air' || o.kind === 'heli';
+    const rows = [...rec.pilots.values()].map((p) => {
+      const ks = rec.kills.filter((k) => k.t <= t && k.shooter && k.shooter.pilot === p && k.victim.pilot !== p);
+      const fired = (rec.fired.get(p) || []).filter((f) => f.t <= t);
+      const o = lifeAt(p, t);
+      return {
+        p, o, side: o.side,
+        air: ks.filter((k) => air(k.victim)).length, ground: ks.filter((k) => !air(k.victim)).length,
+        lost: p.lives.filter((l) => l.destroyedAt !== null && l.destroyedAt <= t).length,
+        fired: fired.length, hit: fired.filter((f) => f.at <= t).length,
+      };
+    });
+    const sides = SIDE_ORDER.filter((s) => rows.some((r) => r.side === s));
+    if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));
+    const n = (v) => v ? String(v) : '<span class="none">·</span>';
+    let html = '<h2>DEBRIEF</h2><div class="when">SO FAR: ' + fmtT(t - rec.start) + ' OF ' + fmtT(rec.end - rec.start) + ' · Q OR ESC TO CLOSE</div>' +
+      '<table><tr><th>PILOT</th><th>AIR KILLS</th><th>GROUND KILLS</th><th>LOST</th><th>FIRED</th><th>HIT</th><th>HIT RATE</th></tr>';
+    for (const side of sides) {
+      const rs = rows.filter((r) => r.side === side).sort((a, b) => (b.air + b.ground) - (a.air + a.ground) || a.lost - b.lost || a.p.name.localeCompare(b.p.name));
+      const coal = (rec.objects.find((o) => o.side === side && o.props.Coalition) || {}).props;
+      html += '<tr class="side"><td colspan="7">' + esc(((coal && coal.Coalition) || side).toUpperCase()) + '</td></tr>';
+      for (const r of rs) {
+        html += '<tr class="p' + (r.p === rec.you ? ' you' : '') + '" data-n="' + esc(r.p.name) + '" style="color:' + sideColor(r.o) + '"><td>' + esc(r.p.name) + '</td><td>' + n(r.air) + '</td><td>' + n(r.ground) + '</td><td>' + n(r.lost) +
+          '</td><td>' + n(r.fired) + '</td><td>' + n(r.hit) + '</td><td>' + (r.fired ? Math.round(r.hit / r.fired * 100) + '%' : n(0)) + '</td></tr>';
+      }
+    }
+    el.innerHTML = html + '</table>';
+    for (const tr of el.querySelectorAll('tr.p')) tr.onclick = () => select(lifeAt(rec.pilots.get(tr.dataset.n), state.t), true);
+  }
+
   // , and . step to the kill before or after now, landing a few seconds ahead of it so
   // it plays out; with Shift, only the selected unit's (or pilot's) kills and losses
   const KILL_LEAD = 4;
@@ -1613,7 +1655,7 @@
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) $('debrief').hidden = true; else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if ((k === 't' || k === 'T') && !look.flat) { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
     else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); setStatus(); }
     else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
@@ -1627,6 +1669,7 @@
     else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
     else if (k === 'o' || k === 'O') showPicker();
+    else if (k === 'q' || k === 'Q') toggleDebrief();
     else if (k === 'h' || k === 'H') document.body.classList.toggle('bare');
     else if (k === '.' || k === '>') stepKill(1, e.shiftKey || k === '>');
     else if (k === ',' || k === '<') stepKill(-1, e.shiftKey || k === '<');

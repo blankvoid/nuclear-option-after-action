@@ -16,7 +16,7 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 /* a look change: the old look's picture, fading out over the new */
 #fade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; opacity: 0; }
 /* and the panels' colours glide to the new look's */
-#head *, #status, #status *, #roster, #roster *, #card, #card *, #feed li, #bar, #bar *, #gridref, #help, #help * {
+#head *, #status, #status *, #roster, #roster *, #card, #card *, #feed li, #bar, #bar *, #gridref, #help, #help *, #debrief, #debrief * {
   transition: color .8s, background-color .8s, border-color .8s, box-shadow .8s, text-shadow .8s;
 }
 #groundcv { pointer-events: none; z-index: 1; }
@@ -121,7 +121,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #north svg { transition: none; }
 
 #picker { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
-#picker[hidden], #drop[hidden], #help[hidden], #card[hidden] { display: none; }
+#picker[hidden], #drop[hidden], #help[hidden], #card[hidden], #debrief[hidden] { display: none; }
 #picker .inner { width: min(640px, 90vw); max-height: 80vh; overflow: auto; padding: 18px 22px; }
 #picker h2, #help h2 { margin: 0 0 8px; color: var(--ui-hi); font-size: 20px; }
 #picker h2.sub { margin-top: 18px; font-size: 15px; }
@@ -140,6 +140,19 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #help { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; padding: 16px 22px; max-height: calc(100vh - 120px); overflow-y: auto; }
 #help td { padding: 2px 14px 2px 0; }
 #help td:first-child { color: var(--ui-hi); }
+/* the debrief: a scoreboard, so far */
+#debrief { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; padding: 16px 22px; max-height: calc(100vh - 160px); overflow-y: auto; }
+#debrief h2 { margin: 0 0 2px; color: var(--ui-hi); font-size: 20px; }
+#debrief .when { color: var(--dim); margin-bottom: 10px; }
+#debrief table { border-collapse: collapse; }
+#debrief th { color: var(--dim); font-weight: normal; text-align: right; padding: 2px 0 6px 18px; }
+#debrief th:first-child, #debrief td:first-child { text-align: left; padding-left: 0; }
+#debrief td { text-align: right; padding: 3px 0 3px 18px; font-variant-numeric: tabular-nums; }
+#debrief tr.p { cursor: pointer; }
+#debrief tr.p:hover td { background: var(--wash-hi); }
+#debrief tr.side td { color: var(--ui-hi); padding-top: 10px; }
+#debrief tr.you td:first-child::after { content: ' ◀'; }
+#debrief td.none { color: var(--dim); }
 #sens-row { display: flex; align-items: center; gap: 10px; color: var(--ui); }
 #sens { flex: 1; min-width: 140px; accent-color: var(--ui-hi); }
 #sens-v { width: 44px; text-align: right; color: var(--ui-hi); }
