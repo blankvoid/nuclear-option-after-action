@@ -743,6 +743,7 @@
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
     for (const f of labels) f();
     timed('tools', () => Tools.draw(env, false));
+    Plan.draw(env);   // (a picked unit's way into this step, in a plan)
   }
 
   // The ground's height under something flying: its altitude less its height above

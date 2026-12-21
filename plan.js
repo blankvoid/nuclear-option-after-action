@@ -230,6 +230,32 @@
     for (let j = f + 1; j <= i; j++) { const k = tk.keys && tk.keys[plan.steps[j].id]; if (k) Object.assign(out, k); }
     return out;
   }
+  // The way a unit goes into step i from where it stood at the step before: straight, or
+  // bent (tk.bend[step id] = [along, across]: where its handle is, as fractions of the
+  // move, across to the left). It passes through the handle; null when it doesn't move
+  function routeOf(tk, i) {
+    if (!plan || i <= fromIdx(tk) || i > untilIdx(tk)) return null;
+    const A = poseAt(tk, i - 1), B = poseAt(tk, i);
+    if (!A || !B) return null;
+    const dx = B.lon - A.lon, dy = B.lat - A.lat;
+    if (Math.hypot(dx, dy) * DEG < 200) return null;
+    const b = tk.bend && tk.bend[plan.steps[i].id], u = b ? b[0] : 0.5, v = b ? b[1] : 0;
+    const H = [A.lon + dx * u - dy * v, A.lat + dy * u + dx * v];
+    const C = [2 * H[0] - (A.lon + B.lon) / 2, 2 * H[1] - (A.lat + B.lat) / 2];   // (the curve's control point, so it passes through H)
+    const pts = [];
+    for (let k = 0; k <= 48; k++) { const t = k / 48, a = (1 - t) * (1 - t), c = 2 * t * (1 - t), d = t * t; pts.push([a * A.lon + c * C[0] + d * B.lon, a * A.lat + c * C[1] + d * B.lat]); }
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    return { A, B, H, bent: !!b, pts, cum };
+  }
+  // the spot f of the way along a route (by distance), and the heading there
+  function along(r, f) {
+    const L = r.cum[r.cum.length - 1], d = Math.max(0, Math.min(1, f)) * L;
+    let k = 1;
+    while (k < r.cum.length - 1 && r.cum[k] < d) k++;
+    const a = r.pts[k - 1], b = r.pts[k], g = (d - r.cum[k - 1]) / ((r.cum[k] - r.cum[k - 1]) || 1);
+    return { lon: a[0] + (b[0] - a[0]) * g, lat: a[1] + (b[1] - a[1]) * g, hdg: Math.round((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360) };
+  }
   // a change to where it stands, at the step on screen
   function setPose(tk, ch, i = cur()) {
     if (i <= fromIdx(tk)) { if (ch.agl !== undefined) delete tk.msl; Object.assign(tk, ch); return; }
@@ -340,13 +366,16 @@
         const ty = typeOf(tk.type), id = (i + 1).toString(16), [alt, agl] = altOf(tk, at, si);
         put(si * STEP, id + ',T=' + at.lon.toFixed(7) + '|' + at.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (at.hdg || 0) +
           (si === fromIdx(tk) ? ',Type=' + ACMI_TYPE[ty.cat] + ',Name=' + esc(tk.type) + ',Color=' + tk.side + (tk.label ? ',CallSign=' + esc(tk.label) : '') : '') + ',AGL=' + agl.toFixed(1));
-        const nx = si + 1 < p.steps.length && si + 1 <= untilIdx(tk) ? poseAt(tk, si + 1) : null;
-        if (!nx) return;
-        const dx = nx.lon - at.lon, dy = nx.lat - at.lat;
-        if (Math.hypot(dx, dy) * DEG < 200) return;   // (staying put: no turning)
-        const brg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360), [alt2, agl2] = altOf(tk, nx, si + 1);
-        for (const f of [TURN / STEP, 1 - TURN / STEP]) {
-          put(si * STEP + f * STEP, id + ',T=' + (at.lon + dx * f).toFixed(7) + '|' + (at.lat + dy * f).toFixed(7) + '|' + (alt + (alt2 - alt) * f).toFixed(1) + '|0|0|' + brg + ',AGL=' + (agl + (agl2 - agl) * f).toFixed(1));
+        const r = si + 1 < p.steps.length ? routeOf(tk, si + 1) : null;
+        if (!r) return;   // (staying put: no turning)
+        const [alt2, agl2] = altOf(tk, r.B, si + 1);
+        // along a straight way the two turns are enough; a bent one, every few seconds, facing along it
+        const fs = [TURN / STEP];
+        if (r.bent) for (let t = TURN + 3; t < STEP - TURN; t += 3) fs.push(t / STEP);
+        fs.push(1 - TURN / STEP);
+        for (const f of fs) {
+          const q = along(r, f);
+          put(si * STEP + f * STEP, id + ',T=' + q.lon.toFixed(7) + '|' + q.lat.toFixed(7) + '|' + (alt + (alt2 - alt) * f).toFixed(1) + '|0|0|' + q.hdg + ',AGL=' + (agl + (agl2 - agl) * f).toFixed(1));
         }
       });
     });
@@ -555,10 +584,28 @@
   }
   function listen() {
     const c = app.map.getCanvasContainer();
+    c.addEventListener('dblclick', (e) => {   // the route handle, double-clicked: straight again
+      if (!plan || presenting || !handle) return;
+      const r = app.map.getCanvas().getBoundingClientRect();
+      if (!nearHandle(e.clientX - r.left, e.clientY - r.top)) return;
+      const { tk, i } = handle;
+      e.preventDefault(); e.stopPropagation();
+      if (!tk.bend || !tk.bend[plan.steps[i].id]) return;
+      straighten(tk, i); faceAlong(tk, i); rebuild();
+    }, true);
     c.addEventListener('mousedown', (e) => {
       // a token drags whether or not PLACE is on, and with the select tool; the drawing
       // tools keep their own drags
       if (!plan || presenting || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
+      {   // the picked unit's route handle, first: bending its way into this step
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        if (nearHandle(x, y)) {
+          const { tk, i, z } = handle;
+          bendDrag = { tk, i, z, moved: false, dx: handle.x - x, dy: handle.y - y };   // (held at its height as it's dragged)
+          app.setPlaying(false);
+          e.preventDefault(); e.stopPropagation(); return;
+        }
+      }
       const o = app.unitAt(e);
       if (!o || !o.planTok) return;
       // a drag moves it at the step on screen: its frame for that step
@@ -573,6 +620,15 @@
       e.preventDefault(); e.stopPropagation();
     }, true);
     addEventListener('mousemove', (e) => {
+      if (plan) {
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        overHandle = !!nearHandle(x, y);
+        if (bendDrag) {
+          const g = atHeight(x + bendDrag.dx, y + bendDrag.dy, bendDrag.z);
+          if (g) { bendTo(bendDrag.tk, bendDrag.i, g[0], g[1]); bendDrag.moved = true; }
+          return;
+        }
+      }
       if (!drag) return;
       const r = app.map.getCanvas().getBoundingClientRect(), p = app.unproject(e.clientX - r.left - drag.dx, e.clientY - r.top - drag.dy);
       if (!p) return;
@@ -583,6 +639,12 @@
       drag.moved = true;
     });
     addEventListener('mouseup', () => {
+      if (bendDrag) {
+        const b = bendDrag; bendDrag = null;
+        dragged = true;   // (the click that follows is the handle's, not a pick on the map)
+        if (b.moved) { faceAlong(b.tk, b.i); rebuild(); }
+        return;
+      }
       if (!drag) return;
       const d = drag; drag = null;
       if (!d.moved) return;
@@ -592,13 +654,83 @@
       const was = d.st > fromIdx(tk) && poseAt(tk, d.st - 1);
       if (was) { const dx = to.lon - was.lon, dy = to.lat - was.lat; if (Math.hypot(dx, dy) * DEG > 200) to.hdg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360); }
       setPose(tk, to, d.st);
+      if (tk.bend && tk.bend[plan.steps[d.st].id]) faceAlong(tk, d.st);   // (a bent way: along its end)
       app.select(d.o, false);
       rebuild();
     });
   }
+  // ---------- the picked unit's way into this step, and its handle to bend it ----------
+  // Drawn dashed from where it stood at the step before; the ring in its middle drags
+  // to bend the way (it turns as it goes, and arrives facing along it); double-click
+  // the ring to straighten it
+  let handle = null, bendDrag = null, overHandle = false;
+  function routeZ(env, tk, r) {   // heights along it, as the unit's drawn: above the sea on raised ground, else above the ground
+    const up = flies(tk.type), E = env.E, a = r.A.agl || 0, b = r.B.agl || 0;
+    if (!env.raised) return (p, f) => (up ? a + (b - a) * f : 0) * E;
+    const za = env.gh(r.A.lon, r.A.lat) + a, zb = env.gh(r.B.lon, r.B.lat) + b;
+    return (p, f) => (up ? za + (zb - za) * f : env.gh(p[0], p[1])) * E;
+  }
+  function draw(env) {
+    handle = null;
+    if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
+    const tk = picked(), i = cur(), r = tk && routeOf(tk, i);
+    if (!r) return;
+    const { ctx, P } = env, z = routeZ(env, tk, r), L = r.cum[r.cum.length - 1];
+    const hi = (env.look.ui && env.look.ui.hi) || '#fff', bg = (env.look.ui && env.look.ui.bg) || '#000';
+    const sp = r.pts.map((p, k) => P(p[0], p[1], z(p, r.cum[k] / (L || 1))));
+    if (sp.some((q) => !q[2])) return;
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const path = () => { ctx.beginPath(); sp.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); };
+    path(); ctx.globalAlpha = 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 4.5; ctx.stroke();
+    path(); ctx.globalAlpha = 0.9; ctx.setLineDash([7, 5]); ctx.strokeStyle = hi; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+    const fH = r.cum[24] / (L || 1), zH = z(r.H, fH), h = P(r.H[0], r.H[1], zH);
+    if (h[2]) {
+      const on = overHandle || bendDrag;
+      ctx.globalAlpha = 0.75; ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(h[0], h[1], on ? 8 : 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = hi; ctx.lineWidth = on ? 2.4 : 1.8; ctx.stroke();
+      if (r.bent) { ctx.fillStyle = hi; ctx.beginPath(); ctx.arc(h[0], h[1], 2.5, 0, Math.PI * 2); ctx.fill(); }
+      handle = { x: h[0], y: h[1], z: zH, tk, i };
+    }
+    ctx.restore();
+  }
+  // the spot at height z (as drawn) under a point on the screen
+  function atHeight(x, y, z) {
+    const g = app.unproject(x, y);
+    if (!g) return null;
+    let lon = g.lng, lat = g.lat;
+    const P = app.P(), e = 1e-4;
+    for (let k = 0; k < 8; k++) {
+      const p = P(lon, lat, z), dx = x - p[0], dy = y - p[1];
+      if (Math.hypot(dx, dy) < 0.3) break;
+      const px = P(lon + e, lat, z), py = P(lon, lat + e, z);
+      const a = (px[0] - p[0]) / e, b = (py[0] - p[0]) / e, c = (px[1] - p[1]) / e, d = (py[1] - p[1]) / e, det = a * d - b * c;
+      if (!det) break;
+      lon += (d * dx - b * dy) / det; lat += (a * dy - c * dx) / det;
+    }
+    return [lon, lat];
+  }
+  const nearHandle = (x, y) => handle && Math.hypot(x - handle.x, y - handle.y) < 11;
+  // the handle to a bend: [along, across] of the move from where it was to where it goes
+  function bendTo(tk, i, lon, lat) {
+    const A = poseAt(tk, i - 1), B = poseAt(tk, i), dx = B.lon - A.lon, dy = B.lat - A.lat, L2 = dx * dx + dy * dy, rx = lon - A.lon, ry = lat - A.lat;
+    const u = (rx * dx + ry * dy) / L2, v = (rx * -dy + ry * dx) / L2;
+    tk.bend = tk.bend || {};
+    tk.bend[plan.steps[i].id] = [+u.toFixed(4), +v.toFixed(4)];
+  }
+  function straighten(tk, i) {
+    if (!tk.bend) return;
+    delete tk.bend[plan.steps[i].id];
+    if (!Object.keys(tk.bend).length) delete tk.bend;
+  }
+  // arriving, it faces along the way it came (as a unit dragged there does)
+  function faceAlong(tk, i) { const r = routeOf(tk, i); if (r) setPose(tk, { hdg: along(r, 1).hdg }, i); }
+
   // the pointer over a token: it can be dragged (or is being)
   function cursor(unit) {
     if (!plan) return null;
+    if (bendDrag) return 'grabbing';
+    if (overHandle && !presenting) return 'grab';
     if (drag) return 'grabbing';
     if (presenting) return 'default';
     if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
@@ -810,7 +942,7 @@
     document.addEventListener('fullscreenchange', () => { if (presenting && !document.fullscreenElement) present(false); });
     listen();
   }
-  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { init, open, draw, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();
