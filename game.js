@@ -17,7 +17,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 6;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 7;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -247,18 +247,19 @@
     });
     return { missions, stats };
   }
-  // A unit's radar and eyes, by the name the game shows: { radar: m, visual: m, code }
+  // A unit's radar, eyes and size, by the name the game shows:
+  // { radar: m, visual: m, size: m (the game's equivalentSize), code }
   function unitValues(text) {
     const lines = text.slice(text.indexOf('NUCLEAR OPTION')).split('\n');
     const head = (lines[1] || '').split(';').map((x) => x.trim());
     const col = (n) => head.indexOf(n), out = {};
-    const iName = col('UnitName'), iCode = col('Code'), iRadar = col('radarRange'), iVis = col('visualRange');
+    const iName = col('UnitName'), iCode = col('Code'), iRadar = col('radarRange'), iVis = col('visualRange'), iSize = col('equivalentSize');
     const version = (/Version ([\d.]+)/.exec(lines[0]) || [])[1] || '';
     if (iName < 0) return out;
     for (const l of lines.slice(2)) {
       const c = l.split(';');
       if (c.length < head.length - 2) continue;
-      out[c[iName].trim()] = { code: (c[iCode] || '').trim(), radar: +c[iRadar] || 0, visual: +c[iVis] || 0, version };
+      out[c[iName].trim()] = { code: (c[iCode] || '').trim(), radar: +c[iRadar] || 0, visual: +c[iVis] || 0, size: iSize < 0 ? 0 : +c[iSize] || 0, version };
     }
     return out;
   }

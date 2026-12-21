@@ -77,6 +77,19 @@
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
+  // How much bigger than a fighter to draw an aircraft. The game's own table gives each
+  // a size: fighters and light jets are 16 to 27 m, the heavies (the Darkreach bomber,
+  // the Tarantula transport) 37 and more. Those get a larger token with a heavy's mark.
+  const HEAVY = 30;
+  function heavy(o) {
+    if (o._heavy === undefined) {
+      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o), st = n && Game.statsOf && Game.statsOf(n);
+      if (!Game.ready()) return false;   // (asked again once the game's table is read)
+      o._heavy = !!(st && st.size >= HEAVY);
+    }
+    return o._heavy;
+  }
+  const BIG = 1.5;
 
   // The screen's colours, type and effects, from the look
   function styleScreen() {
@@ -565,7 +578,8 @@
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
-      if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground);
+      const k = heavy(o) ? BIG : 1;
+      if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground, k);
       else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
         if (pts.length > 1) {
@@ -621,12 +635,12 @@
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
-      if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P);   // banked with its ribbon
-      else icon(o.kind, x, y, rot);
+      if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
+      else icon(o.kind, x, y, rot, k);
       ctx.shadowBlur = 0;
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
-        ctx.strokeRect(x - 11, y - 11, 22, 22);
+        ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
       }
       // Labels for aircraft and ships; ground units only close up, where there's room
       const labelled = o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
@@ -697,21 +711,21 @@
   // altitude of the i-th trail point (trail() starts at the first sample at or after from)
   // A trail as a ribbon across the wings: flat when the wings are level, on edge in a
   // hard bank, a twist through a roll, and darker where its underside faces you
-  function ribbon(o, from, t, now, col, flying, raised, baseZ, ground) {
+  function ribbon(o, from, t, now, col, flying, raised, baseZ, ground, k = 1) {
     const pts = ACMI.track(o, from, t);
     const P = Wire.projector(map), E = heightE(), D = Wire.DEG;
     // It comes out of the arrow's tail, not its middle: the last stretch, as long as the
     // arrow reaches behind its centre on screen, is left off
     const zNow = !flying ? baseZ : raised ? Math.max(now.alt, Math.max(0, Wire.heightAt(relief, terrainMap, now.lon, now.lat))) * E : Math.max(0, now.alt - ground) * E;
     const c0 = P(now.lon, now.lat, zNow), ce = P(now.lon + 50 / D, now.lat, zNow), cn = P(now.lon, now.lat + 50 / D, zNow);
-    const back = tailPx() * 50 / Math.max(1e-6, Math.hypot(ce[0] - c0[0], ce[1] - c0[1]), Math.hypot(cn[0] - c0[0], cn[1] - c0[1]));   // metres
+    const back = tailPx() * k * 50 / Math.max(1e-6, Math.hypot(ce[0] - c0[0], ce[1] - c0[1]), Math.hypot(cn[0] - c0[0], cn[1] - c0[1]));   // metres
     const far = (p) => Math.hypot((p.lon - now.lon) * D, (p.lat - now.lat) * D) >= back;
     while (pts.length && !far(pts[pts.length - 1])) pts.pop();
     const hn = now.hdg * Math.PI / 180;
     pts.push({ lon: now.lon - Math.sin(hn) * back / D, lat: now.lat - Math.cos(hn) * back / D, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
     if (pts.length < 2) return;
     // As wide as the look's arrow, wingtip to wingtip, wherever it is on screen
-    const span = look.ribbon;
+    const span = look.ribbon * k;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
     const L = [], R = [];
     for (const p of pts) {
@@ -746,7 +760,7 @@
     const sh = SHAPES[look.air] || SHAPES.chevron, notch = sh.fill && sh.fill.find(([x, y]) => x === 0 && y > 0);
     if (notch && R[n - 1][2] && L[n - 1][2]) {
       // the V's point is on the centre line, so the bank doesn't move it
-      const fwd = (tailPx() - notch[1]) * back / tailPx();   // metres from the back line forward to it
+      const fwd = (tailPx() - notch[1]) * back / tailPx();   // (k cancels: both scale)   // metres from the back line forward to it
       const v = P(pts[n - 1].lon + Math.sin(hn) * fwd / D, pts[n - 1].lat + Math.cos(hn) * fwd / D, zNow);
       if (v[2]) {
         const A = R[n - 1], B = L[n - 1];
@@ -781,7 +795,7 @@
   // The arrow laid in 3D like the ribbon behind it: along the heading, its wings across
   // at the recorded roll, the same size on screen as the flat one, then projected. So a
   // bank tips one wing up and the other down, the way the trail twists.
-  function plane3d(s, z, P) {
+  function plane3d(s, z, P, k = 1) {
     const D = Wire.DEG, o0 = P(s.lon, s.lat, z);
     if (!o0[2]) return;
     const oe = P(s.lon + 50 / D, s.lat, z), on = P(s.lon, s.lat + 50 / D, z);
@@ -789,18 +803,30 @@
     const h = s.hdg * Math.PI / 180, r = (s.roll || 0) * Math.PI / 180;
     const fx = Math.sin(h), fy = Math.cos(h);                                                  // nose: east, north
     const rx = Math.cos(h) * Math.cos(r), ry = -Math.sin(h) * Math.cos(r), rz = -Math.sin(r);   // right wing
-    const at = ([px, py]) => {
+    aircraft(([px, py]) => {
       const f = -py * mpp, w = px * mpp;
       return P(s.lon + (fx * f + rx * w) / D, s.lat + (fy * f + ry * w) / D, z + rz * w);
-    };
+    }, k);
+  }
+  // The look's aircraft through at(), which takes its px (nose up) to the screen; k
+  // times the size. A heavy (k > 1) gets its mark: a filled shape a second outline
+  // around it, and a line arrow a second head behind the first, like a rank chevron.
+  function aircraft(at, k) {
     const shape = SHAPES[look.air] || SHAPES.chevron;
-    ctx.beginPath();
+    const trace = (pts, m, dy = 0) => pts.forEach((v, i) => { const p = at([v[0] * m, v[1] * m + dy]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (shape.fill) {
-      shape.fill.forEach((v, i) => { const p = at(v); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
+      if (k > 1) {
+        const lw = ctx.lineWidth, a = ctx.globalAlpha;
+        ctx.lineWidth = 1.2; ctx.globalAlpha = a * 0.6;
+        ctx.beginPath(); trace(shape.fill, k * 1.45); ctx.closePath(); ctx.stroke();
+        ctx.lineWidth = lw; ctx.globalAlpha = a;
+      }
     } else {
       ctx.lineWidth = 2;
-      for (const line of shape.lines) line.forEach((v, i) => { const p = at(v); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.beginPath();
+      for (const line of shape.lines) trace(line, k);
+      if (k > 1) trace(shape.lines[1], k, 5 * k);   // the head again, behind
       ctx.stroke();
     }
   }
@@ -815,18 +841,15 @@
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
 
-  function icon(kind, x, y, rot) {
+  function icon(kind, x, y, rot, k = 1) {
     ctx.save(); ctx.translate(x, y);
     switch (kind) {
       case 'air':   // pointing where it flies, in the look's own shape
         ctx.rotate(rot);
-        ctx.beginPath();
-        if (look.air === 'dart') { ctx.moveTo(0, -10); ctx.lineTo(4.5, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-4.5, 7); ctx.closePath(); ctx.fill(); }
-        else if (look.air === 'delta') { ctx.moveTo(0, -9); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); }
-        else if (look.air === 'arrow') { ctx.lineWidth = 2; ctx.moveTo(0, 8); ctx.lineTo(0, -8); ctx.moveTo(-5, -2); ctx.lineTo(0, -8); ctx.lineTo(5, -2); ctx.stroke(); }
-        else { ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 2); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); }
+        aircraft((v) => v, k);
         break;
       case 'heli':
+        ctx.scale(k, k); ctx.lineWidth /= k;
         ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke(); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke(); break;
       case 'missile': case 'bomb':
         ctx.fillStyle = COLOR['ui-hi']; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
