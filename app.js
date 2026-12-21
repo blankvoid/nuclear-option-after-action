@@ -889,10 +889,28 @@
     rec.liveAt = (t) => slots[slot(t)];
     rec.wrecks = rec.objects.filter((o) => o.destroyedAt !== null && !WEAPON.has(o.kind)).sort((a, b) => a.destroyedAt - b.destroyedAt);
   }
+  // What each pilot (or AI unit) fired: missiles, rockets and bombs, in launch order, and which
+  // of them a kill is put down to. Gunfire isn't counted: a burst is dozens of rounds.
+  function tallyShots(rec) {
+    rec.fired = new Map();
+    const hit = new Map();   // weapon -> when the kill it's put down to happened
+    for (const k of rec.kills) if (k.weapon && !hit.has(k.weapon)) hit.set(k.weapon, k.t);
+    for (const w of rec.objects) {
+      if ((w.kind !== 'missile' && w.kind !== 'bomb') || !w.shooter) continue;
+      const k = w.shooter.pilot || w.shooter;
+      let l = rec.fired.get(k);
+      if (!l) rec.fired.set(k, l = []);
+      const tn = (w.props.Type || '') + ' ' + w.name;   // (the game types rockets and glide bombs as missiles; their names say)
+      const what = w.kind === 'bomb' || /bomb/i.test(w.name) ? 'BOMB' : /Rocket/i.test(tn) ? 'ROCKET' : 'MISSILE';
+      l.push({ t: w.t0, what, at: hit.has(w) ? hit.get(w) : Infinity });
+    }
+    for (const l of rec.fired.values()) l.sort((a, b) => a.t - b.t);
+  }
   async function openRec(rec, label) {
     setStatus('WORKING OUT WHO SHOT WHOM…');
     await new Promise((r) => setTimeout(r, 0));
     inferShooters(rec);
+    tallyShots(rec);
     indexTime(rec);
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = rec.start; state.selected = rec.player || null; state.follow = false;
@@ -1148,14 +1166,32 @@
   }
 
   function buildTicks() {
-    const el = $('ticks'); el.innerHTML = '';
+    const el = $('ticks'); el.innerHTML = ''; tickEls = [];
     const rec = state.rec, len = rec.end - rec.start || 1;
     for (const k of rec.kills) {
       const i = document.createElement('i');
       i.style.left = ((k.t - rec.start) / len * 100) + '%';
       if (k.victim.disp === 'red') i.className = 'blue';   // a kill by your side shows blue
+      if (rec.you && k.shooter && k.shooter.pilot === rec.you) i.className += ' mine';   // yours stand taller
+      if (rec.you && k.victim.pilot === rec.you) i.className = 'you';   // and where you were lost, brightest
       i.title = fmtT(k.t - rec.start) + '  ' + k.victim.name;
       el.appendChild(i);
+      tickEls.push([i, k]);
+    }
+    tickFor = undefined;
+  }
+  // With a unit picked, its kills and losses stand out on the timeline and the rest
+  // step back: the same ones Shift + , and . step between (a pilot's across all lives)
+  let tickEls = [], tickFor;
+  function markTicks() {
+    const o = state.selected, who = o ? o.pilot || o : null;
+    if (who === tickFor) return;
+    tickFor = who;
+    $('ticks').classList.toggle('picking', !!who);
+    for (const [i, k] of tickEls) {
+      const by = !!who && !!k.shooter && (k.shooter.pilot || k.shooter) === who, lost = !!who && (k.victim.pilot || k.victim) === who;
+      i.classList.toggle('pick', by);
+      i.classList.toggle('picklost', lost);
     }
   }
 
@@ -1201,10 +1237,25 @@
       if (tgt && (mode === null || mode > 0)) rows.push(['LOCK', label(tgt)]);
     }
     else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN · SPAWNS ' + fmtT(o.t0 - state.rec.start) : 'LEFT' + back]);
+    // a weapon: who fired it, what it was after, and (once it's done) what it did
+    if (o.kind === 'missile' || o.kind === 'bomb') {
+      if (o.shooter) rows.push(['FROM', label(o.shooter)]);
+      if (o.target) rows.push(['AT', label(o.target)]);
+      if (state.t >= o.t1) {
+        const k = state.rec.kills.find((x) => x.weapon === o);
+        rows.push(['RESULT', k ? 'HIT · ' + label(k.victim) + (k.victim !== o.target && o.target ? ' (NOT ITS TARGET)' : '') : 'NO KILL PUT DOWN TO IT']);
+      }
+    }
     // a pilot's kills count across all their lives so far; LOST is how many aircraft they've lost
     const p = o.pilot, mine = (k) => p ? k.shooter && k.shooter.pilot === p : k.shooter === o;
     const kills = state.rec.kills.filter((k) => mine(k) && k.t <= state.t).length;
     if (kills) rows.push(['KILLS', String(kills)]);
+    // what they've fired so far, and how much of it a kill is put down to by now
+    const fired = (state.rec.fired.get(p || o) || []).filter((f) => f.t <= state.t);
+    if (fired.length) {
+      const part = (l, n) => l.length ? l.length + ' ' + n + (l.length === 1 ? '' : 'S') + ' · ' + l.filter((f) => f.at <= state.t).length + ' HIT' : '';
+      rows.push(['FIRED', ['MISSILE', 'ROCKET', 'BOMB'].map((n) => part(fired.filter((f) => f.what === n), n)).filter(Boolean).join(' / ')]);
+    }
     if (p && p.lives.length > 1) {
       const lost = p.lives.filter((l) => l.destroyedAt !== null && l.destroyedAt <= state.t).length;
       rows.push(['LIFE', o.life + ' OF ' + p.lives.length + (lost ? ' · ' + lost + ' LOST' : '')]);
@@ -1403,7 +1454,7 @@
       if (!scrubbing) $('scrub').value = Math.round((state.t - rec.start) / len * 1000);
       $('elapsed').textContent = fmtT(state.t - rec.start);
       $('zulu').textContent = zulu(state.t);
-      timed('roster', updateRoster); timed('feed', updateFeed);
+      timed('roster', updateRoster); timed('feed', updateFeed); markTicks();
       const ck = Math.floor(state.t * 4);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
     }
@@ -1420,6 +1471,26 @@
     if (!state.rec) return;
     state.t = Math.max(state.rec.start, Math.min(state.rec.end, t));
     lastCard = -1;
+  }
+  // , and . step to the kill before or after now, landing a few seconds ahead of it so
+  // it plays out; with Shift, only the selected unit's (or pilot's) kills and losses
+  const KILL_LEAD = 4;
+  let stepNote = 0;
+  function stepKill(dir, onlyPicked) {
+    const rec = state.rec;
+    if (!rec || !rec.kills.length) return;
+    const o = state.selected, p = o && o.pilot;
+    const mine = (k) => !onlyPicked || !o ? true : p ? (k.victim.pilot === p || (k.shooter && k.shooter.pilot === p)) : (k.victim === o || k.shooter === o);
+    const list = rec.kills.filter(mine);
+    const now = state.t + KILL_LEAD;
+    const k = dir > 0 ? list.find((x) => x.t > now + 0.5) : list.filter((x) => x.t < now - 0.5).pop();
+    if (!k) { setStatus(dir > 0 ? 'NO MORE KILLS' + (onlyPicked && o ? ' FOR ' + label(o).toUpperCase() : '') : 'NO KILLS BEFORE THIS'); }
+    else {
+      seek(k.t - KILL_LEAD);
+      const by = k.shooter ? ' BY ' + label(k.shooter) : '';
+      setStatus('KILL ' + (rec.kills.indexOf(k) + 1) + ' OF ' + rec.kills.length + ' · ' + label(k.victim).toUpperCase() + by.toUpperCase() + ' · IN ' + KILL_LEAD + ' S');
+    }
+    clearTimeout(stepNote); stepNote = setTimeout(() => setStatus(), 2500);
   }
   function setSpeed(i) {
     state.speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i));
@@ -1494,21 +1565,24 @@
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
   };
 
-  // The unit drawn nearest the pointer, within 16 px (weapons aren't picked)
-  function unitAt(e) {
+  // The unit drawn nearest the pointer, within 16 px. A missile or bomb only when no unit
+  // is that close, and within 10 px: one leaving its launcher mustn't steal the click.
+  // (Gunfire and flares are never picked.) Tools ask with units only.
+  function unitAt(e, weapons = false) {
     const r = map.getCanvas().getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    let best = null, bd = 16;
+    let best = null, bd = 16, bw = null, bwd = 10;
     for (const s of shown) {
-      if (WEAPON.has(s.o.kind)) continue;
       const d = Math.hypot(s.x - x, s.y - y);
+      if (WEAPON.has(s.o.kind)) { if (weapons && (s.o.kind === 'missile' || s.o.kind === 'bomb') && d < bwd) { bwd = d; bw = s.o; } continue; }
       if (d < bd) { bd = d; best = s.o; }
     }
-    return best;
+    return best || bw;
   }
   map.getCanvas().addEventListener('click', (e) => {
-    const best = unitAt(e);
-    if (Tools.click(e, best)) return;   // a tool in use takes the click
+    const unit = unitAt(e);
+    if (Tools.click(e, unit)) return;   // a tool in use takes the click
+    const best = unit || unitAt(e, true);
     if (best) select(best, true);
     else if (!state.follow) select(null);
   });
@@ -1523,7 +1597,7 @@
   map.getCanvas().addEventListener('mousemove', (e) => {
     const c = map.getCanvas();
     if (e.buttons) { if (c.style.cursor !== 'grabbing') c.style.cursor = Tools.active() ? '' : 'grabbing'; return; }
-    c.style.cursor = Tools.cursor(e, unitAt(e)) || '';
+    c.style.cursor = Tools.cursor(e, unitAt(e)) || (unitAt(e, true) ? 'pointer' : '');
   });
   map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });
@@ -1554,6 +1628,8 @@
     else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
     else if (k === 'o' || k === 'O') showPicker();
     else if (k === 'h' || k === 'H') document.body.classList.toggle('bare');
+    else if (k === '.' || k === '>') stepKill(1, e.shiftKey || k === '>');
+    else if (k === ',' || k === '<') stepKill(-1, e.shiftKey || k === '<');
     else if (k === '?') $('help').hidden = !$('help').hidden;
   });
 

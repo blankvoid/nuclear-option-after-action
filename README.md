@@ -36,6 +36,7 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 | --- | --- |
 | Space | Play / pause |
 | ← → | Back / forward 10 s (Shift: 60 s) |
+| , . | Jump to the kill before or after now, landing 4 s ahead so it plays out (Shift: only the selected unit's or pilot's kills and losses) |
 | [ ] | Slower / faster (¼× to 64×), or click the speed button to pick one from a list (the look and ground buttons beside it do the same for M and G) |
 | Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. While following, the wheel zooms, and a right-drag (or Ctrl+drag) turns and tilts, about the aircraft itself (the camera turns about it at its height), so it stays in the middle. Dragging or **Esc** lets go of it, without moving the view; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
@@ -95,6 +96,10 @@ Camera sensitivity (turning, tilting and the wheel's zoom) is a slider in the **
 It's a good guess, not a record. The top right says so when kills were worked out this way.
 
 **Respawns:** in a multiplayer game a respawn is a new aircraft under the same pilot name, so After Action follows the **pilot**. The roster has one row per player, which is always the aircraft they're in at that moment, with **LIFE 2/4**. Selecting or following a pilot carries on to their next aircraft when they respawn (the camera goes with them), and scrubbing back returns you to the earlier one. The card gives their life and aircraft lost so far, counts their kills across all their lives, shows when they're back between lives, and has a button for each life that jumps to its spawn.
+
+**Kills on the timeline:** each kill is a tick, blue where your side scored and red where it lost. Your own kills stand taller, and your losses are the brightest. Select a unit or pilot and its kills (in the selected colour) and losses (bright, outlined) stand out while the rest fade back. Those are the ones Shift + , and . step between.
+
+**What they fired:** a pilot's card (or an AI's) counts the missiles, rockets and bombs they've fired so far, across all their lives, and how many a kill has been put down to by then: **FIRED 24 MISSILES · 8 HIT / 84 ROCKETS · 3 HIT**. Gun kills count under KILLS but not here, since a burst is dozens of rounds. Missiles and bombs can be clicked when nothing else is under the pointer. Their card shows who fired them, what they were locked on to, and once they're done, what they hit (or that no kill is put down to them).
 
 **Losses:** an AI unit that goes down stays in the roster, struck through, for 30 seconds. After that it folds into a **+ N lost** line at the foot of its side. Hover over the line for the losses by type, or click it to list them again. AI that lands and despawns leaves the list after 30 seconds too. Each side's heading counts what's up and what's lost. On the map, an aircraft's wreck is marked for 20 seconds and anything else's for a minute, fading out over the last third of that.
 
