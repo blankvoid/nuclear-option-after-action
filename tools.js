@@ -51,6 +51,7 @@
     ['measure', 'Measure: click two points or units', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
     ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
     ['axis', 'Axis: a big arrow for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
+    ['zone', 'Zone: drag a box for an area; drag its corners to reshape it, double-click inside to name it', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
     '-',
     ['rings', 'Range rings about the selected unit', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
     ['radar', 'Radar and visual ranges', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
@@ -75,8 +76,8 @@
   }
   function mark() {
     // the arrow colours, beside the axis button while it's in use
-    const pick = $('axispick'), ab = $('toolrail').querySelector('button[data-v=axis]');
-    pick.hidden = tool !== 'axis';
+    const pick = $('axispick'), ab = $('toolrail').querySelector('button[data-v=' + (tool === 'zone' ? 'zone' : 'axis') + ']');
+    pick.hidden = tool !== 'axis' && tool !== 'zone';
     if (!pick.hidden) {
       pick.style.top = ab.offsetTop + 'px';
       for (const b of pick.children) b.classList.toggle('on', b.dataset.c === axisColour);
@@ -90,7 +91,7 @@
       if (v === 'clear') b.classList.toggle('armed', Date.now() - armed < 3500);
     }
     if (app.map.doubleClickZoom) app.map.doubleClickZoom[tool === 'pen' ? 'disable' : 'enable']();
-    if (app.map.dragPan) app.map.dragPan[tool === 'select' ? 'disable' : 'enable']();   // a left-drag draws the box (right-drag still turns)
+    if (app.map.dragPan) app.map.dragPan[tool === 'select' || tool === 'zone' ? 'disable' : 'enable']();   // a left-drag draws the box (right-drag still turns)
     if (app.map.boxZoom) app.map.boxZoom[tool === 'select' ? 'disable' : 'enable']();   // and Shift is ours: it adds to the group   // a double-click ends a line there
     hint();
   }
@@ -259,7 +260,8 @@
   // and picking one recolours the arrow whose point was last clicked or dragged
   const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
   let axisColour = 'ink', touched = null, armed = 0;   // touched: the line or arrow last picked (its point clicked or dragged); armed: when clear was first pressed
-  let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow }]
+  let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow, 'zone' for an area (its corners; name: what it's called) }]
+  let zoneDrag = null;             // a zone being dragged out: { x0, y0, x1, y1 } on the canvas
   let drawing = null;              // the line being drawn: { pts }
   let edit = null;                 // a node being dragged: { line, i, insert }
   let pointer = null;              // [lon, lat] under the mouse
@@ -306,7 +308,7 @@
   function delPicked() {
     if (touched && lines.includes(touched)) { lines.splice(lines.indexOf(touched), 1); touched = null; save(); app.say(''); mark(); return true; }
     if (measure) { measure = null; mark(); return true; }
-    app.say('PICK A LINE OR ARROW FIRST: CLICK ONE OF ITS POINTS WITH ITS TOOL (P OR A)');
+    app.say('PICK A LINE, ARROW OR ZONE FIRST: CLICK ONE OF ITS POINTS WITH ITS TOOL (P, A OR Y)');
     return false;
   }
   function active() { return !!tool; }
@@ -326,6 +328,7 @@
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
       axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
+      zone: 'ZONE · DRAG A BOX FOR AN AREA · DRAG A CORNER TO MOVE IT · DOUBLE-CLICK INSIDE TO NAME IT · Y OR ESC TO STOP',
       pen: drawing ? 'LINES · CLICK TO ADD POINTS · DOUBLE-CLICK OR ENTER TO FINISH · BACKSPACE TAKES THE LAST' :
         'LINES · CLICK TO START ONE · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · P OR ESC TO STOP',
     }[tool];
@@ -336,12 +339,13 @@
     const k = e.key;
     if (k === 'Escape' && tool) { stop(); return true; }
     if (k === 'Escape' && measure) { measure = null; return true; }
+    if (k === 'Escape' && touched && !app.state.selected) { touched = null; mark(); return true; }   // then lets go of the picked drawing
     if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
     // Delete: the picked line or arrow, while drawing (else a planned unit, or nothing, comes first)
-    if (k === 'Delete' && touched && lines.includes(touched) && (tool === 'pen' || tool === 'axis' || !app.state.selected)) { delPicked(); e.preventDefault(); return true; }
+    if (k === 'Delete' && touched && lines.includes(touched) && (tool === 'pen' || tool === 'axis' || tool === 'zone' || !app.state.selected)) { delPicked(); e.preventDefault(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const m = { z: 'select', s: 'measure', p: 'pen', a: 'axis', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
+    const m = { z: 'select', s: 'measure', p: 'pen', a: 'axis', y: 'zone', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
     if (m) { pick(m); return true; }
     return false;
   }
@@ -357,18 +361,40 @@
     let best = null, bd = 9;
     for (const L of lines) {
       if (!seen(L)) continue;
-      if ((L.kind === 'axis') !== (tool === 'axis')) continue;
+      if ((L.kind || 'pen') !== tool) continue;
       L.pts.forEach((p, i) => { const s = nodeScreen(L, p); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
-      for (let i = 0; i + 1 < L.pts.length; i++) {   // the middles of its stretches, to bend them
-        const m = mid(L, i), s = nodeScreen(L, m), d = Math.hypot(s[0] - x, s[1] - y);
+      const z = L.kind === 'zone', n = z ? L.pts.length : L.pts.length - 1;
+      for (let i = 0; i < n; i++) {   // the middles of its stretches, to bend them (a zone's, to add a corner)
+        const m = z ? side(L, i) : mid(L, i), s = nodeScreen(L, m), d = Math.hypot(s[0] - x, s[1] - y);
         if (s[2] && d < bd) { bd = d; best = { line: L, i: i + 1, insert: m }; }
       }
     }
     return best;
   }
+  // the middle of a zone's side i (from corner i to the next, round to the first)
+  function side(L, i) { const a = L.pts[i], b = L.pts[(i + 1) % L.pts.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+  // the zone the spot is in, last drawn first
+  function zoneAt(p) {
+    for (let k = lines.length - 1; k >= 0; k--) {
+      const L = lines[k];
+      if (L.kind !== 'zone' || !seen(L)) continue;
+      let inside = false;
+      for (let i = 0, j = L.pts.length - 1; i < L.pts.length; j = i++) {
+        const a = L.pts[i], b = L.pts[j];
+        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+      }
+      if (inside) return L;
+    }
+    return null;
+  }
   function listen() {
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
+      // a zone: off its corners, a drag draws a new one
+      if (tool === 'zone' && e.button === 0 && rec) {
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        if (!nearNode(x, y)) { zoneDrag = { x0: x, y0: y, x1: x, y1: y }; e.preventDefault(); e.stopPropagation(); return; }
+      }
       if (tool === 'select' && e.button === 0 && rec) {
         if (!e.shiftKey) { const u = app.unitAt(e); if (u && u.planTok) return; }   // a plan's token: it's dragged instead (plan.js)
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -376,7 +402,7 @@
         e.preventDefault();
         return;
       }
-      if ((tool !== 'pen' && tool !== 'axis') || e.button !== 0 || drawing) return;
+      if ((tool !== 'pen' && tool !== 'axis' && tool !== 'zone') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
       if (hit.insert) hit.line.pts.splice(hit.i, 0, hit.insert.slice());
@@ -386,6 +412,7 @@
     }, true);
     addEventListener('mousemove', (e) => {
       if (!rec) return;
+      if (zoneDrag) { const r = app.map.getCanvas().getBoundingClientRect(); zoneDrag.x1 = e.clientX - r.left; zoneDrag.y1 = e.clientY - r.top; }
       if (box) {
         const r = app.map.getCanvas().getBoundingClientRect();
         box.x1 = e.clientX - r.left; box.y1 = e.clientY - r.top;
@@ -405,10 +432,36 @@
       boxed = true;
       app.selectBox(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.x0, b.x1), Math.max(b.y0, b.y1), e.shiftKey);
     });
+    // the box as dragged, its corners on the ground: square to the screen, as it was drawn
+    addEventListener('mouseup', () => {
+      if (!zoneDrag) return;
+      const b = zoneDrag; zoneDrag = null; lastEdit = { justDragged: true };   // the click that follows isn't a pick
+      if (Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8) { lastEdit = null; return; }
+      const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => app.unproject(x, y));
+      if (pts.some((p) => !p)) return;
+      const Z = stamp({ pts: pts.map((p) => [p.lng, p.lat]), kind: 'zone' });
+      if (axisColour !== 'ink') Z.color = axisColour;
+      lines.push(Z); touched = Z; save(); mark();
+    });
     addEventListener('mouseup', () => { if (edit) { save(); edit.justDragged = edit.moved; lastEdit = edit; edit = null; } });
     c.addEventListener('dblclick', (e) => {
-      if (tool !== 'pen' && tool !== 'axis') return;
+      if (tool !== 'pen' && tool !== 'axis' && tool !== 'zone') return;
       e.preventDefault(); e.stopPropagation();
+      if (tool === 'zone') {
+        const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
+        if (hit && !hit.insert) {   // a corner off; under three, the zone goes
+          hit.line.pts.splice(hit.i, 1);
+          if (hit.line.pts.length < 3) { lines.splice(lines.indexOf(hit.line), 1); if (touched === hit.line) touched = null; }
+          save(); mark(); return;
+        }
+        const at = ground(e), Z = at && zoneAt(at);
+        if (!Z) return;
+        const v = prompt('Name this zone (leave it empty for none)', Z.name || '');
+        if (v === null) return;
+        if (v.trim()) Z.name = v.trim().slice(0, 40); else delete Z.name;
+        touched = Z; save(); mark();
+        return;
+      }
       if (drawing && tool === 'pen') { stop(); tool = 'pen'; mark(); return; }
       if (drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
@@ -457,6 +510,7 @@
       drawing = null; hint();
       return true;
     }
+    if (tool === 'zone') { lastEdit = null; return true; }   // its drags draw; a click picks nothing
     if (tool === 'pen') {
       if (lastEdit && lastEdit.justDragged) { lastEdit = null; return true; }
       lastEdit = null;
@@ -474,8 +528,8 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}))); }
-  function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > 1) : []; }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}))); }
+  function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' ? 2 : 1)) : []; }
 
   // ---------- measuring ----------
   function metres(a, b) { return Math.hypot((b[0] - a[0]) * DEG, (b[1] - a[1]) * DEG); }   // the game's world is flat
@@ -512,6 +566,7 @@
     if (!rec) return;
     if (under) { drawMission(env); return; }
     drawRanges(env);
+    drawZones(env);
     drawLines(env);
     drawAxes(env);
     drawPicked(env);
@@ -683,8 +738,41 @@
     if (!touched || !lines.includes(touched)) return;
     const { ctx } = env;
     ctx.save();
-    ctx.beginPath(); groundPath(env, curve(touched.pts), 150);
+    ctx.beginPath(); groundPath(env, touched.kind === 'zone' ? touched.pts.concat([touched.pts[0]]) : curve(touched.pts), 150);
     ctx.setLineDash([8, 6]); ctx.strokeStyle = env.look.ui.hi || '#fff'; ctx.globalAlpha = 0.45; ctx.lineWidth = 10; ctx.stroke();
+    ctx.restore();
+  }
+  // Zones: an area washed in its colour, edged, and named at its top, as a briefing marks
+  // airspace or a target area. While the tool's in use, its corners and the middles of its sides
+  function drawZones(env) {
+    const { ctx, P } = env, shown = lines.filter((L) => L.kind === 'zone' && seen(L));
+    const live = zoneDrag && Math.abs(zoneDrag.x1 - zoneDrag.x0) > 2 ? [[zoneDrag.x0, zoneDrag.y0], [zoneDrag.x1, zoneDrag.y0], [zoneDrag.x1, zoneDrag.y1], [zoneDrag.x0, zoneDrag.y1]].map(([x, y]) => app.unproject(x, y)) : null;
+    if (live && live.every(Boolean)) shown.push({ pts: live.map((p) => [p.lng, p.lat]), kind: 'zone', color: axisColour, live: true });
+    if (!shown.length) return;
+    ctx.save();
+    for (const L of shown) {
+      const col = colourFor(env, L.color), ring = L.pts.concat([L.pts[0]]);
+      ctx.beginPath(); groundPath(env, ring, 300); ctx.closePath();
+      ctx.fillStyle = withAlpha(col, 0.18); ctx.globalAlpha = 1; ctx.fill();
+      ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.setLineDash(L.live ? [6, 4] : []); ctx.stroke(); ctx.setLineDash([]);
+      // its name, over its top corner as the map is turned
+      const ss = L.pts.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))).filter((q) => q[2]);
+      if (L.name && ss.length) {
+        const top = ss.reduce((a, b) => (b[1] < a[1] ? b : a)), cx = ss.reduce((a, b) => a + b[0], 0) / ss.length;
+        ctx.font = '600 13px ' + (getComputedStyle(document.body).getPropertyValue('--head') || 'sans-serif');
+        const w = ctx.measureText(L.name.toUpperCase()).width;
+        label(env, L.name.toUpperCase(), Math.max(top[0], cx - w), top[1] - 7, col, 'left');
+      }
+      if (tool === 'zone' && !L.live) {
+        L.pts.forEach((p, i) => {
+          const s = P(p[0], p[1], gz(env, p[0], p[1]));
+          if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.rect(s[0] - 3.5, s[1] - 3.5, 7, 7); ctx.fill(); }
+          const m = side(L, i), sm = P(m[0], m[1], gz(env, m[0], m[1]));
+          if (sm[2]) { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(sm[0], sm[1], 3.5, 0, Math.PI * 2); ctx.stroke(); }
+        });
+      }
+    }
     ctx.restore();
   }
   function drawLines(env) {

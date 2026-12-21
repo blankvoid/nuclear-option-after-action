@@ -315,6 +315,10 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 @media (max-width: 1600px) {
   #planpanel { left: 300px; right: 440px; transform: none; min-width: 0; max-width: none; }
 }
+/* too narrow for that gap: beside the tool rail, over the title and the unit list */
+@media (max-width: 1180px) {
+  #planpanel { left: 76px; right: auto; width: min(560px, calc(100vw - 96px)); }
+}
 /* short screens: the tool rail reaches up beside the card, so the card moves right of
    it (and down, clear of the planning panel) */
 @media (max-height: 900px) {

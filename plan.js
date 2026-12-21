@@ -308,7 +308,7 @@
       '<label title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
       '<button id="pl-ccw" title="Turn left 15°">⟲</button><button id="pl-cw" title="Turn right 15°">⟳</button>' +
       '<input id="pl-label" maxlength="24" placeholder="CALLSIGN" title="A name to show on it">' +
-      '<button id="pl-last" title="The picked unit, or line or arrow, is gone after this step (click again to keep it)">LAST STEP</button>' +
+      '<button id="pl-last" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button>' +
       '<button id="pl-del" title="Remove the picked unit (Delete)">DELETE</button></div>' +
       '<div class="hint" id="pl-hint"></div>';
     $('pl-title').value = plan.title;
