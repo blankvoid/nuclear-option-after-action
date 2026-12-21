@@ -292,6 +292,10 @@ body.presenting #plcaption span { font-size: 15px; }
 #axispick button.on { border-color: var(--ui-hi); }
 #axispick button:hover { background: var(--wash-hi); }
 #axispick i { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+#axwidth { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; border-left: 1px solid var(--line); font: 600 11px var(--head); letter-spacing: .14em; color: var(--ui); }
+#axwidth[hidden] { display: none; }
+#axwidth input { width: 110px; accent-color: var(--ui-hi); }
+#axwidth b { min-width: 38px; font: 11px var(--font); color: var(--ui-hi); }
 
 /* ---------- planning (plan.js) ---------- */
 body.planning #play, body.planning #bar .skip, body.planning #clock, body.planning #track, body.planning #len, body.planning #speed { display: none; }

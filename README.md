@@ -77,13 +77,13 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 
 Then **+ PLACE** units: pick a side, a type (every aircraft, vehicle and ship in the game, or an **unknown** air, ground or sea contact, marked with a ?), height and heading. Click a unit to edit it, drag it to move it, Delete to remove it. All the tools work on a plan.
 
-A plan runs in **steps**, like a briefing. **+ STEP** adds one after the step you're on, with every unit where it stands; drag units to where they go next (a moved unit turns to face the way it went) and give the step a title. **▶**, Space or **.** moves on to the next step, the units travelling there; **,** goes back. A unit placed at a later step appears from that step on; **LAST STEP** on a picked unit, or line, arrow or zone, has it gone after the step on screen.
+A plan runs in **steps**, like a briefing. **+ STEP** adds one after the step you're on, with every unit where it stands; drag units to where they go next (a moved unit turns to face the way it went) and give the step a title. **▶**, Space or **.** moves on to the next step, the units travelling there (turning onto their way first, and to the heading they're given as they arrive); **,** goes back. A unit placed at a later step appears from that step on; **LAST STEP** on a picked unit, or line, arrow or zone, has it gone after the step on screen.
 
 Steps fall into **phases**: name one at a step and it runs until a later step starts another. The phase and the step's title are captioned over the map, and each phase is marked on the timeline.
 
 **Zones** (**Y**) mark an area, like airspace or a target area: drag a box, drag its corners to reshape it (a side's middle adds a corner), double-click inside to name it, and colour it amber or either side's colour.
 
-Lines, arrows and zones drawn at a step show from that step on. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
+Lines, arrows and zones drawn at a step show from that step on. An arrow is as wide as suits its length; click one of its points and **WIDTH** beside the colours makes it wider or narrower there. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
 
 **FOR BDF** or **FOR PALA** briefs a plan for one side: its units are friendly and the enemy's hostile, as in a player's own recording, and the briefing (B) shows only that side's objectives.
 

@@ -82,6 +82,7 @@
   // its first step (tk.from, else the first); tk.keys[step id] where it's been moved to
   // at a later one, kept until the next move.
   const STEP = 60;   // seconds of the recording between steps: step 3 is at 2:00
+  const TURN = 6;   // seconds of a step's minute a moving unit takes to turn onto its path, and off it
   const POSE = ['lon', 'lat', 'agl', 'hdg'];
   function normalise(p) {   // a plan from before steps is one step
     if (!Array.isArray(p.steps) || !p.steps.length) p.steps = [{ id: 's1', title: '' }];
@@ -235,18 +236,33 @@
     plan = p;   // (poseAt reads the plan's steps)
     // heights are kept above the ground; the map's ground under it makes the altitude
     for (const tk of p.tokens) if (tk.msl != null) { const g = app.groundAt(tk.lon, tk.lat); if (g !== null) { tk.agl = Math.max(0, Math.round(tk.msl - g)); delete tk.msl; } }
+    // Each step a frame; and where a unit moves on to the next, two more in between, so
+    // it turns onto its path in the first TURN seconds, flies along it, and turns to the
+    // heading it's given in the last (dragged, that's already along the path)
+    const frames = new Map(), put = (t, line) => { if (!frames.has(t)) frames.set(t, []); frames.get(t).push(line); };
+    const altOf = (tk, at, si) => {
+      const up = flies(tk.type), g = app.groundAt(at.lon, at.lat);
+      const agl = up ? (si === fromIdx(tk) && tk.msl != null ? tk.msl - (g || 0) : at.agl || 0) : 0;
+      return [(g || 0) + agl, agl];
+    };
     p.steps.forEach((st, si) => {
-      out.push('#' + si * STEP);
       p.tokens.forEach((tk, i) => {
         const at = poseAt(tk, si);
         if (!at || si > untilIdx(tk)) return;
-        const ty = typeOf(tk.type), up = flies(tk.type);
-        const g = app.groundAt(at.lon, at.lat), agl = up ? (si === fromIdx(tk) && tk.msl != null ? tk.msl - (g || 0) : at.agl || 0) : 0;
-        const alt = (g || 0) + agl;
-        out.push((i + 1).toString(16) + ',T=' + at.lon.toFixed(7) + '|' + at.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (at.hdg || 0) +
+        const ty = typeOf(tk.type), id = (i + 1).toString(16), [alt, agl] = altOf(tk, at, si);
+        put(si * STEP, id + ',T=' + at.lon.toFixed(7) + '|' + at.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (at.hdg || 0) +
           (si === fromIdx(tk) ? ',Type=' + ACMI_TYPE[ty.cat] + ',Name=' + esc(tk.type) + ',Color=' + tk.side + (tk.label ? ',CallSign=' + esc(tk.label) : '') : '') + ',AGL=' + agl.toFixed(1));
+        const nx = si + 1 < p.steps.length && si + 1 <= untilIdx(tk) ? poseAt(tk, si + 1) : null;
+        if (!nx) return;
+        const dx = nx.lon - at.lon, dy = nx.lat - at.lat;
+        if (Math.hypot(dx, dy) * DEG < 200) return;   // (staying put: no turning)
+        const brg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360), [alt2, agl2] = altOf(tk, nx, si + 1);
+        for (const f of [TURN / STEP, 1 - TURN / STEP]) {
+          put(si * STEP + f * STEP, id + ',T=' + (at.lon + dx * f).toFixed(7) + '|' + (at.lat + dy * f).toFixed(7) + '|' + (alt + (alt2 - alt) * f).toFixed(1) + '|0|0|' + brg + ',AGL=' + (agl + (agl2 - agl) * f).toFixed(1));
+        }
       });
     });
+    for (const t of [...frames.keys()].sort((a, b) => a - b)) { out.push('#' + t); out.push(...frames.get(t)); }
     out.push('#' + ((p.steps.length - 1) * STEP + 1));
     plan = prev;
     const rec = ACMI.parse(out.join('\n'));

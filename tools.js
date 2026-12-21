@@ -68,7 +68,18 @@
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
       '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('') +
-      '<div id="axispick" class="panel" hidden>' + AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') + '</div>';
+      '<div id="axispick" class="panel" hidden>' + AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') +
+      '<label id="axwidth" title="How wide the arrow is at the point picked: 100% is its own width for its length" hidden>WIDTH <input type="range" min="25" max="300" step="5"><b></b></label></div>';
+    const wr = $('axwidth').querySelector('input');
+    wr.oninput = () => {   // the picked point's width, as it's moved
+      const L = touched;
+      if (!L || L.kind !== 'axis' || nodePick < 0) return;
+      if (!L.w) L.w = L.pts.map(() => 1);
+      L.w[nodePick] = +wr.value / 100;
+      $('axwidth').querySelector('b').textContent = wr.value + '%';
+    };
+    wr.onchange = () => { if (touched) { widths(touched, 0, 0); save(); } };
+    $('axwidth').onmousedown = (e) => e.stopPropagation();
     $('axispick').onclick = (e) => {
       e.stopPropagation();
       const b = e.target.closest('button'); if (!b) return;
@@ -84,8 +95,15 @@
     pick.hidden = tool !== 'axis' && tool !== 'zone';
     if (!pick.hidden) {
       pick.style.top = ab.offsetTop + 'px';
-      for (const b of pick.children) b.classList.toggle('on', b.dataset.c === axisColour);
+      for (const b of pick.querySelectorAll('button')) b.classList.toggle('on', b.dataset.c === axisColour);
       swatches(lastEnv);
+    }
+    // the width of the arrow at the point picked
+    const aw = $('axwidth'), onArrow = tool === 'axis' && touched && touched.kind === 'axis' && lines.includes(touched) && nodePick >= 0 && nodePick < touched.pts.length;
+    aw.hidden = !onArrow;
+    if (onArrow) {
+      const v = Math.round(((touched.w && touched.w[nodePick]) || 1) * 100);
+      aw.querySelector('input').value = v; aw.querySelector('b').textContent = v + '%';
     }
     for (const b of $('toolrail').querySelectorAll('button[data-v]')) {
       const v = b.dataset.v;
@@ -268,7 +286,7 @@
   // an arrow's colour: the tools' amber, or either side's; new arrows take the one picked,
   // and picking one recolours the arrow whose point was last clicked or dragged
   const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
-  let axisColour = 'ink', touched = null, armed = 0;   // touched: the line or arrow last picked (its point clicked or dragged); armed: when clear was first pressed
+  let axisColour = 'ink', touched = null, armed = 0, nodePick = -1;   // touched: the line or arrow last picked (its point clicked or dragged), nodePick: which of its points; armed: when clear was first pressed
   let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow, 'zone' for an area (its corners; name: what it's called) }]
   let zoneDrag = null;             // a zone being dragged out: { x0, y0, x1, y1 } on the canvas
   let drawing = null;              // the line being drawn: { pts }
@@ -414,8 +432,8 @@
       if ((tool !== 'pen' && tool !== 'axis' && tool !== 'zone') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
-      if (hit.insert) hit.line.pts.splice(hit.i, 0, hit.insert.slice());
-      touched = hit.line; mark();
+      if (hit.insert) { hit.line.pts.splice(hit.i, 0, hit.insert.slice()); widths(hit.line, hit.i, 0, true); }
+      touched = hit.line; nodePick = hit.i; mark();
       edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
       e.preventDefault(); e.stopPropagation();
     }, true);
@@ -475,9 +493,10 @@
       if (drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (hit && !hit.insert) {
-        hit.line.pts.splice(hit.i, 1);
+        hit.line.pts.splice(hit.i, 1); widths(hit.line, hit.i, 1);
+        if (nodePick >= hit.line.pts.length) nodePick = -1;
         if (hit.line.pts.length < 2) lines.splice(lines.indexOf(hit.line), 1);
-        save();
+        save(); mark();
       }
     }, true);
   }
@@ -537,7 +556,7 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}))); }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' ? 2 : 1)) : []; }
 
   // ---------- measuring ----------
@@ -869,18 +888,39 @@
   }
 
   // ---------- axis arrows ----------
+  // An arrow's width factors, kept in step with its points as one is put in (the
+  // middle of its neighbours') or taken out; all 1 again, none kept
+  function widths(L, i, del, add) {
+    if (!L.w) return;
+    if (del) L.w.splice(i, del);
+    if (add) L.w.splice(i, 0, ((L.w[i - 1] || 1) + (L.w[i] || 1)) / 2);
+    if (L.w.length !== L.pts.length || L.w.every((v) => v === 1)) delete L.w;
+  }
   // A broad arrow for a direction of approach, as on a planning map. It runs along the
   // same smooth curve as a drawn line (bend it the same way), widening from its tail to
   // the head, which points along the curve's last stretch. It floats flat above the
   // highest ground under it (on the ground itself in the flat looks), with its outline
   // laid faintly on the ground below.
-  function axisShape(pts) {
+  // Its width is by its length; each of its points can make it wider or narrower there
+  // (ws: a factor for each, 1 when not given), blending from one point to the next, the
+  // head as wide as its tip's.
+  function axisShape(pts, ws) {
     const c = curve(pts), m = c.map((p) => [p[0] * DEG, p[1] * DEG]);
     const cum = [0];
     for (let i = 1; i < m.length; i++) cum.push(cum[i - 1] + Math.hypot(m[i][0] - m[i - 1][0], m[i][1] - m[i - 1][1]));
     const L = cum[cum.length - 1];
     if (L < 1) return null;
-    const w = Math.min(Math.max(L * 0.085, 150), 4000), hl = Math.min(L * 0.38, w * 3.4), hw = w * 2.3, tw = w * 0.65;
+    const k = ws && ws.length === pts.length ? ws : null;
+    const at = pts.map((_, i) => cum[pts.length < 3 ? i : i * 16]);   // each point's way along the curve (see curve())
+    const scale = (d) => {
+      if (!k) return 1;
+      let i = 0;
+      while (i + 2 < at.length && d > at[i + 1]) i++;
+      const f = Math.max(0, Math.min(1, (d - at[i]) / ((at[i + 1] - at[i]) || 1)));
+      return k[i] + (k[i + 1] - k[i]) * f;
+    };
+    const kt = k ? k[k.length - 1] : 1;
+    const w = Math.min(Math.max(L * 0.085, 150), 4000), hl = Math.min(L * 0.38, w * 3.4 * kt), hw = w * 2.3 * kt, tw = w * 0.65;
     const neckAt = L - hl, tip = m[m.length - 1];
     // the curve up to the neck, and the point there
     const spine = [];
@@ -898,7 +938,7 @@
       let tx, ty;
       if (i === spine.length - 1) { tx = hx; ty = hy; }
       else { const q = spine[i + 1][0], o = spine[Math.max(0, i - 1)][0]; tx = q[0] - o[0]; ty = q[1] - o[1]; const n = Math.hypot(tx, ty) || 1; tx /= n; ty /= n; }
-      const half = tw + (w - tw) * (d / (neckAt || 1));
+      const half = (tw + (w - tw) * (d / (neckAt || 1))) * scale(d);
       left.push([p[0] - ty * half, p[1] + tx * half]); right.push([p[0] + ty * half, p[1] - tx * half]);
     });
     const out = left.concat([[neck[0] - hy * hw, neck[1] + hx * hw], tip, [neck[0] + hy * hw, neck[1] - hx * hw]], right.reverse());
@@ -917,7 +957,7 @@
   let lastEnv = null;
   function axisZ(L) {
     if (edit && edit.line === L && edit.z !== null) return edit.z;
-    return lastEnv ? axisHeight(lastEnv, axisShape(L.pts)) : 0;
+    return lastEnv ? axisHeight(lastEnv, axisShape(L.pts, L.w)) : 0;
   }
   // where a point of a line or arrow is on the screen (an arrow's at the height it floats)
   function nodeScreen(L, p) { return L.kind === 'axis' ? app.P()(p[0], p[1], axisZ(L)) : screenOf(p[0], p[1]); }
@@ -941,7 +981,7 @@
   function swatches(env) {
     const pick = $('axispick');
     if (!pick || pick.hidden) return;
-    for (const b of pick.children) { const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
+    for (const b of pick.querySelectorAll('button')) { const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
   }
   function drawAxes(env) {
     lastEnv = env;
@@ -953,7 +993,7 @@
     ctx.save();
     for (const L of list) {
       const col = colourFor(env, L.live ? axisColour : L.color);
-      const shape = axisShape(L.pts);
+      const shape = axisShape(L.pts, L.w);
       if (!shape) continue;
       const z = edit && edit.line === L && edit.z !== null ? edit.z : axisHeight(env, shape);
       const pts = shape.pts.map((p) => P(p[0], p[1], z));
@@ -977,7 +1017,7 @@
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], z);
           ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill();
-          if (L === touched) { ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(s[0], s[1], 8, 0, Math.PI * 2); ctx.stroke(); }
+          if (L === touched) { const on = nodePick === i; ctx.strokeStyle = col; ctx.lineWidth = on ? 2.4 : 1.4; ctx.beginPath(); ctx.arc(s[0], s[1], on ? 10 : 8, 0, Math.PI * 2); ctx.stroke(); }
           if (i + 1 < L.pts.length) { const m = mid(L, i), sm = P(m[0], m[1], z); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sm[0], sm[1], 4, 0, Math.PI * 2); ctx.stroke(); }
         });
       }
