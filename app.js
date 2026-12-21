@@ -1539,6 +1539,7 @@
   map.dragRotate.disable();
   map.getCanvasContainer().addEventListener('mousedown', (e) => {
     if (!(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+    if (e.button === 2 && window.Plan && Plan.turnsUnit(e)) return;   // a planned unit right-dragged: it turns, not the map
     turning = { x: e.clientX, y: e.clientY };
     tilt = null;   // a look's tilt glide gives way to your hand
     e.preventDefault(); e.stopPropagation();

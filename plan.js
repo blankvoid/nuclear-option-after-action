@@ -595,6 +595,8 @@
   }
   function listen() {
     const c = app.map.getCanvasContainer();
+    // right-dragging a unit: no menu after it
+    c.addEventListener('contextmenu', (e) => { if (plan && !presenting && (turning || app.unitAt(e))) e.preventDefault(); }, true);
     c.addEventListener('dblclick', (e) => {   // the route handle, double-clicked: straight again
       if (!plan || presenting || !handle) return;
       const r = app.map.getCanvas().getBoundingClientRect();
@@ -607,9 +609,20 @@
     c.addEventListener('mousedown', (e) => {
       // a token drags whether or not PLACE is on, and with the select tool; the drawing
       // tools keep their own drags
-      if (!plan || presenting || e.button !== 0 || e.shiftKey || (Tools.active() && Tools.tool() !== 'select')) return;
-      {   // the picked unit's route handle, first: bending its way into this step
+      if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
+      if (e.button === 2) {   // right-drag on a unit turns it (off one, the map turns, as ever)
+        const o = app.unitAt(e);
+        if (!o || !o.planTok) return;
+        cancelAnimationFrame(glide); heading = -1;
+        app.seek(cur() * STEP);
+        app.select(o, false);
+        if (startTurn(o, o.planTok)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
+      if (e.button !== 0 || e.shiftKey) return;
+      {   // the picked unit's turning knob, then its route handle: turning it, bending its way into this step
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        if (knob && Math.hypot(x - knob.x, y - knob.y) < 11 && startTurn(knob.o, knob.tk)) { e.preventDefault(); e.stopPropagation(); return; }
         if (nearHandle(x, y)) {
           const { tk, i, z } = handle;
           bendDrag = { tk, i, z, moved: false, dx: handle.x - x, dy: handle.y - y };   // (held at its height as it's dragged)
@@ -634,6 +647,8 @@
       if (plan) {
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         overHandle = !!nearHandle(x, y);
+        overKnob = !!knob && Math.hypot(x - knob.x, y - knob.y) < 11;
+        if (turning) { turnTo(x, y, e.shiftKey); return; }
         if (bendDrag) {
           const g = atHeight(x + bendDrag.dx, y + bendDrag.dy, bendDrag.z);
           if (g) { bendTo(bendDrag.tk, bendDrag.i, g[0], g[1]); bendDrag.moved = true; }
@@ -650,6 +665,12 @@
       drag.moved = true;
     });
     addEventListener('mouseup', () => {
+      if (turning) {
+        const t = turning; turning = null;
+        dragged = true;   // (the click that follows is the turn's)
+        if (t.moved) { setPose(t.tk, { hdg: t.hdg }, t.i); rebuild(); sync(true); }
+        return;
+      }
       if (bendDrag) {
         const b = bendDrag; bendDrag = null;
         dragged = true;   // (the click that follows is the handle's, not a pick on the map)
@@ -682,8 +703,69 @@
     return (p, f) => (up ? za + (zb - za) * f : env.gh(p[0], p[1])) * E;
   }
   function draw(env) {
-    handle = null;
+    handle = null; knob = null;
     if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
+    drawRoute(env); drawKnob(env);
+  }
+  // The picked unit's turning knob: just ahead of its nose, on a short stalk. Drag it and
+  // the unit turns to face the pointer (Shift: in 15° steps); right-dragging the unit
+  // itself does the same. Its heading at the step on screen, as HDG sets it
+  let knob = null, turning = null, overKnob = false;
+  function drawKnob(env) {
+    const o = app.state.selected, tk = picked(), i = cur();
+    if (!tk || !o || Math.abs(app.state.t - i * STEP) > 0.01 || i > untilIdx(tk) || i < fromIdx(tk)) return;   // (at a step, not between)
+    const s = ACMI.stateAt(o, app.state.t);
+    if (!s) return;
+    const { ctx, P } = env, z = env.unitZ(o, s), c = P(s.lon, s.lat, z);
+    const hdg = turning ? turning.hdg : s.hdg, rad = hdg * Math.PI / 180, e = 0.002;
+    const a = P(s.lon + Math.sin(rad) * e, s.lat + Math.cos(rad) * e, z);
+    if (!c[2] || !a[2]) return;
+    let dx = a[0] - c[0], dy = a[1] - c[1]; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+    const k = [c[0] + dx * 34, c[1] + dy * 34];
+    const hi = (env.look.ui && env.look.ui.hi) || '#fff', bg = (env.look.ui && env.look.ui.bg) || '#000', on = overKnob || turning;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(c[0] + dx * 14, c[1] + dy * 14); ctx.lineTo(k[0], k[1]); ctx.stroke();
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = hi; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.globalAlpha = 0.8; ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(k[0], k[1], on ? 7.5 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.strokeStyle = hi; ctx.lineWidth = on ? 2.4 : 1.8; ctx.stroke();
+    // a curved arrow inside it: it turns
+    ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(k[0], k[1], 3, -0.6, Math.PI * 1.1); ctx.stroke();
+    if (turning) {   // the heading, as it's turned
+      const t = 'HDG ' + String(Math.round(hdg) % 360).padStart(3, '0') + '°';
+      ctx.font = '600 12px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+      ctx.textAlign = dx >= 0 ? 'left' : 'right'; ctx.textBaseline = 'middle';
+      const tx = k[0] + (dx >= 0 ? 12 : -12), ty = k[1];
+      ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.strokeText(t, tx, ty); ctx.fillStyle = hi; ctx.fillText(t, tx, ty);
+    }
+    ctx.restore();
+    knob = { x: k[0], y: k[1], o, tk, i, z, lon: s.lon, lat: s.lat };
+  }
+  // the heading from the unit to the pointer (on the screen at its height)
+  function turnTo(x, y, snap) {
+    const g = atHeight(x, y, turning.z);
+    if (!g) return;
+    let h = (Math.atan2(g[0] - turning.lon, g[1] - turning.lat) * 180 / Math.PI + 360) % 360;
+    h = snap ? (Math.round(h / 15) * 15) % 360 : Math.round(h) % 360;
+    turning.hdg = h; turning.moved = true;
+    const k = turning.o.st.findIndex((t) => t === turning.i * STEP);
+    if (k >= 0) turning.o.shdg[k] = h;   // (shown at once; kept on letting go)
+  }
+  // a right-drag here turns a planned unit (so the map doesn't turn)
+  function turnsUnit(e) {
+    if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return false;
+    const o = app.unitAt(e);
+    return !!(o && o.planTok);
+  }
+  function startTurn(o, tk) {
+    const s = ACMI.stateAt(o, app.state.t);
+    if (!s) return false;
+    const z = (knob && knob.o === o) ? knob.z : app.groundZ(s.lon, s.lat);
+    turning = { o, tk, i: cur(), z, lon: s.lon, lat: s.lat, hdg: s.hdg, moved: false };
+    app.setPlaying(false);
+    return true;
+  }
+  function drawRoute(env) {
     const tk = picked(), i = cur(), r = tk && routeOf(tk, i);
     if (!r) return;
     const { ctx, P } = env, z = routeZ(env, tk, r), L = r.cum[r.cum.length - 1];
@@ -740,8 +822,8 @@
   // the pointer over a token: it can be dragged (or is being)
   function cursor(unit) {
     if (!plan) return null;
-    if (bendDrag) return 'grabbing';
-    if (overHandle && !presenting) return 'grab';
+    if (bendDrag || turning) return 'grabbing';
+    if ((overHandle || overKnob) && !presenting) return 'grab';
     if (drag) return 'grabbing';
     if (presenting) return 'default';
     if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
@@ -953,7 +1035,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { init, open, draw, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { init, open, draw, turnsUnit, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();
