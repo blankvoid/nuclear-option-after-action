@@ -229,7 +229,8 @@ def make_handler(folders, game=None):
                                       'size': st.st_size, 'modified': st.st_mtime,
                                       'unfinished': fn.lower().endswith('.tmp.acmi')})
             files.sort(key=lambda f: -f['modified'])
-            return {'folders': self._folders(), 'recordings': files}
+            fs = self._folders()
+            return {'folders': fs, 'exists': [os.path.isdir(f) for f in fs], 'recordings': files}
 
         def _recording(self, ident):
             # Only a file the list gave out: folder index + bare file name.

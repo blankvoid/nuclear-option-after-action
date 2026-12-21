@@ -1920,7 +1920,15 @@
       li.onclick = () => openFromServer(f);
       ul.appendChild(li);
     }
-    $('folders').textContent = l.folders.length ? 'Looking in: ' + l.folders.filter((x) => x).join(' · ') : '';
+    // the folders searched, folded away: only those that are there (all of them from an older server)
+    const fl = $('folders'); fl.textContent = '';
+    const there = l.folders.filter((x, i) => x && (!l.exists || l.exists[i]));
+    if (there.length) {
+      const d = document.createElement('details'), s = document.createElement('summary'), ul = document.createElement('ul');
+      s.textContent = 'LOOKING IN ' + there.length + ' FOLDER' + (there.length === 1 ? '' : 'S');
+      for (const f of there) { const li = document.createElement('li'); li.textContent = f; ul.appendChild(li); }
+      d.append(s, ul); fl.appendChild(d);
+    }
   }
 
   function setStatus(msg) {
