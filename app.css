@@ -133,6 +133,17 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks i { position: absolute; top: 4px; width: 2px; height: 8px; background: var(--red); opacity: .8; }
 #ticks i.blue { background: var(--blue); }
 #ticks i.step { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: .9; }
+#ticks i.phase { top: -8px; height: 24px; background: var(--sel); opacity: 1; }
+#ticks i.phase b { position: absolute; left: 5px; bottom: 14px; font: 600 10px var(--head); letter-spacing: .14em; color: var(--sel); white-space: nowrap; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+#ticks i.phase.end b { left: auto; right: 5px; }
+/* a plan's phase and step, over the map, as a briefing captions them */
+#plcaption { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }
+#plcaption small { display: block; font: 600 12px var(--head); letter-spacing: .4em; color: var(--sel); }
+#plcaption b { display: block; font: 700 30px var(--head); letter-spacing: .24em; color: var(--ui-hi); line-height: 1.1; }
+#plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
+#plcaption.in { animation: plcap .7s ease-out; }
+@keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } }
 #ticks i.mine { top: 1px; height: 14px; opacity: 1; }
 #ticks i.you { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: 1; }
 /* a unit picked: its kills and losses stand out, the rest step back */
@@ -278,6 +289,7 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpanel #pl-saved { color: var(--dim); font-size: 12px; }
 #planpanel #pl-step { font: 600 13px var(--head); letter-spacing: .12em; color: var(--ui-hi); min-width: 78px; text-align: center; }
 #planpanel #pl-steptitle { flex: 1; min-width: 140px; }
+#planpanel #pl-phase { flex: 1; min-width: 160px; }
 #planpanel label { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 4px; }
 #planpanel #pl-agl { width: 72px; } #planpanel #pl-hdg { width: 54px; } #planpanel #pl-label { width: 110px; }
 #planpanel .sides { display: flex; gap: 3px; }

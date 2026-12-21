@@ -91,6 +91,26 @@
   const stepAt = (t) => Math.max(0, Math.min(plan.steps.length - 1, Math.round(t / STEP)));
   const cur = () => stepAt(app.state.t);
   function fromIdx(tk) { const i = tk.from ? plan.steps.findIndex((x) => x.id === tk.from) : 0; return i < 0 ? 0 : i; }
+  // A step can open a phase (st.phase: its name); the phase runs to the next step that opens
+  // one. The phase a step is in: { n: its number, name, at: the step that opens it }, or null
+  function phaseAt(i, p = plan) {
+    let n = 0, ph = null;
+    for (let j = 0; j <= i && j < p.steps.length; j++) if (p.steps[j].phase) { n++; ph = { n, name: p.steps[j].phase, at: j }; }
+    return ph;
+  }
+  // The caption on the map, as a briefing has it: the phase, then what happens at the step
+  function caption(fresh) {
+    const el = $('plcaption');
+    if (!el) return;
+    const i = cur(), st = plan && plan.steps[i], ph = plan && phaseAt(i);
+    const show = !!plan && plan.steps.length > 1 && !!(ph || (st && st.title));
+    el.hidden = !show;
+    if (!show) return;
+    el.innerHTML = (ph ? '<small>PHASE ' + ph.n + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
+      '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>';
+    if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
+  }
+  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // its last step (tk.until): gone after it
   function untilIdx(tk) { const i = tk.until ? plan.steps.findIndex((x) => x.id === tk.until) : -1; return i < 0 ? Infinity : i; }
   // What shows at a step: radar ranges, objectives, capture rings, routes (tools.js asks).
@@ -136,7 +156,7 @@
     cancelAnimationFrame(glide);
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t;
-    const arrive = () => { app.seek(to); sync(true); const st = plan.steps[i]; app.say('STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     const t0 = performance.now(), dur = 2200;
     const go = (now) => {
@@ -169,6 +189,8 @@
       if (tk.until === st.id) { if (before) tk.until = before.id; else delete tk.until; }
     }
     plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
+    // a phase it opens opens at the step after instead, unless that one opens its own
+    if (st.phase && after && !after.phase) after.phase = st.phase;
     // lines drawn at it start at the step after; those that ended at it, at the one before
     for (const L of Tools.lines()) {
       if (L.from === st.id) { if (after) L.from = after.id; else delete L.from; }
@@ -231,7 +253,7 @@
     plan = p;
     for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
     plan = prev;
-    rec.steps = p.steps.map((st, i) => ({ t: i * STEP, title: st.title }));
+    rec.steps = p.steps.map((st, i) => { const ph = phaseAt(i, p); return { t: i * STEP, title: st.title, phase: st.phase ? ph : null }; });
     return rec;
   }
 
@@ -260,7 +282,7 @@
     cancelAnimationFrame(glide);
     plan = null; placing = false;
     document.body.classList.remove('planning', 'stepped');
-    $('planpanel').hidden = true;
+    $('planpanel').hidden = true; $('plcaption').hidden = true;
     if (quietly !== true) app.closePlan();
   }
   function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || flies(t.type))) rebuild(); }
@@ -275,8 +297,9 @@
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
       '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
-      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step">' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
+      '<div class="row"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
+      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div>' +
       '<div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
       '<span class="sides">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" title="The unit\'s type">' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
@@ -306,7 +329,10 @@
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
     $('pl-delstep').onclick = delStep;
-    $('pl-steptitle').oninput = () => { plan.steps[cur()].title = $('pl-steptitle').value; app.state.rec.steps[cur()].title = plan.steps[cur()].title; save(); };
+    $('pl-steptitle').oninput = () => { plan.steps[cur()].title = $('pl-steptitle').value; app.state.rec.steps[cur()].title = plan.steps[cur()].title; save(); caption(); };
+    // the phase: kept as typed; the timeline's marks are redrawn once it's done
+    $('pl-phase').oninput = () => { const v = $('pl-phase').value.trim(); if (v) plan.steps[cur()].phase = v; else delete plan.steps[cur()].phase; save(); caption(); };
+    $('pl-phase').onchange = () => { $('pl-phase').blur(); rebuild(); };
     for (const i of el.querySelectorAll('input, select')) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); });
     lastSel = undefined; lastStep = -1; sync(); mark();
   }
@@ -344,6 +370,13 @@
       lastStep = i;
       $('pl-step').textContent = 'STEP ' + (i + 1) + '/' + plan.steps.length;
       if (document.activeElement !== $('pl-steptitle')) $('pl-steptitle').value = plan.steps[i].title || '';
+      if (document.activeElement !== $('pl-phase')) {
+        // its own phase's name, or the one it carries on in, as a hint
+        const ph = phaseAt(i);
+        $('pl-phase').value = plan.steps[i].phase || '';
+        $('pl-phase').placeholder = ph ? 'PHASE ' + ph.n + ': ' + ph.name.toUpperCase() + ' (NAME ONE TO START A NEW PHASE)' : 'PHASE: NAME ONE TO START IT HERE';
+      }
+      caption(true);
       $('pl-prev').disabled = i === 0; $('pl-delstep').disabled = plan.steps.length < 2;
       force = true;
     }
@@ -556,6 +589,8 @@
     document.body.appendChild(pick);
     const pan = document.createElement('div'); pan.id = 'planpanel'; pan.className = 'panel'; pan.hidden = true;
     document.body.appendChild(pan);
+    const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
+    document.body.appendChild(cap);
     listen();
   }
   window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan,

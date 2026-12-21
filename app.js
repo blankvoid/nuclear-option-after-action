@@ -1275,8 +1275,10 @@
     // a plan's steps, where the kills would be
     if (rec.steps && rec.steps.length > 1) for (const [n, st] of rec.steps.entries()) {
       const i = document.createElement('i');
-      i.className = 'step'; i.style.left = ((st.t - rec.start) / len * 100) + '%';
-      i.title = 'STEP ' + (n + 1) + (st.title ? '  ' + st.title : '');
+      i.className = st.phase ? 'step phase' : 'step'; i.style.left = ((st.t - rec.start) / len * 100) + '%';
+      i.title = (st.phase ? 'PHASE ' + st.phase.n + ': ' + st.phase.name + ' · ' : '') + 'STEP ' + (n + 1) + (st.title ? '  ' + st.title : '');
+      // a phase's start is named over the timeline (to its left near the end, clear of the buttons)
+      if (st.phase) { if ((st.t - rec.start) / len > 0.75) i.classList.add('end'); const b = document.createElement('b'); b.textContent = st.phase.n + ' · ' + st.phase.name.toUpperCase(); i.appendChild(b); }
       el.appendChild(i);
     }
     for (const k of rec.kills) {

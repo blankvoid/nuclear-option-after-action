@@ -79,6 +79,8 @@ Then **+ PLACE** units: pick a side, a type (every aircraft, vehicle and ship in
 
 A plan runs in **steps**, like a briefing. **+ STEP** adds one after the step you're on, with every unit where it stands; drag units to where they go next (a moved unit turns to face the way it went) and give the step a title. **▶**, Space or **.** moves on to the next step, the units travelling there; **,** goes back. A unit placed at a later step appears from that step on; **LAST STEP** on a picked unit, or line or arrow, has it gone after the step on screen.
 
+Steps fall into **phases**: name one at a step and it runs until a later step starts another. The phase and the step's title are captioned over the map, and each phase is marked on the timeline.
+
 Lines and arrows drawn at a step show from that step on. Radar ranges (**E**) and the briefing's objectives, capture rings and unit routes (**B**) are set step by step too: switched at a step, they stay that way until a later step switches them back.
 
 Plans save in the browser as you go. **EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
