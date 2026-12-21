@@ -131,6 +131,7 @@
     bdf: {
       name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
       group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
+      ground: 'picture',   // the ground it's shown on when a side's plan puts it on
       // The BDF builds its own: a grey-green map of a temperate country under a hard
       // grid, the units in the alliance map colours, and nothing for show
       selected: '#ffffff',   // the unit you've picked: its icon, trail and label
@@ -151,6 +152,7 @@
     pala: {
       name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', pitch: 42, bearing: 0,
       group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',
+      ground: 'wire',
       // PALA buys its own off the shelf: Kramenka's mission planner as sold abroad. Desert
       // sand in a glossy 3D view, white type, the maker's orange round the map and its
       // name on the screen

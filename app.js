@@ -71,6 +71,7 @@
   // Theatre's styles). Without the game's files the fight sits on the grid.
   let terrainMap = null, layers = null, painted = null, paintJob = 0;
   state.look = Looks.LOOKS[store.get('look', 'tactical')] ? store.get('look', 'tactical') : 'tactical';
+  let followed = null, autoLook = false, autoGround = false;   // a side's look and its ground, and whether they're on (see followSide)
   let look = Looks.get(state.look);
 
   const UNKNOWN_NAME = { 'unknown.air': 'UNKNOWN AIRCRAFT', 'unknown.ground': 'UNKNOWN VEHICLE', 'unknown.sea': 'UNKNOWN SHIP' };   // a plan's unknown contacts (plan.js)
@@ -239,7 +240,7 @@
   }
   // auto: put on to follow the side, not picked, so it isn't kept for next time
   function setLook(key, auto) {
-    state.look = key; look = Looks.get(key); if (!auto) store.set('look', key); markMenus();
+    state.look = key; look = Looks.get(key); if (!auto) { store.set('look', key); autoLook = false; } markMenus();
     styleScreen();
     // Your own turn of the map stays; only the tilt is the look's, and that glides.
     // A flat look is always straight down.
@@ -310,9 +311,10 @@
     setStatus();
   }
   function cycleGround() { setGround(GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length]); }
-  function setGround(g) {
+  // auto: put on with a side's look (see followSide), not picked, so not kept
+  function setGround(g, auto) {
     state.ground = g;
-    store.set('ground', state.ground); markMenus();
+    if (!auto) { store.set('ground', state.ground); autoGround = false; } markMenus();
     groundSig = '';
     if (state.ground === 'picture' && state.rec) loadPicture(state.rec);
     else paintGround();
@@ -1174,12 +1176,44 @@
   }
   // LOOK FOLLOWS MY SIDE (in VIEW, off at first): a replay seen from a side, or a plan
   // briefed for one, is shown in that side's own look
+  // A side's look: a plan briefed for a side opens in it (and, with REPLAYS IN THEIR
+  // SIDE'S LOOK on, a player's own recording). Which look each side gets is a setting
+  // in VIEW (its own at first, or OFF). It's put on only when what's open is seen from
+  // a new side: a look picked by hand after that stays, and leaving for something with
+  // no side brings back the look you'd picked.
   state.sideLook = store.get('sideLook', false);
-  function followSide() {
-    const k = state.sideLook && !state.demo && state.rec && state.rec.friendly && Looks.forSide(state.rec.friendly);
-    if (k && k !== state.look) changeLook(k, true);
+  state.sideLooks = Object.assign({ violet: Looks.forSide('violet'), orange: Looks.forSide('orange') }, store.get('sideLooks', {}));
+  function followSide(again) {
+    const rec = state.rec, plan = !!rec && /^plan:/.test(rec.key), side = rec && rec.friendly;
+    const want = side && (plan || state.sideLook) && !state.demo ? state.sideLooks[side] : null;
+    const key = rec ? rec.key + '|' + (side || '') : null;
+    if (!again && key === followed) return;   // the same thing, seen from the same side: your look stays
+    followed = key;
+    if (want && Looks.LOOKS[want]) {
+      if (want !== state.look) changeLook(want, true);
+      autoLook = true;
+      const g = Looks.get(want).ground;   // the ground the look is meant for, if it has one
+      if (g && GROUNDS.includes(g)) { if (g !== state.ground) setGround(g, true); autoGround = true; }
+      else restoreGround();
+    } else {
+      if (autoLook) { autoLook = false; const own = store.get('look', 'tactical'); if (own !== state.look && Looks.LOOKS[own]) changeLook(own, true); }
+      restoreGround();
+    }
   }
-  function toggleSideLook() { state.sideLook = !state.sideLook; store.set('sideLook', state.sideLook); followSide(); }
+  function restoreGround() {
+    if (!autoGround) return;
+    autoGround = false;
+    const own = store.get('ground', 'contour');
+    if (own !== state.ground && GROUNDS.includes(own)) setGround(own, true);
+  }
+  function toggleSideLook() { state.sideLook = !state.sideLook; store.set('sideLook', state.sideLook); followSide(true); }
+  // the look a side gets: each in turn, then OFF
+  function cycleSideLook(side) {
+    const o = [...Looks.ORDER, null], i = o.indexOf(state.sideLooks[side]);
+    state.sideLooks[side] = o[(i + 1) % o.length];
+    store.set('sideLooks', state.sideLooks); followSide(true);
+  }
+  const sideLookName = (side) => state.sideLooks[side] ? Looks.get(state.sideLooks[side]).name : 'OFF';
   // Built in Kramenka (the KR- types). Only PALA flies them with the maker's mark still on
   const kramenka = (o) => /^KR-/i.test(shownName(o) || '');
 
@@ -1879,7 +1913,9 @@
     ['exag', 'HEIGHTS', 'V', () => '×' + state.exag, cycleExag],
     ['units', 'UNITS', 'U', () => (state.imperial ? 'FT · KT' : 'M · KM/H'), toggleUnits],
     ['demo', 'DEMO: LOOKS TAKE TURNS', 'D', () => !!state.demo, toggleDemo],
-    ['sidelook', 'LOOK FOLLOWS MY SIDE', '', () => state.sideLook, toggleSideLook],
+    ['bdflook', 'BDF PLANS IN', '', () => sideLookName('violet'), () => cycleSideLook('violet')],
+    ['palalook', 'PALA PLANS IN', '', () => sideLookName('orange'), () => cycleSideLook('orange')],
+    ['sidelook', 'REPLAYS IN THEIR SIDE\'S LOOK', '', () => state.sideLook, toggleSideLook],
     '-',
     ['frame', 'FRAME THE WHOLE FIGHT', 'Home', null, () => frame(true)],
     ['bare', 'HIDE ALL BUT THE MAP', 'H', null, toggleBare],
@@ -1940,6 +1976,7 @@
       state.rec = null; state.selected = null; state.group = []; tickFor = undefined;
       $('title').textContent = 'NO RECORDING'; $('sub').textContent = ''; $('roster').innerHTML = ''; $('ticks').innerHTML = ''; $('card').hidden = true;
       document.title = 'AFTER ACTION';
+      headMark(); followSide();   // nothing open now: your own look and ground again
       showPicker();
     },
   });
