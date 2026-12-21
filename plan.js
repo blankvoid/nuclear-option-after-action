@@ -430,7 +430,8 @@
     if (!plan) return;
     document.body.classList.toggle('stepped', plan.steps.length > 1);
     const sel = app.state.selected && app.state.selected.planTok;
-    app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, t: app.state.t });
+    const group = sel ? null : (app.state.group || []).map((o) => o.planTok).filter(Boolean);
+    app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, group, t: app.state.t });
     save();
   }
   // quietly: a recording is being opened instead, so nothing else to show
@@ -615,6 +616,8 @@
         if (!o || !o.planTok) return;
         cancelAnimationFrame(glide); heading = -1;
         app.seek(cur() * STEP);
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        if (inGroup(o) && groupNow()) { if (startTurn(null, null, true, x, y)) { e.preventDefault(); e.stopPropagation(); } return; }   // one of the group: the formation turns
         app.select(o, false);
         if (startTurn(o, o.planTok)) { e.preventDefault(); e.stopPropagation(); }
         return;
@@ -622,7 +625,7 @@
       if (e.button !== 0 || e.shiftKey) return;
       {   // the picked unit's turning knob, then its route handle: turning it, bending its way into this step
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-        if (knob && Math.hypot(x - knob.x, y - knob.y) < 11 && startTurn(knob.o, knob.tk)) { e.preventDefault(); e.stopPropagation(); return; }
+        if (knob && Math.hypot(x - knob.x, y - knob.y) < 11 && startTurn(knob.o, knob.tk, knob.group, x, y)) { e.preventDefault(); e.stopPropagation(); return; }
         if (nearHandle(x, y)) {
           const { tk, i, z } = handle;
           bendDrag = { tk, i, z, moved: false, dx: handle.x - x, dy: handle.y - y };   // (held at its height as it's dragged)
@@ -641,6 +644,9 @@
       // height), kept as it's dragged so it stays under the pointer
       const r = app.map.getCanvas().getBoundingClientRect(), g = app.P()(o.slon[k], o.slat[k], app.groundZ(o.slon[k], o.slat[k]));
       drag = { o, k, st, moved: false, dx: e.clientX - r.left - g[0], dy: e.clientY - r.top - g[1] };
+      // one of a group: the others come along, keeping their places
+      const m = inGroup(o) && groupNow();
+      if (m) { drag.lon0 = o.slon[k]; drag.lat0 = o.slat[k]; drag.m = m.filter((u) => u.o !== o); }
       e.preventDefault(); e.stopPropagation();
     }, true);
     addEventListener('mousemove', (e) => {
@@ -662,13 +668,19 @@
       const o = drag.o, k = drag.k, g = app.groundAt(at[0], at[1]), agl = +((poseAt(o.planTok, drag.st) || o.planTok).agl || 0);
       o.slon[k] = at[0]; o.slat[k] = at[1];
       if (g !== null) o.salt[k] = g + (flies(o.planTok.type) ? agl : 0);
+      for (const u of drag.m || []) {
+        const lon = u.lon + at[0] - drag.lon0, lat = u.lat + at[1] - drag.lat0, gu = app.groundAt(lon, lat), au = +((poseAt(u.tk, drag.st) || u.tk).agl || 0);
+        u.o.slon[u.k] = lon; u.o.slat[u.k] = lat;
+        if (gu !== null) u.o.salt[u.k] = gu + (flies(u.tk.type) ? au : 0);
+      }
       drag.moved = true;
     });
     addEventListener('mouseup', () => {
       if (turning) {
         const t = turning; turning = null;
         dragged = true;   // (the click that follows is the turn's)
-        if (t.moved) { setPose(t.tk, { hdg: t.hdg }, t.i); rebuild(); sync(true); }
+        if (t.moved && t.group) { for (const u of t.m) if (u.to) setPose(u.tk, u.to, t.i); rebuild(); sync(true); }
+        else if (t.moved) { setPose(t.tk, { hdg: t.hdg }, t.i); rebuild(); sync(true); }
         return;
       }
       if (bendDrag) {
@@ -681,13 +693,16 @@
       const d = drag; drag = null;
       if (!d.moved) return;
       dragged = true;
-      const tk = d.o.planTok, to = { lon: d.o.slon[d.k], lat: d.o.slat[d.k] };
-      // moved at a later step, it turns to face the way it went
-      const was = d.st > fromIdx(tk) && poseAt(tk, d.st - 1);
-      if (was) { const dx = to.lon - was.lon, dy = to.lat - was.lat; if (Math.hypot(dx, dy) * DEG > 200) to.hdg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360); }
-      setPose(tk, to, d.st);
-      if (tk.bend && tk.bend[plan.steps[d.st].id]) faceAlong(tk, d.st);   // (a bent way: along its end)
-      app.select(d.o, false);
+      // each unit moved (a group's, all of them); moved at a later step, each turns to face
+      // the way it went
+      for (const u of [{ o: d.o, k: d.k }].concat(d.m || [])) {
+        const tk = u.o.planTok, to = { lon: u.o.slon[u.k], lat: u.o.slat[u.k] };
+        const was = d.st > fromIdx(tk) && poseAt(tk, d.st - 1);
+        if (was) { const dx = to.lon - was.lon, dy = to.lat - was.lat; if (Math.hypot(dx, dy) * DEG > 200) to.hdg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360); }
+        setPose(tk, to, d.st);
+        if (tk.bend && tk.bend[plan.steps[d.st].id]) faceAlong(tk, d.st);   // (a bent way: along its end)
+      }
+      if (!d.m) app.select(d.o, false);   // (a group stays a group)
       rebuild();
     });
   }
@@ -709,47 +724,107 @@
   }
   // The picked unit's turning knob: just ahead of its nose, on a short stalk. Drag it and
   // the unit turns to face the pointer (Shift: in 15° steps); right-dragging the unit
-  // itself does the same. Its heading at the step on screen, as HDG sets it
+  // itself does the same. Its heading at the step on screen, as HDG sets it.
+  // A group's knob stands ahead of its middle: turning it (or right-dragging one of the
+  // group) swings the group round its middle as a formation, each unit turned as much
   let knob = null, turning = null, overKnob = false;
+  // the group's units at the step on screen (two or more), with their frames for it
+  function groupNow() {
+    const g = app.state.group, i = cur();
+    if (!plan || app.state.selected || !g || g.length < 2 || Math.abs(app.state.t - i * STEP) > 0.01) return null;
+    const m = [];
+    for (const o of g) {
+      if (!o.planTok || !plan.tokens.includes(o.planTok)) continue;
+      const k = o.st.findIndex((t) => t === i * STEP);
+      if (k >= 0) m.push({ o, tk: o.planTok, k, lon: o.slon[k], lat: o.slat[k], hdg: o.shdg[k] });
+    }
+    return m.length > 1 ? m : null;
+  }
+  // the way a group faces: its units' headings, averaged round the compass
+  function facing(m) {
+    const sx = m.reduce((a, u) => a + Math.sin(u.hdg * Math.PI / 180), 0), sy = m.reduce((a, u) => a + Math.cos(u.hdg * Math.PI / 180), 0);
+    return (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
+  }
+  const inGroup = (o) => (app.state.group || []).includes(o);
   function drawKnob(env) {
-    const o = app.state.selected, tk = picked(), i = cur();
-    if (!tk || !o || Math.abs(app.state.t - i * STEP) > 0.01 || i > untilIdx(tk) || i < fromIdx(tk)) return;   // (at a step, not between)
-    const s = ACMI.stateAt(o, app.state.t);
-    if (!s) return;
-    const { ctx, P } = env, z = env.unitZ(o, s), c = P(s.lon, s.lat, z);
-    const hdg = turning ? turning.hdg : s.hdg, rad = hdg * Math.PI / 180, e = 0.002;
-    const a = P(s.lon + Math.sin(rad) * e, s.lat + Math.cos(rad) * e, z);
+    const o = app.state.selected, tk = picked(), i = cur(), { ctx, P } = env;
+    let c, z, hdg, at;
+    if (tk && o) {
+      if (Math.abs(app.state.t - i * STEP) > 0.01 || i > untilIdx(tk) || i < fromIdx(tk)) return;   // (at a step, not between)
+      const s = ACMI.stateAt(o, app.state.t);
+      if (!s) return;
+      z = env.unitZ(o, s); at = [s.lon, s.lat]; hdg = turning ? turning.hdg : s.hdg;
+    } else {
+      const m = groupNow();
+      if (!m) return;
+      at = [m.reduce((a, u) => a + u.lon, 0) / m.length, m.reduce((a, u) => a + u.lat, 0) / m.length];
+      z = m.reduce((a, u) => a + env.unitZ(u.o, ACMI.stateAt(u.o, app.state.t) || { lon: u.lon, lat: u.lat, alt: u.o.salt[u.k] }), 0) / m.length;
+      hdg = turning && turning.group ? turning.face + turning.by : facing(m);
+    }
+    c = P(at[0], at[1], z);
+    const rad = hdg * Math.PI / 180, e = 0.002, a = P(at[0] + Math.sin(rad) * e, at[1] + Math.cos(rad) * e, z);
     if (!c[2] || !a[2]) return;
     let dx = a[0] - c[0], dy = a[1] - c[1]; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
-    const k = [c[0] + dx * 34, c[1] + dy * 34];
+    const group = !(tk && o), reach = group ? 44 : 34, k = [c[0] + dx * reach, c[1] + dy * reach];
     const hi = (env.look.ui && env.look.ui.hi) || '#fff', bg = (env.look.ui && env.look.ui.bg) || '#000', on = overKnob || turning;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(c[0] + dx * 14, c[1] + dy * 14); ctx.lineTo(k[0], k[1]); ctx.stroke();
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(c[0] + dx * (group ? 0 : 14), c[1] + dy * (group ? 0 : 14)); ctx.lineTo(k[0], k[1]); ctx.stroke();
     ctx.globalAlpha = 0.9; ctx.strokeStyle = hi; ctx.lineWidth = 1.5; ctx.stroke();
+    if (group) {   // the middle it turns round: a small cross
+      ctx.beginPath(); ctx.moveTo(c[0] - 5, c[1]); ctx.lineTo(c[0] + 5, c[1]); ctx.moveTo(c[0], c[1] - 5); ctx.lineTo(c[0], c[1] + 5); ctx.stroke();
+    }
     ctx.globalAlpha = 0.8; ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(k[0], k[1], on ? 7.5 : 6, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1; ctx.strokeStyle = hi; ctx.lineWidth = on ? 2.4 : 1.8; ctx.stroke();
     // a curved arrow inside it: it turns
     ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(k[0], k[1], 3, -0.6, Math.PI * 1.1); ctx.stroke();
-    if (turning) {   // the heading, as it's turned
-      const t = 'HDG ' + String(Math.round(hdg) % 360).padStart(3, '0') + '°';
+    if (turning) {   // the heading, as it's turned (a group: by how much)
+      const t = turning.group ? 'TURN ' + (turning.by > 0 ? '+' : '') + Math.round(turning.by) + '°' : 'HDG ' + String(Math.round(hdg) % 360).padStart(3, '0') + '°';
       ctx.font = '600 12px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
       ctx.textAlign = dx >= 0 ? 'left' : 'right'; ctx.textBaseline = 'middle';
       const tx = k[0] + (dx >= 0 ? 12 : -12), ty = k[1];
       ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.strokeText(t, tx, ty); ctx.fillStyle = hi; ctx.fillText(t, tx, ty);
     }
     ctx.restore();
-    knob = { x: k[0], y: k[1], o, tk, i, z, lon: s.lon, lat: s.lat };
+    knob = { x: k[0], y: k[1], o, tk, z, lon: at[0], lat: at[1], hdg, group };
   }
-  // the heading from the unit to the pointer (on the screen at its height)
+  // the bearing from a spot to the pointer (on the screen at height z)
+  function bearingTo(x, y, z, lon, lat) {
+    const g = atHeight(x, y, z);
+    if (!g) return null;
+    return (Math.atan2((g[0] - lon) * Math.cos(lat * Math.PI / 180), g[1] - lat) * 180 / Math.PI + 360) % 360;
+  }
   function turnTo(x, y, snap) {
-    const g = atHeight(x, y, turning.z);
-    if (!g) return;
-    let h = (Math.atan2(g[0] - turning.lon, g[1] - turning.lat) * 180 / Math.PI + 360) % 360;
-    h = snap ? (Math.round(h / 15) * 15) % 360 : Math.round(h) % 360;
-    turning.hdg = h; turning.moved = true;
-    const k = turning.o.st.findIndex((t) => t === turning.i * STEP);
-    if (k >= 0) turning.o.shdg[k] = h;   // (shown at once; kept on letting go)
+    const b = bearingTo(x, y, turning.z, turning.lon, turning.lat);
+    if (b === null) return;
+    turning.moved = true;
+    if (!turning.group) {
+      const h = snap ? (Math.round(b / 15) * 15) % 360 : Math.round(b) % 360;
+      turning.hdg = h;
+      const k = turning.o.st.findIndex((t) => t === turning.i * STEP);
+      if (k >= 0) turning.o.shdg[k] = h;   // (shown at once; kept on letting go)
+      return;
+    }
+    // a group: how far round from where the drag began, -180..180
+    let by = ((b - turning.a0 + 540) % 360) - 180;
+    by = snap ? Math.round(by / 15) * 15 : Math.round(by);
+    turning.by = by;
+    const r = by * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), cl = Math.cos(turning.lat * Math.PI / 180);
+    for (const u of turning.m) {
+      const ex = (u.lon - turning.lon) * cl, ny = u.lat - turning.lat;   // east and north of the middle
+      const e2 = ex * cs + ny * sn, n2 = -ex * sn + ny * cs;   // (clockwise, as a heading turns)
+      u.to = { lon: turning.lon + e2 / cl, lat: turning.lat + n2, hdg: Math.round(((u.hdg + by) % 360 + 360) % 360) };
+      u.o.slon[u.k] = u.to.lon; u.o.slat[u.k] = u.to.lat; u.o.shdg[u.k] = u.to.hdg;
+      const g = app.groundAt(u.to.lon, u.to.lat), agl = +((poseAt(u.tk, turning.i) || u.tk).agl || 0);
+      if (g !== null) u.o.salt[u.k] = g + (flies(u.tk.type) ? agl : 0);
+    }
+  }
+  // a press here is the planner's: on a turning knob or a route's ring (so the select
+  // tool doesn't start a box)
+  function grabs(e) {
+    if (!plan || presenting || e.button !== 0) return false;
+    const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    return !!((knob && Math.hypot(x - knob.x, y - knob.y) < 11) || nearHandle(x, y));
   }
   // a right-drag here turns a planned unit (so the map doesn't turn)
   function turnsUnit(e) {
@@ -757,7 +832,19 @@
     const o = app.unitAt(e);
     return !!(o && o.planTok);
   }
-  function startTurn(o, tk) {
+  // a turn begins: one unit, or (group) the group round its middle; x, y the pointer
+  function startTurn(o, tk, group, x, y) {
+    if (group) {
+      const m = groupNow();
+      if (!m) return false;
+      const lon = m.reduce((a, u) => a + u.lon, 0) / m.length, lat = m.reduce((a, u) => a + u.lat, 0) / m.length;
+      const z = knob && knob.group ? knob.z : app.groundZ(lon, lat);
+      const a0 = bearingTo(x, y, z, lon, lat);
+      if (a0 === null) return false;
+      turning = { group: true, m, i: cur(), z, lon, lat, a0, by: 0, face: facing(m), moved: false };
+      app.setPlaying(false);
+      return true;
+    }
     const s = ACMI.stateAt(o, app.state.t);
     if (!s) return false;
     const z = (knob && knob.o === o) ? knob.z : app.groundZ(s.lon, s.lat);
@@ -1035,7 +1122,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { init, open, draw, turnsUnit, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { init, open, draw, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

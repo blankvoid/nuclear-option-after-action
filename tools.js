@@ -457,6 +457,7 @@
       }
       if (tool === 'select' && e.button === 0 && rec) {
         if (!e.shiftKey) { const u = app.unitAt(e); if (u && u.planTok) return; }   // a plan's token: it's dragged instead (plan.js)
+        if (window.Plan && Plan.grabs(e)) return;   // a unit's turning knob, or a route's ring: the planner's
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         box = { x0: x, y0: y, x1: x, y1: y };
         e.preventDefault();

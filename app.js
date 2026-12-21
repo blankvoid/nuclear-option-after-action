@@ -1025,6 +1025,10 @@
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : rec.start; state.follow = false;
     state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
+    if (opts.keep && opts.group && opts.group.length > 1 && !state.selected) {   // a plan's group, kept through its edit
+      const g = rec.objects.filter((o) => opts.group.includes(o.planTok));
+      if (g.length > 1) { state.group = g; groupKeys = new Set(g.map(gkey)); }
+    }
     $('title').textContent = rec.title.toUpperCase();
     headMark();
     followSide();
