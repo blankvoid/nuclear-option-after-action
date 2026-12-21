@@ -264,3 +264,13 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #tourtip button { padding: 4px 10px; font-size: 13px; }
 #tourtip button.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
 #help #tourbtn { float: right; }
+/* narrower screens: the panel sits between the title and card on the left and the
+   status lines on the right, rather than centred over both */
+@media (max-width: 1600px) {
+  #planpanel { left: 300px; right: 440px; transform: none; min-width: 0; max-width: none; }
+}
+/* short screens: the tool rail reaches up beside the card, so the card moves right of
+   it (and down, clear of the planning panel) */
+@media (max-height: 900px) {
+  #card { left: 76px; top: 160px; }
+}

@@ -1944,7 +1944,11 @@
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');
     [...$('status').children].forEach((d, i) => { d.textContent = st[i]; });
+    fitRoster();
   }
+  // the roster starts below the status lines, however many there are
+  function fitRoster() { const s = $('status'); $('roster').style.top = Math.max(64, s.offsetTop + s.offsetHeight + 8) + 'px'; }
+  addEventListener('resize', fitRoster);
 
   async function boot() {
     styleScreen();
