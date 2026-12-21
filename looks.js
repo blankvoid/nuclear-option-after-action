@@ -36,7 +36,9 @@
       // after Ace Combat 8's briefings: charcoal relief, the enemy a hot orange-red, the
       // other side a cool blue, the map a slab in a glowing blue frame
       ui: { bg: '#050607', ui: '#b4c4d0', hi: '#f2f6fa', dim: '#5e6870', panel: 'rgba(8, 10, 12, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ff7a2e', violet: '#86b8ff', neutral: '#e1e6ea' },
+      side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ffb03c', violet: '#c48cff', neutral: '#e1e6ea' },
+      // (an observer's replay keeps the factions' own colours, amber and violet, so it
+      // doesn't look like a friend-or-foe one: those are the blue and the orange-red)
       fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
       grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
       terrain: {
@@ -49,7 +51,7 @@
       // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map
       selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#a8d4ff', red: '#ff4a40', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
+      side: { blue: '#a8d4ff', red: '#ff3434', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
       fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', label: '600 13px Rajdhani, sans-serif',
       grid: ['#d8b870', 0.14], groundDim: 0.8,
       terrain: {
@@ -64,9 +66,9 @@
       chart: true, edge: true, groundDim: 0.72,
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#04157a', ui: '#9cc8ff', hi: '#e8f2ff', dim: '#6a8fd0', panel: 'rgba(4, 18, 90, .82)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
-      side: { blue: '#ffffff', red: '#ff6ad2', green: '#7dffa0', orange: '#ffd94a', violet: '#ff8ae6', neutral: '#d2e6ff' },
+      side: { blue: '#ffffff', red: '#ff6ad2', green: '#7dffa0', orange: '#ffd94a', violet: '#c9a2ff', neutral: '#d2e6ff' },
       // AI units: dimmer by hand, as fading toward the navy would sink them into the blue ground
-      ai: { blue: '#c8d8f0', red: '#d070b8', green: '#78d090', orange: '#d8b850', violet: '#d27ac4', neutral: '#a8bce0' },
+      ai: { blue: '#c8d8f0', red: '#d070b8', green: '#78d090', orange: '#d8b850', violet: '#a890e0', neutral: '#a8bce0' },
       fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', label: '600 12px Rajdhani, sans-serif',
       grid: ['#a0c8ff', 0.16],
       terrain: {
@@ -106,17 +108,20 @@
       },
     },
     colour: {
-      name: 'COLOUR', era: 'THE GROUND AS IT IS // HOLO TABLE', pitch: 50, bearing: 0,
-      selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
+      name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', pitch: 50, bearing: 0, day: true,
+      // The one in daylight: the ground in its own colours under a pale sky, light glass
+      // panels, and the units solid chips of colour edged in white, like a modern map's
+      selected: '#00b8a0',   // the unit you've picked: its icon, trail and label
       ribbon: 6,   // trails as ribbons across the wings, this many px from the track to a tip
-      ui: { bg: '#02070d', ui: '#8fe3ff', hi: '#e6fbff', dim: '#3f6d80', panel: 'rgba(4, 16, 26, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
-      side: { blue: '#4aa8ff', red: '#ff4646', green: '#5dff9a', orange: '#ffb347', violet: '#c58bff', neutral: '#b8c4cc' },
-      fx: { scan: 0, grain: 0.05, vignette: 0.6, bloom: 0.35 }, glow: 6, air: 'chevron', label: '11px "Share Tech Mono", monospace',
-      edge: true,   // units outlined in black: over the ground's own colours nothing else stands out
-      grid: ['#8fe3ff', 0.12],
+      ui: { bg: '#e6ecf1', ui: '#2a3946', hi: '#0a1520', dim: '#77858f', panel: 'rgba(247, 250, 252, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+      side: { blue: '#1f6bff', red: '#e3203a', green: '#0f9c4c', orange: '#ff7400', violet: '#8a38ff', neutral: '#55626c' },
+      ai: { blue: '#5b8de0', red: '#d65a6a', green: '#4a9a6a', orange: '#e8964a', violet: '#9a74dc', neutral: '#86919a' },
+      fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', label: '600 12px Rajdhani, sans-serif',
+      edge: true,   // the edge is the screen's colour: here white
+      grid: ['#2a3946', 0.1], road: '#46535e', roadEdge: 0.4,   // roads a slate line on a faint light edge
       terrain: {
-        imagery: { mix: 0, contrast: 1 },
-        sea: ['#0c2840', '#36687a'], coast: null, glow: null,
+        imagery: { mix: 0, contrast: 1.05 },
+        sea: ['#2c6a94', '#5d9cbf'], coast: null, glow: null, contour: '#3f4f5c',
       },
     },
   };

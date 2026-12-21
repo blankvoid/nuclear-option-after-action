@@ -41,6 +41,7 @@ body.chart #fx-scan::after { content: ''; position: absolute; left: 0; right: 0;
 body.chart #fx-chart { display: block; }
 #fx-vignette { background: radial-gradient(ellipse at center, transparent 55%, #000 140%); opacity: var(--vignette); }
 body.ink #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #5a4a30 150%); }
+body.light:not(.ink) #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #26384a 150%); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0 24px rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
 body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint, body.bare #toolrail { display: none !important; }
@@ -50,7 +51,7 @@ body.tilted::before { content: ''; position: absolute; left: 0; right: 0; top: 0
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 55%, transparent) 55%, transparent); }
 body.bare.tilted::before { display: none; }
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
-body.ink #head { text-shadow: none; }
+body.light #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }
 #head h1 { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: var(--ui-hi); }
 #sub { color: var(--ui); opacity: .8; }

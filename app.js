@@ -106,6 +106,7 @@
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     r.setProperty('--bloom', look.fx.bloom || 0);
     document.body.classList.toggle('ink', !!look.ink);
+    document.body.classList.toggle('light', !!(look.ink || look.day));   // a light screen: no glow on the writing
     document.body.classList.toggle('chart', !!look.chart);
     document.body.classList.toggle('tilted', !look.flat);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
@@ -675,7 +676,7 @@
           ctx.strokeText(text, x + 10, ly);
           if (flying) ctx.strokeText(fmtAlt(s.alt), x + 10, ly + 12);
           ctx.lineJoin = 'miter';
-          ctx.fillStyle = col; ctx.globalAlpha = 0.95;
+          ctx.fillStyle = look.day ? mix(col, COLOR['ui-hi'], 0.45) : col; ctx.globalAlpha = 0.95;   // by day, a deep shade of it: ink on a light halo
           ctx.fillText(text, x + 10, ly);
           if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), x + 10, ly + 12); }
           ctx.globalAlpha = 1;

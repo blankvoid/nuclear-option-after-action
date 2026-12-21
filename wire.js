@@ -591,7 +591,7 @@
       for (const r of R.roads) if (near(r.pts)) line(roads, r.pts);
       // Roads stand apart from the contours: wider, brighter, on a dark edge of the screen's own colour
       ctx.lineCap = 'butt'; ctx.lineJoin = 'bevel';
-      ctx.strokeStyle = rgba(look.ui.bg, 0.75); ctx.lineWidth = 4.2; ctx.stroke(roads);
+      ctx.strokeStyle = rgba(look.ui.bg, look.roadEdge === undefined ? 0.75 : look.roadEdge); ctx.lineWidth = 4.2; ctx.stroke(roads);
       band(ctx, roads, look.road || hi, 0.8 * groundDim(look));
       ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     }
