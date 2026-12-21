@@ -84,7 +84,7 @@
     }
     for (const b of $('toolrail').querySelectorAll('button[data-v]')) {
       const v = b.dataset.v;
-      b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && opts.radar) || (v === 'brief' && !$('brief').hidden));
+      b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && at('radar', opts.radar)) || (v === 'brief' && !$('brief').hidden));
       if (v === 'brief') b.disabled = !mission;
       if (v === 'del') b.disabled = !((touched && lines.includes(touched)) || measure);
       if (v === 'clear') b.classList.toggle('armed', Date.now() - armed < 3500);
@@ -218,11 +218,12 @@
         '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
       '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', 'HIDDEN ONES']]
-        .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + (show[k] ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
+        .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + ((k === 'hidden' ? show[k] : at(k, show[k])) ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
+      (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
       (mission.messages.length ? '<details><summary>MESSAGES THE MISSION CAN SHOW (' + mission.messages.length + ')</summary><ul>' + mission.messages.slice(0, 80).map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></details>' : '') +
       '<p class="src">From the mission as your game ships it. Whether an objective was met isn’t in the recording; losses are counted from it.</p>';
     for (const li of el.querySelectorAll('ol.obj li[data-i]')) li.onclick = () => goTo(objectives[+li.dataset.i]);
-    for (const c of el.querySelectorAll('.show input')) c.onchange = () => { show[c.dataset.k] = c.checked; app.store.set('missionShow', show); if (c.dataset.k === 'hidden') renderBrief(); };
+    for (const c of el.querySelectorAll('.show input')) c.onchange = () => { if (c.dataset.k !== 'hidden' && stepNow()) { Plan.setFlag(c.dataset.k, c.checked); return; } show[c.dataset.k] = c.checked; app.store.set('missionShow', show); if (c.dataset.k === 'hidden') renderBrief(); };
     updateBrief(true);
   }
   function updateBrief(force) {
@@ -264,6 +265,21 @@
   let pointer = null;              // [lon, lat] under the mouse
   const RINGS_KM = [5, 10, 20, 40];
 
+  // ---------- a plan's steps (plan.js) ----------
+  // A line or arrow drawn at a step shows from it on (L.from), and up to its last step
+  // (L.until) if it has one; radar ranges and the mission's marks are set step by step
+  const stepNow = () => (window.Plan && Plan.active() ? Plan.steps() : null);
+  function seen(L) {
+    const s = stepNow();
+    if (!s) return true;
+    const f = L.from ? Math.max(0, s.ids.indexOf(L.from)) : 0, u = L.until ? s.ids.indexOf(L.until) : -1;
+    return s.cur >= f && (u < 0 || s.cur <= u);
+  }
+  function stamp(L) { const s = stepNow(); if (s && s.cur > 0) L.from = s.ids[s.cur]; return L; }
+  // a setting, as the step on screen has it (outside a plan, or not set at any step: d)
+  function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v === undefined ? d : v; }
+  function stepChanged() { if (!$('brief').hidden) renderBrief(); mark(); }
+
   function pick(v) {
     if (v === 'brief') return toggleBrief();
     if (v === 'del') { delPicked(); return; }
@@ -274,13 +290,14 @@
       if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); return; }
       armed = 0; lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED'); mark(); return;
     }
+    if (v === 'radar' && stepNow()) { Plan.setFlag('radar', !at('radar', opts.radar)); mark(); return; }   // in a plan, from this step on
     if (v === 'rings' || v === 'radar') { opts[v] = !opts[v]; app.store.set('tool.' + v, opts[v]); mark(); return; }
     if (tool === v) { stop(); return; }
     stop(); tool = v;
     mark();
   }
   function stop() {
-    if (drawing && drawing.pts.length > 1) { lines.push(drawing); save(); }
+    if (drawing && drawing.pts.length > 1) { lines.push(stamp(drawing)); save(); }
     drawing = null; tool = null; edit = null;
     if (measure && !measure.b) measure = null;
     mark();
@@ -339,6 +356,7 @@
   function nearNode(x, y) {
     let best = null, bd = 9;
     for (const L of lines) {
+      if (!seen(L)) continue;
       if ((L.kind === 'axis') !== (tool === 'axis')) continue;
       L.pts.forEach((p, i) => { const s = nodeScreen(L, p); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
       for (let i = 0; i + 1 < L.pts.length; i++) {   // the middles of its stretches, to bend them
@@ -435,7 +453,7 @@
       const r = app.map.getCanvas().getBoundingClientRect();
       if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return true;
       if (!drawing) { drawing = { pts: [at], kind: 'axis' }; touched = null; hint(); return true; }
-      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); drawing.color = axisColour; lines.push(drawing); save(); }
+      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); drawing.color = axisColour; lines.push(stamp(drawing)); save(); }
       drawing = null; hint();
       return true;
     }
@@ -456,7 +474,7 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}))); }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > 1) : []; }
 
   // ---------- measuring ----------
@@ -549,7 +567,7 @@
     if (!mission) return;
     const { ctx, P, t } = env;
     ctx.save();
-    if (show.routes) {
+    if (at('routes', show.routes)) {
       ctx.setLineDash([2, 5]); ctx.lineWidth = 1;
       for (const r of routes) {
         ctx.strokeStyle = factionColour(r.faction); ctx.globalAlpha = 0.45;
@@ -558,7 +576,7 @@
       }
       ctx.setLineDash([]);
     }
-    if (show.bases) {
+    if (at('bases', show.bases)) {
       ctx.setLineDash([8, 5]); ctx.lineWidth = 2;
       for (const b of bases) {
         ctx.strokeStyle = factionColour(b.faction); ctx.globalAlpha = b.capturable ? 0.75 : 0.4;
@@ -566,7 +584,7 @@
       }
       ctx.setLineDash([]);
     }
-    if (show.objectives) {
+    if (at('objectives', show.objectives)) {
       const zoom = env.map.getZoom();
       for (const ob of objectives) {
         if (ob.hidden && !show.hidden) continue;
@@ -615,7 +633,7 @@
         }
       }
     }
-    if (opts.radar) {
+    if (at('radar', opts.radar)) {
       for (const o of rec.liveAt ? rec.liveAt(t) : rec.objects) {
         if (o.kind !== 'ground' && o.kind !== 'sea' && o !== sel) continue;
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
@@ -672,7 +690,8 @@
   function drawLines(env) {
     const { ctx, P } = env, col = inkOf(env);
     ctx.save();
-    const all = drawing && tool === 'pen' ? lines.concat([{ pts: drawing.pts.concat(pointer ? [pointer] : []), live: true }]) : lines;
+    const shown = lines.filter(seen);
+    const all = drawing && tool === 'pen' ? shown.concat([{ pts: drawing.pts.concat(pointer ? [pointer] : []), live: true }]) : shown;
     for (const L of all) {
       if (L.pts.length < 2 || L.kind) continue;
       const c = curve(L.pts);
@@ -829,7 +848,7 @@
   function drawAxes(env) {
     lastEnv = env;
     swatches(env);
-    const list = lines.filter((L) => L.kind === 'axis');
+    const list = lines.filter((L) => L.kind === 'axis' && seen(L));
     if (drawing && tool === 'axis' && pointer && metres(drawing.pts[0], pointer) > 50) list.push({ pts: [drawing.pts[0], pointer], kind: 'axis', live: true });
     if (!list.length && !(drawing && tool === 'axis')) return;
     const { ctx, P } = env, casing = casingOf(env);
@@ -869,5 +888,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, tool: () => tool, toggleBrief, opts, show, lines: () => lines, objectives: () => objectives, mission: () => mission };
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, tool: () => tool, toggleBrief, opts, show, lines: () => lines,
+    touched: () => (touched && lines.includes(touched) && seen(touched) ? touched : null), saveLines: () => save(), stepChanged, objectives: () => objectives, mission: () => mission };
 })();

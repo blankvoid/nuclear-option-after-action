@@ -91,6 +91,28 @@
   const stepAt = (t) => Math.max(0, Math.min(plan.steps.length - 1, Math.round(t / STEP)));
   const cur = () => stepAt(app.state.t);
   function fromIdx(tk) { const i = tk.from ? plan.steps.findIndex((x) => x.id === tk.from) : 0; return i < 0 ? 0 : i; }
+  // its last step (tk.until): gone after it
+  function untilIdx(tk) { const i = tk.until ? plan.steps.findIndex((x) => x.id === tk.until) : -1; return i < 0 ? Infinity : i; }
+  // What shows at a step: radar ranges, objectives, capture rings, routes (tools.js asks).
+  // Set at a step, it holds until a later step sets it again; else the tools' own setting
+  function flag(k, i = cur()) {
+    for (let j = i; j >= 0; j--) { const v = plan.steps[j].show && plan.steps[j].show[k]; if (v !== undefined) return v; }
+    return undefined;
+  }
+  function setFlag(k, v) {
+    const st = plan.steps[cur()];
+    st.show = Object.assign({}, st.show, { [k]: v });
+    save();
+  }
+  // a unit's, or with none picked a drawn line's, last step: here, or not
+  function lastTarget() { const tk = picked(); if (tk) return { it: tk, unit: true }; const L = Tools.touched(); return L ? { it: L, unit: false } : null; }
+  function toggleLast() {
+    const x = lastTarget(); if (!x) return;
+    const id = plan.steps[cur()].id;
+    if (x.it.until === id) delete x.it.until; else x.it.until = id;
+    if (x.unit) rebuild(); else Tools.saveLines();
+    sync(true);
+  }
   // where a token stands at step i (null before its first)
   function poseAt(tk, i) {
     const f = fromIdx(tk);
@@ -132,7 +154,7 @@
   const nextStep = () => goStep(cur() + 1, true);
   function delStep() {
     if (plan.steps.length < 2) return;
-    const i = cur(), st = plan.steps[i];
+    const i = cur(), st = plan.steps[i], before = plan.steps[i - 1], after = plan.steps[i + 1];
     const moves = plan.tokens.filter((tk) => tk.keys && tk.keys[st.id]).length, born = plan.tokens.filter((tk) => fromIdx(tk) === i && i > 0);
     if ((moves || born.length) && !confirm('Delete step ' + (i + 1) + '? Its ' + (moves ? moves + ' move(s)' : '') + (moves && born.length ? ' and ' : '') + (born.length ? born.length + ' unit(s) placed at it' : '') + ' go with it.')) return;
     // the first step going: what started at it starts at the next, where it stood then
@@ -142,8 +164,17 @@
       Object.assign(tk, at);
       if (tk.keys) delete tk.keys[plan.steps[1].id];
     }
-    for (const tk of plan.tokens) if (tk.keys) delete tk.keys[st.id];
+    for (const tk of plan.tokens) {
+      if (tk.keys) delete tk.keys[st.id];
+      if (tk.until === st.id) { if (before) tk.until = before.id; else delete tk.until; }
+    }
     plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
+    // lines drawn at it start at the step after; those that ended at it, at the one before
+    for (const L of Tools.lines()) {
+      if (L.from === st.id) { if (after) L.from = after.id; else delete L.from; }
+      if (L.until === st.id) { if (before) L.until = before.id; else delete L.until; }
+    }
+    Tools.saveLines();
     plan.steps.splice(i, 1);
     rebuild(); goStep(Math.min(i, plan.steps.length - 1), false);
   }
@@ -183,7 +214,7 @@
       out.push('#' + si * STEP);
       p.tokens.forEach((tk, i) => {
         const at = poseAt(tk, si);
-        if (!at) return;
+        if (!at || si > untilIdx(tk)) return;
         const ty = typeOf(tk.type), up = flies(tk.type);
         const g = app.groundAt(at.lon, at.lat), agl = up ? (si === fromIdx(tk) && tk.msl != null ? tk.msl - (g || 0) : at.agl || 0) : 0;
         const alt = (g || 0) + agl;
@@ -195,6 +226,11 @@
     plan = prev;
     const rec = ACMI.parse(out.join('\n'));
     rec.objects.forEach((o) => { const tk = p.tokens[parseInt(o.id, 16) - 1]; if (tk) o.planTok = tk; });
+    // a unit's last step: gone just after it. (Not a removal in the recording: one that
+    // leaves early is read as shot down)
+    plan = p;
+    for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
+    plan = prev;
     rec.steps = p.steps.map((st, i) => ({ t: i * STEP, title: st.title }));
     return rec;
   }
@@ -249,6 +285,7 @@
       '<label title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
       '<button id="pl-ccw" title="Turn left 15°">⟲</button><button id="pl-cw" title="Turn right 15°">⟳</button>' +
       '<input id="pl-label" maxlength="24" placeholder="CALLSIGN" title="A name to show on it">' +
+      '<button id="pl-last" title="The picked unit, or line or arrow, is gone after this step (click again to keep it)">LAST STEP</button>' +
       '<button id="pl-del" title="Remove the picked unit (Delete)">DELETE</button></div>' +
       '<div class="hint" id="pl-hint"></div>';
     $('pl-title').value = plan.title;
@@ -264,6 +301,7 @@
     $('pl-cw').onclick = () => turn(15);
     $('pl-label').onchange = () => edit({ label: $('pl-label').value.trim() });
     $('pl-del').onclick = del;
+    $('pl-last').onclick = toggleLast;
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
@@ -297,7 +335,12 @@
   function sync(force) {
     if (!plan || $('planpanel').hidden) return;
     const tk = picked(), i = cur();
+    // LAST STEP: on what's picked, a unit or a line (picking a line doesn't come through here)
+    const x = lastTarget(), last = $('pl-last'), on = !!x && x.it.until === plan.steps[i].id, off = !x || plan.steps.length < 2;
+    if (last.disabled !== off) last.disabled = off;
+    if (last.classList.contains('on') !== on) last.classList.toggle('on', on);
     if (i !== lastStep || force) {
+      if (i !== lastStep) Tools.stepChanged();
       lastStep = i;
       $('pl-step').textContent = 'STEP ' + (i + 1) + '/' + plan.steps.length;
       if (document.activeElement !== $('pl-steptitle')) $('pl-steptitle').value = plan.steps[i].title || '';
@@ -515,5 +558,7 @@
     document.body.appendChild(pan);
     listen();
   }
-  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan, click, cursor, key, sync, reliefReady, importFile, leave };
+  window.Plan = { init, open, next: () => plan && nextStep(), active: () => !!plan,
+    // for the tools: the step on screen, the steps' ids, what shows at it
+    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();
