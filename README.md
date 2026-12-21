@@ -32,17 +32,19 @@ You can also drop any `.acmi` file onto the page, with or without the server.
 
 ## Keys
 
+Most keys have a button too. Beside play, **⏮ ⏭** step to the kill before or after (Shift-click: the selected unit's). In the bar, **VIEW** holds the switches (labels, weapons, lock lines, grid letters, roster, tilt, heights, units, demo), each with its state and key, plus framing the fight and hiding everything but the map; it stays open while you flip them. **?** opens the key list. The debrief has its own icon at the foot of the tool pane.
+
 | Key | |
 | --- | --- |
 | Space | Play / pause |
 | ← → | Back / forward 10 s (Shift: 60 s) |
-| Q | The **debrief**: every pilot's air and ground kills, aircraft lost, weapons fired, hits and hit rate up to now, by side. It keeps up as the replay plays; click a pilot to select them |
-| , . | Jump to the kill before or after now, landing 4 s ahead so it plays out (Shift: only the selected unit's or pilot's kills and losses) |
+| Q | The **debrief**: every pilot's air and ground kills, aircraft lost, weapons fired, hits and hit rate up to now, by side. It keeps up as the replay plays; click a pilot to select them. Also the icon at the foot of the tool pane |
+| , . | Jump to the kill before or after now, landing 4 s ahead so it plays out (Shift: only the selected unit's or pilot's kills and losses), or the ⏮ ⏭ buttons beside play |
 | [ ] | Slower / faster (¼× to 64×), or click the speed button to pick one from a list (the look and ground buttons beside it do the same for M and G) |
 | Click a unit | Select and follow it (on the map or in the roster): the camera glides onto it, closing in from the whole map. While following, the wheel zooms, and a right-drag (or Ctrl+drag) turns and tilts, about the aircraft itself (the camera turns about it at its height), so it stays in the middle. Dragging or **Esc** lets go of it, without moving the view; **Esc** again drops it. **F** follows it again |
 | Home | Frame the whole fight |
 | M | Next look (Shift+M: the one before), in order of era: Case File, Retro and Flat (2D: always straight down, heights laid flat), then Tactical, Slab, Colour and Fusion |
-| C | The map grid's letters and numbers, on or off (or the **A1** button). They sit where each square's middle line meets the top or left of the screen (or the map's own edge, when it's all in view) and slide as the map turns; past about 45° of turn the letters and numbers swap edges |
+| C | The map grid's letters and numbers, on or off (or **VIEW**). They sit where each square's middle line meets the top or left of the screen (or the map's own edge, when it's all in view) and slide as the map turns; past about 45° of turn the letters and numbers swap edges |
 | N | Turn the map north (or click the compass by the speed, which turns with the map) |
 | D | Demo: the looks take turns by themselves in that order, a new one every 5 s |
 | G | The ground: contours, wireframe, or picture |

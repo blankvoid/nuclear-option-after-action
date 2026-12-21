@@ -40,7 +40,8 @@
     hint.id = 'toolhint';
     document.body.appendChild(hint);
     buildMenu();
-    rail.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; app.closeMenus(); pick(b.dataset.v); b.blur(); };
+    rail.onclick = (e) => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return;   // (the app's own buttons below them handle themselves)
+    app.closeMenus(); pick(b.dataset.v); b.blur(); };
     listen();
   }
   // the icon pane down the left: [what it is, its name, its key, its icon (20×20, drawn in the look's colour)], '-' a gap between groups

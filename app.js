@@ -960,7 +960,7 @@
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
     frame(false);
     $('picker').hidden = true;
-    setStatus();
+    setStatus(); markView();
     document.title = 'AFTER ACTION // ' + rec.title.toUpperCase();
   }
 
@@ -1478,7 +1478,7 @@
       if (!scrubbing) $('scrub').value = Math.round((state.t - rec.start) / len * 1000);
       $('elapsed').textContent = fmtT(state.t - rec.start);
       $('zulu').textContent = zulu(state.t);
-      timed('roster', updateRoster); timed('feed', updateFeed); markTicks();
+      timed('roster', updateRoster); timed('feed', updateFeed); markTicks(); if (!$('views').hidden || !viewMarked) markView();
       if (!$('debrief').hidden && Math.floor(state.t) !== debriefAt) updateDebrief();
       const ck = Math.floor(state.t * 4);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
@@ -1504,6 +1504,7 @@
     if (!state.rec) return;
     $('debrief').hidden = !$('debrief').hidden;
     if (!$('debrief').hidden) updateDebrief();
+    markView();
   }
   function updateDebrief() {
     const rec = state.rec, t = state.t, el = $('debrief');
@@ -1585,10 +1586,7 @@
   state.gridLabels = store.get('gridLabels', true);
   function toggleGridLabels() {
     state.gridLabels = !state.gridLabels; store.set('gridLabels', state.gridLabels);
-    $('gridlabels').classList.toggle('off', !state.gridLabels);
   }
-  $('gridlabels').classList.toggle('off', !state.gridLabels);
-  $('gridlabels').onclick = toggleGridLabels;
   MENUS = [
     { btn: 'speed', list: 'speeds', items: () => SPEEDS.map((v, i) => [i, v + '×']).reverse(), on: () => state.speedIdx, pick: (i) => setSpeed(+i), label: () => SPEEDS[state.speedIdx] + '×' },
     { btn: 'lookbtn', list: 'looks', items: () => Looks.ORDER.map((k) => [k, Looks.get(k).name + (Looks.get(k).flat ? ' · 2D' : '')]), on: () => state.look,
@@ -1608,10 +1606,62 @@
     l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }
-  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; }
-  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden); }
+  function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; $('views').hidden = true; }
+  function menuOpen() { return MENUS.some((m) => !$(m.list).hidden) || !$('views').hidden; }
   addEventListener('mousedown', (e) => { if (menuOpen() && !e.target.closest('.menuwrap')) closeMenus(); });
   markMenus();
+
+  // ---------- buttons for what the keys do ----------
+  function toggleTilt() { if (look.flat) return; state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
+  function toggleWeapons() { state.weapons = !state.weapons; store.set('weapons', state.weapons); setStatus(); }
+  function toggleLabels() { state.labels = !state.labels; store.set('labels', state.labels); }
+  function toggleLocks() { state.locks = !state.locks; store.set('locks', state.locks); }
+  function toggleRoster() { $('roster').classList.toggle('off'); }
+  function toggleUnits() { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
+  function toggleBare() { closeMenus(); document.body.classList.toggle('bare'); if (document.body.classList.contains('bare')) { setStatus('H BRINGS IT ALL BACK'); setTimeout(() => setStatus(), 2500); } }
+  // VIEW, a drop-up of switches: [key, label, its key, on? (or a value to show), do]. It
+  // stays open while you flip them; a click outside closes it.
+  const VIEW = [
+    ['labels', 'LABELS', 'L', () => state.labels, toggleLabels],
+    ['weapons', 'WEAPONS AND FLARES', 'W', () => state.weapons, toggleWeapons],
+    ['locks', 'RADAR LOCK LINES', 'K', () => state.locks, toggleLocks],
+    ['grid', 'GRID LETTERS', 'C', () => state.gridLabels, toggleGridLabels],
+    ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
+    ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],
+    ['exag', 'HEIGHTS', 'V', () => '×' + state.exag, cycleExag],
+    ['units', 'UNITS', 'U', () => (state.imperial ? 'FT · KT' : 'M · KM/H'), toggleUnits],
+    ['demo', 'DEMO: LOOKS TAKE TURNS', 'D', () => !!state.demo, toggleDemo],
+    '-',
+    ['frame', 'FRAME THE WHOLE FIGHT', 'Home', null, () => frame(true)],
+    ['bare', 'HIDE ALL BUT THE MAP', 'H', null, toggleBare],
+  ];
+  $('views').innerHTML = VIEW.map((v) => v === '-' ? '<hr>' :
+    '<button data-v="' + v[0] + '"' + (v[3] ? '' : ' class="act"') + '><span>' + v[1] + '</span><b></b><kbd>' + v[2] + '</kbd></button>').join('');
+  $('views').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = VIEW.find((x) => x[0] === b.dataset.v);
+    v[4](); markView();
+    if (!v[3]) $('views').hidden = true;   // an action, not a switch: done with the menu
+  };
+  $('viewbtn').onclick = () => { const open = $('views').hidden; closeMenus(); $('views').hidden = !open; markView(); };
+  let viewMarked = false;   // (the debrief icon waits for a recording)
+  function markView() {
+    viewMarked = !!state.rec;
+    for (const b of $('views').querySelectorAll('button')) {
+      const v = VIEW.find((x) => x[0] === b.dataset.v), on = v[3] ? v[3]() : null;
+      b.classList.toggle('on', on === true);
+      b.classList.toggle('val', typeof on === 'string');
+      b.querySelector('b').textContent = typeof on === 'string' ? on : on === true ? 'ON' : on === false ? 'OFF' : '';
+      if (v[0] === 'tilt') b.disabled = look.flat;
+    }
+    const d = $('toolrail') && $('toolrail').querySelector('button[data-a=debrief]');
+    if (d) { d.classList.toggle('on', !$('debrief').hidden); d.disabled = !state.rec; }
+  }
+  // kill stepping, either side of play; Shift-click keeps to the selected unit
+  $('killprev').onclick = (e) => { stepKill(-1, e.shiftKey); e.currentTarget.blur(); };
+  $('killnext').onclick = (e) => { stepKill(1, e.shiftKey); e.currentTarget.blur(); };
+  $('helpbtn').onclick = (e) => { closeMenus(); $('help').hidden = !$('help').hidden; e.currentTarget.blur(); };
+
   // The mission and the tools for looking at a fight (tools.js)
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
@@ -1623,6 +1673,10 @@
     unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
   });
+  // the debrief in the icon pane, under the tools
+  $('toolrail').insertAdjacentHTML('beforeend', '<hr><button data-a="debrief" title="Debrief: every pilot\'s score so far (Q)"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5h14v13H3z"/><path d="M3 7.5h14M8 7.5v9M6 5.5h0M5 10.5h1.5M5 13.5h1.5M10 10.5h5M10 13.5h3.5"/></svg><kbd>Q</kbd></button>');
+  $('toolrail').querySelector('button[data-a=debrief]').onclick = (e) => { closeMenus(); toggleDebrief(); e.currentTarget.blur(); };
+  markView();
   $('open').onclick = () => showPicker();
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
@@ -1679,25 +1733,26 @@
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
     else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) $('debrief').hidden = true; else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
-    else if ((k === 't' || k === 'T') && !look.flat) { state.tilt = !state.tilt; map.easeTo({ pitch: state.tilt ? look.pitch : 0, duration: 600 }); }
-    else if (k === 'w' || k === 'W') { state.weapons = !state.weapons; store.set('weapons', state.weapons); setStatus(); }
-    else if (k === 'l' || k === 'L') { state.labels = !state.labels; store.set('labels', state.labels); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if ((k === 't' || k === 'T') && !look.flat) toggleTilt();
+    else if (k === 'w' || k === 'W') toggleWeapons();
+    else if (k === 'l' || k === 'L') toggleLabels();
     else if (k === 'm' || k === 'M') cycleLook(e.shiftKey);
     else if (k === 'd' || k === 'D') toggleDemo();
     else if (k === 'n' || k === 'N') north();
     else if (k === 'c' || k === 'C') toggleGridLabels();
     else if (k === 'g' || k === 'G') cycleGround();
     else if (k === 'v' || k === 'V') cycleExag();
-    else if (k === 'k' || k === 'K') { state.locks = !state.locks; store.set('locks', state.locks); }
-    else if (k === 'r' || k === 'R') $('roster').classList.toggle('off');
-    else if (k === 'u' || k === 'U') { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
+    else if (k === 'k' || k === 'K') toggleLocks();
+    else if (k === 'r' || k === 'R') toggleRoster();
+    else if (k === 'u' || k === 'U') toggleUnits();
     else if (k === 'o' || k === 'O') showPicker();
     else if (k === 'q' || k === 'Q') toggleDebrief();
-    else if (k === 'h' || k === 'H') document.body.classList.toggle('bare');
+    else if (k === 'h' || k === 'H') toggleBare();
     else if (k === '.' || k === '>') stepKill(1, e.shiftKey || k === '>');
     else if (k === ',' || k === '<') stepKill(-1, e.shiftKey || k === '<');
     else if (k === '?') $('help').hidden = !$('help').hidden;
+    markView();
   });
 
   // drag and drop a file anywhere
