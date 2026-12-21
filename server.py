@@ -23,6 +23,89 @@ import urllib.parse
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PLANS = os.path.join(HERE, 'plans')
+PLAN_NAME = re.compile(r"^[\w\- .,'()&]{1,80}\.plan\.json$")
+
+
+def read_plan(full):
+    try:
+        with open(full, encoding='utf-8') as fh:
+            p = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return p if isinstance(p, dict) and isinstance(p.get('tokens'), list) and p.get('map') else None
+
+
+def project_plans(folder=PLANS):
+    """The plans in plans/ (or plans/demos/), for PLAN's list: each one's file, id,
+    title, side, map, how many units and when it was last saved."""
+    out = []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for f in names:
+        full = os.path.join(folder, f)
+        if not PLAN_NAME.match(f) or not os.path.isfile(full):
+            continue
+        p = read_plan(full)
+        if p is None:
+            continue
+        out.append({'file': f, 'id': str(p.get('id') or ''), 'title': str(p.get('title') or f), 'side': p.get('side') or None,
+                    'map': p['map'], 'n': len(p['tokens']), 'modified': p.get('modified') or None})
+    return out
+
+
+def write_plan(name, body):
+    """Save a plan to plans/NAME: written beside it first, then put in its place, so a
+    plan is never left half-written. Not over a different plan of the same name."""
+    if not PLAN_NAME.match(name):
+        return 400, {'error': 'not a plan file name'}
+    try:
+        p = json.loads(body.decode('utf-8'))
+    except ValueError:
+        return 400, {'error': 'not JSON'}
+    if not isinstance(p, dict) or not isinstance(p.get('tokens'), list) or not p.get('map') or not p.get('id'):
+        return 400, {'error': 'not a plan'}
+    full = os.path.join(PLANS, name)
+    was = read_plan(full) if os.path.exists(full) else None
+    if was is not None and str(was.get('id')) != str(p['id']):
+        return 409, {'error': 'another plan has that name'}
+    os.makedirs(PLANS, exist_ok=True)
+    tmp = full + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as fh:
+        json.dump(p, fh, indent=1, ensure_ascii=False)
+    os.replace(tmp, full)
+    return 200, {'file': name}
+
+
+def bin_plan(name):
+    """A plan deleted in PLAN: moved to plans/deleted/, not gone."""
+    full = os.path.join(PLANS, name)
+    if not PLAN_NAME.match(name) or not os.path.isfile(full):
+        return 404, {'error': 'not found'}
+    bin_ = os.path.join(PLANS, 'deleted')
+    os.makedirs(bin_, exist_ok=True)
+    to, n = os.path.join(bin_, name), 2
+    while os.path.exists(to):
+        to = os.path.join(bin_, name[:-len('.plan.json')] + ' (' + str(n) + ').plan.json')
+        n += 1
+    os.replace(full, to)
+    return 200, {'binned': os.path.basename(to)}
+    for f in names:
+        full = os.path.join(PLANS, f)
+        if not f.lower().endswith('.json') or not os.path.isfile(full):
+            continue
+        try:
+            with open(full, encoding='utf-8') as fh:
+                p = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(p, dict) or not isinstance(p.get('tokens'), list) or not p.get('map'):
+            continue
+        out.append({'file': f, 'id': str(p.get('id') or ''), 'title': str(p.get('title') or f), 'side': p.get('side') or None,
+                    'map': p['map'], 'n': len(p['tokens']), 'modified': os.path.getmtime(full)})
+    return out
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 EXTS = ('.acmi', '.txt.acmi', '.zip.acmi')
 
@@ -318,6 +401,29 @@ def make_handler(folders, game=None):
                 return True
             return False
 
+        def do_POST(self):
+            # Saving and deleting plans: only from the app's own page. A page elsewhere
+            # can't send JSON here without asking first, which this server never allows,
+            # and its Origin gives it away
+            if self._refused():
+                return
+            origin = self.headers.get('Origin')
+            if origin and host_name(urllib.parse.urlsplit(origin).netloc) not in LOCAL_HOSTS:
+                return self._json(403, {'error': 'not from this app'})
+            if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
+                return self._json(415, {'error': 'JSON only'})
+            url = urllib.parse.urlsplit(self.path)
+            name = (urllib.parse.parse_qs(url.query).get('file') or [''])[0]
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > 20 * 1024 * 1024:
+                return self._json(413, {'error': 'too big'})
+            body = self.rfile.read(n)
+            if url.path == '/api/plan':
+                return self._json(*write_plan(name, body))
+            if url.path == '/api/plan/delete':
+                return self._json(*bin_plan(name))
+            return self._json(404, {'error': 'not found'})
+
         def do_HEAD(self):
             if self._refused():
                 return
@@ -335,6 +441,8 @@ def make_handler(folders, game=None):
             if url.path == '/api/recording':
                 q = urllib.parse.parse_qs(url.query)
                 return self._recording((q.get('id') or [''])[0])
+            if url.path == '/api/plans':   # the plans kept in the project's plans/ folder
+                return self._json(200, {'plans': project_plans(), 'demos': project_plans(os.path.join(PLANS, 'demos'))})
             if url.path == '/api/missions':   # custom missions: the editor's and the Workshop's
                 return self._json(200, {'missions': [{k: m[k] for k in ('id', 'name', 'kind', 'modified')} for m in find_missions()]})
             if url.path == '/api/mission':

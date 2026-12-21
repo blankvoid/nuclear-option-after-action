@@ -555,7 +555,7 @@
   }
 
   // Drawings are kept per recording, in the browser
-  function storeKey() { return 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }
+  function storeKey() { return rec && rec.linesKey ? rec.linesKey : 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }   // (a plan's: by its id)
   function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' ? 2 : 1)) : []; }
 

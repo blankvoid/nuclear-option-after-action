@@ -89,7 +89,11 @@ Lines, arrows and zones drawn at a step show from that step on. An arrow is as w
 
 **PRESENT** shows the plan as a briefing, full screen from its first step: just the map, the title, the phase and step captions and how far it has got. Space, → or a presentation clicker steps on (the units travel), ← goes back, Home and End jump to the first and last step, and Esc ends it. Nothing on the map can be picked or moved while it runs.
 
-Plans save in the browser as you go. **EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
+Plans save as you go. With the server running (`start.bat` or `start.sh`) each is a file in the project's `plans/` folder, its drawings with it, so it outlasts the browser: clearing its data, another browser, another port. The browser keeps a copy too, which is all there is without the server; plans kept only there are moved into `plans/` the next time PLAN opens with the server running. A plan deleted in PLAN goes to `plans/deleted/`.
+
+**EXPORT** writes a `.plan.json` (with your drawings) to share: anyone with After Action and the game opens it with **OPEN A PLAN OR MISSION FILE…** or by dropping it on the page.
+
+Two made-up demos are in `plans/demos/`: **Operation Dust Curtain**, for the BDF, and **Operation Iron Sirocco**, for PALA. Opening one under **DEMOS** starts a plan of your own from it, and the demo stays as it is. They're the only plans git keeps: your own in `plans/` stay out of it.
 
 ## How kills are worked out
 

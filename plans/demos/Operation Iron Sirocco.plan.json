@@ -1,0 +1,561 @@
+{
+ "app": "After Action plan",
+ "id": "demo-iron-sirocco",
+ "title": "OPERATION IRON SIROCCO",
+ "map": "terrain1",
+ "mission": "",
+ "side": "Primeva",
+ "created": "2026-12-21T12:00:00.000Z",
+ "v": 2,
+ "steps": [
+  {
+   "id": "s1",
+   "title": "The BDF holds K92 and watches from the ridge radar",
+   "phase": "Situation",
+   "show": {
+    "radar": true
+   }
+  },
+  {
+   "id": "s2",
+   "title": "Vipers sweep north to clear the BDF patrol",
+   "phase": "Sweep"
+  },
+  {
+   "id": "s3",
+   "title": "Cobras blind the ridge radar"
+  },
+  {
+   "id": "s4",
+   "title": "Boltstrikes move up to cover the highway",
+   "phase": "Assault",
+   "show": {
+    "radar": false
+   }
+  },
+  {
+   "id": "s5",
+   "title": "Armour takes the K92 Highway Strip"
+  },
+  {
+   "id": "s6",
+   "title": "K92 held under PALA's missile umbrella",
+   "phase": "Hold",
+   "show": {
+    "radar": true
+   }
+  }
+ ],
+ "tokens": [
+  {
+   "id": "t1",
+   "type": "radarStation1",
+   "side": "Orange",
+   "label": "EARLY WARNING",
+   "lon": 0.2659,
+   "lat": -0.0575,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0
+  },
+  {
+   "id": "t2",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "VIPER 1",
+   "lon": 0.2465,
+   "lat": -0.1637,
+   "msl": null,
+   "agl": 5000,
+   "hdg": 335,
+   "keys": {
+    "s2": {
+     "lon": 0.1598,
+     "lat": 0.0235,
+     "agl": 5000,
+     "hdg": 335
+    },
+    "s3": {
+     "lon": 0.158,
+     "lat": 0.0807,
+     "agl": 5000,
+     "hdg": 358
+    },
+    "s4": {
+     "lon": 0.188,
+     "lat": 0.0507,
+     "agl": 5000,
+     "hdg": 135
+    },
+    "s5": {
+     "lon": 0.198,
+     "lat": 0.0607,
+     "agl": 5000,
+     "hdg": 45
+    },
+    "s6": {
+     "lon": 0.2465,
+     "lat": -0.1637,
+     "agl": 5000,
+     "hdg": 168
+    }
+   }
+  },
+  {
+   "id": "t3",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "VIPER 2",
+   "lon": 0.2545,
+   "lat": -0.1677,
+   "msl": null,
+   "agl": 5000,
+   "hdg": 336,
+   "keys": {
+    "s2": {
+     "lon": 0.1748,
+     "lat": 0.0135,
+     "agl": 5000,
+     "hdg": 336
+    },
+    "s3": {
+     "lon": 0.174,
+     "lat": 0.0707,
+     "agl": 5000,
+     "hdg": 359
+    },
+    "s4": {
+     "lon": 0.203,
+     "lat": 0.0407,
+     "agl": 5000,
+     "hdg": 136
+    },
+    "s5": {
+     "lon": 0.213,
+     "lat": 0.0507,
+     "agl": 5000,
+     "hdg": 45
+    },
+    "s6": {
+     "lon": 0.2545,
+     "lat": -0.1677,
+     "agl": 5000,
+     "hdg": 169
+    }
+   }
+  },
+  {
+   "id": "t4",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "COBRA 1",
+   "lon": 0.2405,
+   "lat": -0.1737,
+   "msl": null,
+   "agl": 1200,
+   "hdg": 322,
+   "until": "s5",
+   "keys": {
+    "s2": {
+     "lon": 0.1905,
+     "lat": -0.1097,
+     "agl": 1200,
+     "hdg": 322
+    },
+    "s3": {
+     "lon": 0.1414,
+     "lat": 0.0396,
+     "agl": 1200,
+     "hdg": 342
+    },
+    "s4": {
+     "lon": 0.1398,
+     "lat": -0.0665,
+     "agl": 1200,
+     "hdg": 181
+    },
+    "s5": {
+     "lon": 0.2405,
+     "lat": -0.1737,
+     "agl": 1200,
+     "hdg": 137
+    }
+   }
+  },
+  {
+   "id": "t5",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "COBRA 2",
+   "lon": 0.2445,
+   "lat": -0.1797,
+   "msl": null,
+   "agl": 1200,
+   "hdg": 324,
+   "until": "s5",
+   "keys": {
+    "s2": {
+     "lon": 0.2005,
+     "lat": -0.1197,
+     "agl": 1200,
+     "hdg": 324
+    },
+    "s3": {
+     "lon": 0.1514,
+     "lat": 0.0316,
+     "agl": 1200,
+     "hdg": 342
+    },
+    "s4": {
+     "lon": 0.1498,
+     "lat": -0.0745,
+     "agl": 1200,
+     "hdg": 181
+    },
+    "s5": {
+     "lon": 0.2445,
+     "lat": -0.1797,
+     "agl": 1200,
+     "hdg": 138
+    }
+   }
+  },
+  {
+   "id": "t6",
+   "type": "RadarSAM1",
+   "side": "Orange",
+   "label": "SAM 1",
+   "lon": 0.1298,
+   "lat": -0.0545,
+   "msl": null,
+   "agl": 0,
+   "hdg": 7,
+   "keys": {
+    "s4": {
+     "lon": 0.143,
+     "lat": 0.0607,
+     "agl": 0,
+     "hdg": 7
+    },
+    "s6": {
+     "lon": 0.148,
+     "lat": 0.0907,
+     "agl": 0,
+     "hdg": 9
+    }
+   }
+  },
+  {
+   "id": "t7",
+   "type": "RadarSAM1",
+   "side": "Orange",
+   "label": "SAM 2",
+   "lon": 0.1418,
+   "lat": -0.0605,
+   "msl": null,
+   "agl": 0,
+   "hdg": 10,
+   "keys": {
+    "s4": {
+     "lon": 0.162,
+     "lat": 0.0507,
+     "agl": 0,
+     "hdg": 10
+    },
+    "s6": {
+     "lon": 0.18,
+     "lat": 0.0987,
+     "agl": 0,
+     "hdg": 21
+    }
+   }
+  },
+  {
+   "id": "t8",
+   "type": "MBT",
+   "side": "Orange",
+   "label": "ARMOUR 1",
+   "lon": 0.1198,
+   "lat": -0.0465,
+   "msl": null,
+   "agl": 0,
+   "hdg": 18,
+   "keys": {
+    "s4": {
+     "lon": 0.135,
+     "lat": 0.0,
+     "agl": 0,
+     "hdg": 18
+    },
+    "s5": {
+     "lon": 0.164,
+     "lat": 0.1067,
+     "agl": 0,
+     "hdg": 15
+    }
+   }
+  },
+  {
+   "id": "t9",
+   "type": "MBT",
+   "side": "Orange",
+   "label": "ARMOUR 2",
+   "lon": 0.1258,
+   "lat": -0.0525,
+   "msl": null,
+   "agl": 0,
+   "hdg": 18,
+   "keys": {
+    "s4": {
+     "lon": 0.141,
+     "lat": -0.006,
+     "agl": 0,
+     "hdg": 18
+    },
+    "s5": {
+     "lon": 0.173,
+     "lat": 0.1007,
+     "agl": 0,
+     "hdg": 17
+    }
+   }
+  },
+  {
+   "id": "t10",
+   "type": "MBT",
+   "side": "Orange",
+   "label": "ARMOUR 3",
+   "lon": 0.1318,
+   "lat": -0.0585,
+   "msl": null,
+   "agl": 0,
+   "hdg": 18,
+   "keys": {
+    "s4": {
+     "lon": 0.147,
+     "lat": -0.012,
+     "agl": 0,
+     "hdg": 18
+    },
+    "s5": {
+     "lon": 0.182,
+     "lat": 0.0947,
+     "agl": 0,
+     "hdg": 18
+    }
+   }
+  },
+  {
+   "id": "t11",
+   "type": "Fighter1",
+   "side": "Violet",
+   "label": "LANCE 1",
+   "lon": 0.138,
+   "lat": 0.1307,
+   "msl": null,
+   "agl": 6000,
+   "hdg": 162,
+   "until": "s2",
+   "keys": {
+    "s2": {
+     "lon": 0.148,
+     "lat": 0.1007,
+     "agl": 6000,
+     "hdg": 162
+    }
+   }
+  },
+  {
+   "id": "t12",
+   "type": "Fighter1",
+   "side": "Violet",
+   "label": "LANCE 2",
+   "lon": 0.148,
+   "lat": 0.1407,
+   "msl": null,
+   "agl": 6000,
+   "hdg": 159,
+   "until": "s2",
+   "keys": {
+    "s2": {
+     "lon": 0.16,
+     "lat": 0.1087,
+     "agl": 6000,
+     "hdg": 159
+    }
+   }
+  },
+  {
+   "id": "t13",
+   "type": "radarStation1",
+   "side": "Violet",
+   "label": "RIDGE RADAR",
+   "lon": 0.1214,
+   "lat": 0.0596,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0,
+   "until": "s3"
+  },
+  {
+   "id": "t14",
+   "type": "MBT1",
+   "side": "Violet",
+   "label": "",
+   "lon": 0.162,
+   "lat": 0.0987,
+   "msl": null,
+   "agl": 0,
+   "hdg": 200,
+   "until": "s4"
+  },
+  {
+   "id": "t15",
+   "type": "MBT1",
+   "side": "Violet",
+   "label": "",
+   "lon": 0.174,
+   "lat": 0.0967,
+   "msl": null,
+   "agl": 0,
+   "hdg": 200,
+   "until": "s4"
+  },
+  {
+   "id": "t16",
+   "type": "unknown.air",
+   "side": "Grey",
+   "label": "BOGEY",
+   "lon": 0.1158,
+   "lat": 0.1949,
+   "msl": null,
+   "agl": 3000,
+   "hdg": 76,
+   "from": "s3",
+   "until": "s4",
+   "keys": {
+    "s4": {
+     "lon": 0.1558,
+     "lat": 0.2049,
+     "agl": 3000,
+     "hdg": 76
+    }
+   }
+  }
+ ],
+ "lines": [
+  {
+   "pts": [
+    [
+     0.09,
+     0.03
+    ],
+    [
+     0.2,
+     0.03
+    ],
+    [
+     0.22,
+     0.13
+    ],
+    [
+     0.15,
+     0.16
+    ],
+    [
+     0.09,
+     0.1
+    ]
+   ],
+   "kind": "zone",
+   "color": "violet",
+   "name": "BDF Highway Defence",
+   "until": "s4"
+  },
+  {
+   "pts": [
+    [
+     0.1598,
+     -0.0365
+    ],
+    [
+     0.163,
+     0.0657
+    ]
+   ],
+   "kind": "axis",
+   "color": "orange",
+   "from": "s2",
+   "until": "s2"
+  },
+  {
+   "pts": [
+    [
+     0.1198,
+     -0.0315
+    ],
+    [
+     0.158,
+     0.0857
+    ]
+   ],
+   "kind": "axis",
+   "color": "orange",
+   "from": "s4",
+   "until": "s5"
+  },
+  {
+   "pts": [
+    [
+     0.146,
+     0.1287
+    ],
+    [
+     0.19,
+     0.1287
+    ],
+    [
+     0.19,
+     0.0927
+    ],
+    [
+     0.146,
+     0.0927
+    ]
+   ],
+   "kind": "zone",
+   "color": "orange",
+   "name": "Objective: K92",
+   "from": "s4",
+   "until": "s5"
+  },
+  {
+   "pts": [
+    [
+     0.11,
+     0.0
+    ],
+    [
+     0.2,
+     0.0
+    ],
+    [
+     0.21,
+     0.12
+    ],
+    [
+     0.15,
+     0.14
+    ],
+    [
+     0.11,
+     0.08
+    ]
+   ],
+   "kind": "zone",
+   "color": "orange",
+   "name": "PALA Air Defence Zone",
+   "from": "s6"
+  }
+ ]
+}

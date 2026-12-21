@@ -1,0 +1,605 @@
+{
+ "app": "After Action plan",
+ "id": "demo-dust-curtain",
+ "title": "OPERATION DUST CURTAIN",
+ "map": "terrain1",
+ "mission": "",
+ "side": "Boscali",
+ "created": "2026-12-21T12:00:00.000Z",
+ "v": 2,
+ "steps": [
+  {
+   "id": "s1",
+   "title": "PALA holds Sandrift and the Dustbowl strip",
+   "phase": "Situation",
+   "show": {
+    "radar": true
+   }
+  },
+  {
+   "id": "s2",
+   "title": "The package forms over South Boscali",
+   "phase": "Ingress"
+  },
+  {
+   "id": "s3",
+   "title": "Medusa jams the SAM net; Ifrits scramble"
+  },
+  {
+   "id": "s4",
+   "title": "Brawlers take out the SAM sites",
+   "phase": "Strike"
+  },
+  {
+   "id": "s5",
+   "title": "Darkreaches hit Sandrift Airbase",
+   "show": {
+    "radar": false
+   }
+  },
+  {
+   "id": "s6",
+   "title": "Everyone home to South Boscali",
+   "phase": "Egress"
+  }
+ ],
+ "tokens": [
+  {
+   "id": "t1",
+   "type": "RadarSAM1",
+   "side": "Orange",
+   "label": "SAM NORTH",
+   "lon": 0.2155,
+   "lat": -0.1397,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0,
+   "until": "s4"
+  },
+  {
+   "id": "t2",
+   "type": "RadarSAM1",
+   "side": "Orange",
+   "label": "SAM SOUTH",
+   "lon": 0.2805,
+   "lat": -0.1947,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0,
+   "until": "s4"
+  },
+  {
+   "id": "t3",
+   "type": "RadarSAM1",
+   "side": "Orange",
+   "label": "SAM DUSTBOWL",
+   "lon": 0.1398,
+   "lat": -0.0415,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0,
+   "until": "s4"
+  },
+  {
+   "id": "t4",
+   "type": "radarStation1",
+   "side": "Orange",
+   "label": "EARLY WARNING",
+   "lon": 0.0898,
+   "lat": -0.0865,
+   "msl": null,
+   "agl": 0,
+   "hdg": 0,
+   "until": "s4"
+  },
+  {
+   "id": "t5",
+   "type": "MBT1",
+   "side": "Orange",
+   "label": "",
+   "lon": 0.2405,
+   "lat": -0.1817,
+   "msl": null,
+   "agl": 0,
+   "hdg": 300
+  },
+  {
+   "id": "t6",
+   "type": "MBT1",
+   "side": "Orange",
+   "label": "",
+   "lon": 0.2525,
+   "lat": -0.1857,
+   "msl": null,
+   "agl": 0,
+   "hdg": 300
+  },
+  {
+   "id": "t7",
+   "type": "unknown.air",
+   "side": "Grey",
+   "label": "BOGEY",
+   "lon": 0.218,
+   "lat": 0.1407,
+   "msl": null,
+   "agl": 4000,
+   "hdg": 214,
+   "until": "s2",
+   "keys": {
+    "s2": {
+     "lon": 0.198,
+     "lat": 0.1107,
+     "agl": 4000,
+     "hdg": 214
+    }
+   }
+  },
+  {
+   "id": "t8",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "VIPER 1",
+   "lon": 0.168,
+   "lat": 0.1007,
+   "msl": null,
+   "agl": 3500,
+   "hdg": 195,
+   "from": "s3",
+   "until": "s5",
+   "keys": {
+    "s4": {
+     "lon": 0.1398,
+     "lat": -0.0065,
+     "agl": 3500,
+     "hdg": 195
+    },
+    "s5": {
+     "lon": 0.0898,
+     "lat": -0.0265,
+     "agl": 3500,
+     "hdg": 248
+    }
+   }
+  },
+  {
+   "id": "t9",
+   "type": "Multirole1",
+   "side": "Orange",
+   "label": "VIPER 2",
+   "lon": 0.18,
+   "lat": 0.0927,
+   "msl": null,
+   "agl": 3500,
+   "hdg": 193,
+   "from": "s3",
+   "until": "s5",
+   "keys": {
+    "s4": {
+     "lon": 0.1548,
+     "lat": -0.0165,
+     "agl": 3500,
+     "hdg": 193
+    },
+    "s5": {
+     "lon": 0.1018,
+     "lat": -0.0365,
+     "agl": 3500,
+     "hdg": 249
+    }
+   }
+  },
+  {
+   "id": "t10",
+   "type": "Fighter1",
+   "side": "Violet",
+   "label": "SABRE 1",
+   "lon": -0.0847,
+   "lat": -0.0544,
+   "msl": null,
+   "agl": 5000,
+   "hdg": 58,
+   "keys": {
+    "s2": {
+     "lon": -0.0587,
+     "lat": -0.0384,
+     "agl": 5000,
+     "hdg": 58
+    },
+    "s3": {
+     "lon": 0.06,
+     "lat": 0.005,
+     "agl": 5000,
+     "hdg": 70
+    },
+    "s4": {
+     "lon": 0.1198,
+     "lat": -0.0165,
+     "agl": 5000,
+     "hdg": 110
+    },
+    "s5": {
+     "lon": 0.0998,
+     "lat": -0.0365,
+     "agl": 5000,
+     "hdg": 225
+    },
+    "s6": {
+     "lon": -0.0787,
+     "lat": -0.0484,
+     "agl": 5000,
+     "hdg": 266
+    }
+   }
+  },
+  {
+   "id": "t11",
+   "type": "Fighter1",
+   "side": "Violet",
+   "label": "SABRE 2",
+   "lon": -0.0807,
+   "lat": -0.0584,
+   "msl": null,
+   "agl": 5000,
+   "hdg": 66,
+   "keys": {
+    "s2": {
+     "lon": -0.0537,
+     "lat": -0.0464,
+     "agl": 5000,
+     "hdg": 66
+    },
+    "s3": {
+     "lon": 0.068,
+     "lat": -0.005,
+     "agl": 5000,
+     "hdg": 71
+    },
+    "s4": {
+     "lon": 0.1318,
+     "lat": -0.0265,
+     "agl": 5000,
+     "hdg": 109
+    },
+    "s5": {
+     "lon": 0.1118,
+     "lat": -0.0465,
+     "agl": 5000,
+     "hdg": 225
+    },
+    "s6": {
+     "lon": -0.0727,
+     "lat": -0.0544,
+     "agl": 5000,
+     "hdg": 268
+    }
+   }
+  },
+  {
+   "id": "t12",
+   "type": "CAS1",
+   "side": "Violet",
+   "label": "HAMMER 1",
+   "lon": -0.0927,
+   "lat": -0.0624,
+   "msl": null,
+   "agl": 600,
+   "hdg": 81,
+   "keys": {
+    "s2": {
+     "lon": -0.0667,
+     "lat": -0.0584,
+     "agl": 600,
+     "hdg": 81
+    },
+    "s3": {
+     "lon": 0.05,
+     "lat": -0.04,
+     "agl": 600,
+     "hdg": 81
+    },
+    "s4": {
+     "lon": 0.2005,
+     "lat": -0.1347,
+     "agl": 600,
+     "hdg": 122
+    },
+    "s5": {
+     "lon": 0.1605,
+     "lat": -0.1497,
+     "agl": 600,
+     "hdg": 249
+    },
+    "s6": {
+     "lon": -0.0847,
+     "lat": -0.0664,
+     "agl": 600,
+     "hdg": 289
+    }
+   }
+  },
+  {
+   "id": "t13",
+   "type": "CAS1",
+   "side": "Violet",
+   "label": "HAMMER 2",
+   "lon": -0.0887,
+   "lat": -0.0664,
+   "msl": null,
+   "agl": 600,
+   "hdg": 90,
+   "keys": {
+    "s2": {
+     "lon": -0.0627,
+     "lat": -0.0664,
+     "agl": 600,
+     "hdg": 90
+    },
+    "s3": {
+     "lon": 0.056,
+     "lat": -0.05,
+     "agl": 600,
+     "hdg": 82
+    },
+    "s4": {
+     "lon": 0.1498,
+     "lat": -0.0565,
+     "agl": 600,
+     "hdg": 94
+    },
+    "s5": {
+     "lon": 0.1705,
+     "lat": -0.1647,
+     "agl": 600,
+     "hdg": 169
+    },
+    "s6": {
+     "lon": -0.0807,
+     "lat": -0.0724,
+     "agl": 600,
+     "hdg": 290
+    }
+   }
+  },
+  {
+   "id": "t14",
+   "type": "EW1",
+   "side": "Violet",
+   "label": "MAGPIE",
+   "lon": -0.0987,
+   "lat": -0.0524,
+   "msl": null,
+   "agl": 7000,
+   "hdg": 61,
+   "keys": {
+    "s2": {
+     "lon": -0.0737,
+     "lat": -0.0384,
+     "agl": 7000,
+     "hdg": 61
+    },
+    "s3": {
+     "lon": 0.02,
+     "lat": -0.03,
+     "agl": 7000,
+     "hdg": 85
+    },
+    "s4": {
+     "lon": 0.03,
+     "lat": -0.035,
+     "agl": 7000,
+     "hdg": 117
+    },
+    "s5": {
+     "lon": 0.03,
+     "lat": -0.035,
+     "agl": 7000,
+     "hdg": 0
+    },
+    "s6": {
+     "lon": -0.0947,
+     "lat": -0.0504,
+     "agl": 7000,
+     "hdg": 263
+    }
+   }
+  },
+  {
+   "id": "t15",
+   "type": "Darkreach",
+   "side": "Violet",
+   "label": "ANVIL 1",
+   "lon": -0.1671,
+   "lat": 0.2873,
+   "msl": null,
+   "agl": 9000,
+   "hdg": 150,
+   "keys": {
+    "s2": {
+     "lon": -0.0971,
+     "lat": 0.1673,
+     "agl": 9000,
+     "hdg": 150
+    },
+    "s3": {
+     "lon": 0.0,
+     "lat": 0.03,
+     "agl": 9000,
+     "hdg": 145
+    },
+    "s4": {
+     "lon": 0.0998,
+     "lat": -0.0865,
+     "agl": 9000,
+     "hdg": 139
+    },
+    "s5": {
+     "lon": 0.2455,
+     "lat": -0.1637,
+     "agl": 9000,
+     "hdg": 118
+    },
+    "s6": {
+     "lon": -0.1087,
+     "lat": -0.0084,
+     "agl": 9000,
+     "hdg": 294
+    }
+   }
+  },
+  {
+   "id": "t16",
+   "type": "Darkreach",
+   "side": "Violet",
+   "label": "ANVIL 2",
+   "lon": -0.1571,
+   "lat": 0.2793,
+   "msl": null,
+   "agl": 9000,
+   "hdg": 149,
+   "keys": {
+    "s2": {
+     "lon": -0.0851,
+     "lat": 0.1593,
+     "agl": 9000,
+     "hdg": 149
+    },
+    "s3": {
+     "lon": 0.012,
+     "lat": 0.022,
+     "agl": 9000,
+     "hdg": 145
+    },
+    "s4": {
+     "lon": 0.1118,
+     "lat": -0.0945,
+     "agl": 9000,
+     "hdg": 139
+    },
+    "s5": {
+     "lon": 0.2575,
+     "lat": -0.1717,
+     "agl": 9000,
+     "hdg": 118
+    },
+    "s6": {
+     "lon": -0.0967,
+     "lat": -0.0164,
+     "agl": 9000,
+     "hdg": 294
+    }
+   }
+  }
+ ],
+ "lines": [
+  {
+   "pts": [
+    [
+     0.08,
+     -0.0
+    ],
+    [
+     0.205,
+     -0.0
+    ],
+    [
+     0.31,
+     -0.1
+    ],
+    [
+     0.31,
+     -0.23
+    ],
+    [
+     0.18,
+     -0.23
+    ],
+    [
+     0.08,
+     -0.12
+    ]
+   ],
+   "kind": "zone",
+   "color": "orange",
+   "name": "PALA Air Defence Zone",
+   "until": "s4"
+  },
+  {
+   "pts": [
+    [
+     -0.0437,
+     -0.0484
+    ],
+    [
+     0.045,
+     -0.025
+    ]
+   ],
+   "kind": "axis",
+   "color": "violet",
+   "from": "s2",
+   "until": "s2"
+  },
+  {
+   "pts": [
+    [
+     0.065,
+     -0.03
+    ],
+    [
+     0.1955,
+     -0.1397
+    ]
+   ],
+   "kind": "axis",
+   "color": "violet",
+   "from": "s3",
+   "until": "s4"
+  },
+  {
+   "pts": [
+    [
+     0.2205,
+     -0.1447
+    ],
+    [
+     0.2805,
+     -0.1447
+    ],
+    [
+     0.2805,
+     -0.1947
+    ],
+    [
+     0.2205,
+     -0.1947
+    ]
+   ],
+   "kind": "zone",
+   "color": "violet",
+   "name": "Target: Sandrift",
+   "from": "s4",
+   "until": "s5"
+  },
+  {
+   "pts": [
+    [
+     0.1905,
+     -0.1697
+    ],
+    [
+     0.0998,
+     -0.1265
+    ],
+    [
+     0.0,
+     -0.09
+    ],
+    [
+     -0.0687,
+     -0.0684
+    ]
+   ],
+   "from": "s6"
+  }
+ ]
+}

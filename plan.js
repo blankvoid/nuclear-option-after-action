@@ -9,8 +9,9 @@
  * with a frame a minute, one per step, so playing it moves the tokens from step to
  * step. A token placed at a step is there from that step on.
  *
- * Plans are kept in the browser, and saved to a .plan.json file to share: whoever
- * opens it sees the same plan on the map from their own copy of the game.
+ * Plans are saved as you go: as files in the project's plans/ folder when the server's
+ * running, and in the browser too (all there is without it). EXPORT saves one to a
+ * .plan.json to share: whoever opens it sees the same plan from their own copy of the game.
  *
  * window.Plan = { init(app), open(), active(), click(e, unit), key(e), sync(), reliefReady(), importFile(file) }
  */
@@ -57,7 +58,13 @@
 
   // ---------- keeping plans ----------
   function index() { const v = app.store.get('plans', []); return Array.isArray(v) ? v : []; }
-  function linesKey(p) { return 'lines.' + titleFor(p) + '@' + p.created; }   // where the tools keep its drawings
+  // where the tools keep a plan's drawings: by its id, so a new title keeps them. (They
+  // were kept by its title, which lost them on renaming: moved over on opening.)
+  function linesKey(p) { return 'lines.plan:' + p.id; }
+  function oldLines(p) {
+    const was = 'lines.' + titleFor(p) + '@' + p.created, v = app.store.get(was, null);
+    if (Array.isArray(v) && !app.store.get(linesKey(p), null)) { app.store.set(linesKey(p), v); try { localStorage.removeItem('aar.' + was); } catch (e) { /* nothing kept */ } }
+  }
   function save(now) {
     if (!plan) return;
     clearTimeout(saveTimer);
@@ -68,12 +75,93 @@
       list.unshift({ id: plan.id, title: plan.title, map: plan.map, mission: plan.mission || '', modified: plan.modified, n: plan.tokens.length });
       app.store.set('plans', list.slice(0, 200));
       mark();
+      toDisk();
     };
     if (now) go(); else saveTimer = setTimeout(go, 400);
   }
   function remove(id) {
     try { localStorage.removeItem('aar.plan.' + id); } catch (e) { /* nothing kept */ }
     app.store.set('plans', index().filter((x) => x.id !== id));
+    const f = disk && disk.files[id];
+    if (f) { delete disk.files[id]; post('api/plan/delete?file=' + encodeURIComponent(f), {}); }
+  }
+
+  // ---------- plans as files: plans/ ----------
+  // With the server, each plan is a file in the project's plans/ folder, written a moment
+  // after each change (its drawings with it), so it outlasts the browser: cleared site
+  // data, another browser, another port. The browser keeps a copy as well, which is all
+  // there is without the server. Deleted ones go to plans/deleted/. The demos, in
+  // plans/demos/, are never written: opening one starts a plan of your own from it
+  let disk = null;   // { files: { id: file name }, list, demos }, once the server has said
+  let diskTimer = 0, diskWarned = false;
+  const fileText = (p) => JSON.stringify(Object.assign({ app: 'After Action plan' }, p, { lines: app.store.get(linesKey(p), []) }));
+  async function post(url, body) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+      return { status: r.status, body: await r.json().catch(() => ({})) };
+    } catch (e) { return { status: 0, body: {} }; }
+  }
+  async function readDisk() {
+    try {
+      const r = await fetch('api/plans', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      const v = await r.json();
+      disk = { list: v.plans || [], demos: v.demos || [], files: {} };
+      for (const p of disk.list) if (p.id) disk.files[p.id] = p.file;
+    } catch (e) { disk = null; }
+    return disk;
+  }
+  // a name for a plan's file, from its title, not one another plan has
+  function fileFor(p) {
+    if (disk.files[p.id]) return disk.files[p.id];
+    const base = (String(p.title || 'plan').replace(/[^\w\- .,'()&]+/g, '_').replace(/^[ .]+/, '').slice(0, 60) || 'plan');
+    const taken = new Set(Object.values(disk.files).map((f) => f.toLowerCase()));
+    for (let n = 1; ; n++) { const f = base + (n > 1 ? ' ' + n : '') + '.plan.json'; if (!taken.has(f.toLowerCase())) return f; }
+  }
+  async function writeDisk(p) {
+    if (!disk) return false;
+    for (let tries = 0; tries < 5; tries++) {
+      const f = fileFor(p), r = await post('api/plan?file=' + encodeURIComponent(f), fileText(p));
+      if (r.status === 200) { disk.files[p.id] = f; return true; }
+      if (r.status === 409) { disk.files['?' + f] = f; continue; }   // (a plan of that name the list didn't have: another name)
+      break;
+    }
+    if (!diskWarned) { diskWarned = true; app.say('COULDN\'T SAVE TO plans/: KEPT IN THIS BROWSER FOR NOW'); }
+    return false;
+  }
+  function toDisk() {
+    if (!disk || !plan) return;
+    clearTimeout(diskTimer);
+    const p = plan;
+    diskTimer = setTimeout(() => { if (plan === p) writeDisk(p); }, 700);
+  }
+  // plans kept only in this browser (from before plans/, or made without the server): to files
+  async function moveToDisk() {
+    if (!disk) return;
+    for (const x of index()) {
+      if (disk.files[x.id]) continue;
+      const p = app.store.get('plan.' + x.id, null);
+      if (p && Array.isArray(p.tokens) && p.map) { oldLines(p); await writeDisk(p); }
+    }
+  }
+  // one of your plans: the file, or the browser's copy if that's later (saved while the server was away)
+  async function openSaved(id) {
+    const mine = app.store.get('plan.' + id, null), f = disk && disk.files[id];
+    if (f) {
+      try {
+        const r = await fetch('plans/' + encodeURIComponent(f), { cache: 'no-store' });
+        const p = r.ok ? await r.json() : null;
+        if (p && (!mine || String(p.modified || '') >= String(mine.modified || ''))) { await importPlan(p, f, true); return; }
+      } catch (e) { /* the browser's copy, then */ }
+    }
+    if (mine) openPlan(mine);
+  }
+  async function openDemo(name) {
+    let p;
+    try { const r = await fetch('plans/demos/' + encodeURIComponent(name), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); p = await r.json(); }
+    catch (e) { app.say('COULDN\'T READ plans/demos/' + name); return; }
+    p.id = newId(); p.created = new Date().toISOString(); delete p.modified;   // a plan of your own, the demo left as it is
+    await importPlan(p, name);
   }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -273,6 +361,7 @@
     for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
     plan = prev;
     // briefed for a side: seen from it, as a player's recording is (theirs red, yours blue)
+    rec.linesKey = linesKey(p);   // (the tools keep its drawings there)
     rec.forSide = FACTION[p.side] ? FACTION[p.side].toLowerCase() : null;
     rec.steps = p.steps.map((st, i) => { const ph = phaseAt(i, p); return { t: i * STEP, title: st.title, phase: st.phase ? ph : null }; });
     return rec;
@@ -287,6 +376,7 @@
     }
     plan = normalise(p); placing = false; lastSel = undefined;
     if (Array.isArray(p.lines)) { app.store.set(linesKey(p), p.lines); delete p.lines; }   // (an imported plan's drawings)
+    else oldLines(p);
     save(true);
     document.body.classList.add('planning');
     document.body.classList.toggle('stepped', p.steps.length > 1);
@@ -580,11 +670,11 @@
     const mapName = (k) => (maps[k] && maps[k].name) || k;
     const byMap = new Map();
     for (const m of missions) { const k = mapKey(m.map); if (!byMap.has(k)) byMap.set(k, []); byMap.get(k).push(m); }
-    const saved = index();
+    const saved = index();   // (the browser's list at once; the folder's when the server answers)
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
       '<h2>PLAN</h2><p class="hint">Start from one of the game\'s missions (its units where they start, its objectives and airbases), or a blank map. Plans are kept in this browser; EXPORT saves one to a file to share.</p>' +
-      (saved.length ? '<h2 class="sub">YOUR PLANS</h2><ul class="plist">' + saved.map((p) => '<li data-plan="' + esc(p.id) + '"' + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS · ' + new Date(p.modified).toLocaleString() + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
+      '<div id="pp-yours">' + yours(saved, null, mapName) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => '<div class="mgroup"><b>' + esc(mapName(k)).toUpperCase() + '</b>' +
         list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((m) => '<button data-mission="' + esc(m.name) + '">' + esc(m.name) + '</button>').join('') + '</div>').join('') +
@@ -592,20 +682,48 @@
       '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button></div>';
     el.hidden = false;
     el.onclick = (e) => {
-      const b = e.target.closest('[data-del],[data-plan],[data-blank],[data-mission],[data-custom]');
+      const b = e.target.closest('[data-del],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom]');
       if (!b) return;
-      if (b.dataset.del) { e.stopPropagation(); if (plan && plan.id === b.dataset.del) leave(true); remove(b.dataset.del); open(); return; }
+      if (b.dataset.del) {
+        e.stopPropagation();
+        const t = b.closest('li').querySelector('span').textContent;
+        if (!confirm('Delete ' + t + '?' + (disk ? '\n\nIts file goes to plans/deleted/, to get back from there if you need it.' : '\n\nIt\'s kept only in this browser: deleted, it\'s gone.'))) return;
+        if (plan && plan.id === b.dataset.del) leave();   // (the one open: nothing's open after)
+        remove(b.dataset.del); open(); return;
+      }
       if (b.dataset.plan) {
         if (plan && plan.id === b.dataset.plan) { el.hidden = true; return; }   // the one that's open
-        const p = app.store.get('plan.' + b.dataset.plan, null); if (p) openPlan(p); return;
+        openSaved(b.dataset.plan); return;
       }
+      if (b.dataset.demo) { openDemo(b.dataset.demo); return; }
       if (b.dataset.blank) { next.agl = 1500; openPlan(blank(b.dataset.blank)); return; }
       if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m)); }
       if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);
     };
     customList();
+    readDisk().then(async (d) => {   // the plans/ folder: your plans as files, and the demos
+      if (d) { await moveToDisk(); await readDisk(); }
+      const box = $('pp-yours');
+      if (box && box.isConnected) box.innerHTML = yours(index(), disk, mapName);
+    });
     $('pp-close').onclick = () => { el.hidden = true; };
     $('pp-file').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  }
+
+  // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
+  function yours(local, d, mapName) {
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const side = { Boscali: 'FOR BDF · ', Primeva: 'FOR PALA · ' };
+    const byId = new Map(local.map((x) => [x.id, x]));
+    if (d) for (const f of d.list) if (f.id) byId.set(f.id, Object.assign({}, byId.get(f.id), f));
+    const list = [...byId.values()].sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
+    const when = (m) => { const t = new Date(m); return isNaN(t) ? '' : ' · ' + t.toLocaleString(); };
+    return (list.length ? '<h2 class="sub">YOUR PLANS</h2>' +
+      '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
+      '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
+        (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
+      (d && d.demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + d.demos.map((p) => '<li data-demo="' + esc(p.file) + '"><span>' + esc(p.title) + '</span><small>' +
+        (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS</small></li>').join('') + '</ul>' : '');
   }
 
   // ---------- custom missions: the mission editor's and the Workshop's ----------
@@ -653,6 +771,10 @@
   async function importFile(f) {
     let p;
     try { p = JSON.parse(await f.text()); } catch (e) { app.say('NOT A PLAN FILE: ' + f.name); return; }
+    await importPlan(p, f.name);
+  }
+  async function importPlan(p, name, quiet) {
+    const f = { name };
     if (p && p.JsonVersion !== undefined) {   // a mission from the game's editor, not a plan
       if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
       fromMissionJSON(p, f.name.replace(/\.json$/i, '')); return;
@@ -663,13 +785,16 @@
     p.tokens = p.tokens.filter((t) => t && isFinite(t.lon) && isFinite(t.lat) && t.type);
     normalise(p);
     delete p.app;
-    if (plan) leave();
-    await openPlan(p);
-    app.say('PLAN OPENED: ' + p.title.toUpperCase());
+    await openPlan(p);   // (from another plan: it's saved first)
+    if (!quiet) app.say('PLAN OPENED: ' + p.title.toUpperCase());
   }
 
   function init(a) {
     app = a;
+    // a drawing changed (the tools keep them under the plan's lines key): its file too
+    const set = app.store.set;
+    app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) toDisk(); };
+    readDisk();
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
     const pan = document.createElement('div'); pan.id = 'planpanel'; pan.className = 'panel'; pan.hidden = true;

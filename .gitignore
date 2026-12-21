@@ -9,6 +9,16 @@
 terrain/
 terrain-src/
 
+# Your plans: saved in plans/ as you make them, or exported (they can hold your
+# squadron's callsigns). Only the two made-up demos in plans/demos/ are part of it
+*.plan.json
+*.plan.json.tmp
+plans/*
+!plans/demos/
+plans/demos/*
+!plans/demos/Operation Dust Curtain.plan.json
+!plans/demos/Operation Iron Sirocco.plan.json
+
 # Half-written files
 *.tmp
 
