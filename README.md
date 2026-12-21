@@ -109,3 +109,7 @@ Don't commit an old `terrain/` folder if one is lying around (git ignores it): i
 - Live view of a game as it's played.
 - Bridges as targets (the game draws them as part of the terrain).
 - A player who leaves a server mid-flight is counted as shot down.
+
+## Licence
+
+MIT, see `LICENSE`. MapLibre and the fonts in `vendor/` keep their own licences.
