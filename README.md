@@ -63,7 +63,7 @@ New here? A short tour runs the first time; **?** → **TAKE THE TOUR** runs it 
 | O · J | Open a recording · plan |
 | ? | All keys, settings and the tour |
 
-**Tools:** Z select · S measure · P lines · A arrows · Y zones · I range rings · E radar ranges · B briefing · Delete removes the picked drawing · X clears all (press twice).
+**Tools:** Z select (a click picks a unit, else the arrow, line or zone under it; Shift + click only ever takes units) · S measure · P lines · A arrows · Y zones · I range rings · E radar ranges · B briefing · Delete removes the picked drawing · X clears all (press twice).
 
 Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 

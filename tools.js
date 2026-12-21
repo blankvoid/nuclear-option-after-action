@@ -351,7 +351,7 @@
   function hint() {
     const h = $('toolhint');
     const say = {
-      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG OR SHIFT-CLICK ADDS AND TAKES AWAY · CLICK ONE TO PICK IT ALONE · Z OR ESC TO STOP',
+      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG OR SHIFT-CLICK ADDS AND TAKES AWAY · CLICK ONE TO PICK IT ALONE, OR AN ARROW, LINE OR ZONE (THEN DELETE REMOVES IT) · Z OR ESC TO STOP',
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
       axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
@@ -364,6 +364,7 @@
   }
   function key(e) {
     const k = e.key;
+    if (k === 'Escape' && tool === 'select' && touched && !app.state.selected) { touched = null; app.say(''); mark(); return true; }   // the drawing picked goes first, then the tool
     if (k === 'Escape' && tool) { stop(); return true; }
     if (k === 'Escape' && measure) { measure = null; return true; }
     if (k === 'Escape' && touched && !app.state.selected) { touched = null; mark(); return true; }   // then lets go of the picked drawing
@@ -397,6 +398,38 @@
       }
     }
     return best;
+  }
+  // The drawing under a point on the screen, top first: an arrow's shape, near a line, or
+  // a zone's inside or edge
+  function drawingAt(x, y) {
+    const inPoly = (q) => { let o = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) o = !o; return o; };
+    const near = (q, closed) => {
+      let best = Infinity;
+      for (let i = 0; i + 1 < q.length + (closed ? 1 : 0); i++) {
+        const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+        best = Math.min(best, Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t));
+      }
+      return best;
+    };
+    let zone = null;
+    for (let k = lines.length - 1; k >= 0; k--) {
+      const L = lines[k];
+      if (!seen(L)) continue;
+      if (L.kind === 'axis') {
+        const sh = axisShape(L.pts, L.w), z = axisZ(L);
+        if (!sh) continue;
+        const q = sh.pts.map((p) => app.P()(p[0], p[1], z));
+        if (q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) return L;
+      } else if (L.kind === 'zone') {
+        const q = L.pts.map((p) => screenOf(p[0], p[1]));
+        if (!zone && q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) zone = L;   // (under any arrow or line in it)
+      } else {
+        const q = curve(L.pts).map((p) => screenOf(p[0], p[1]));
+        if (q.every((p) => p[2]) && near(q, false) < 7) return L;
+      }
+    }
+    return zone;
   }
   // the middle of a zone's side i (from corner i to the next, round to the first)
   function side(L, i) { const a = L.pts[i], b = L.pts[(i + 1) % L.pts.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
@@ -516,6 +549,15 @@
     if (tool === 'select') {
       if (boxed) { boxed = false; return true; }   // the end of a box, not a pick
       if (e.shiftKey && near) { app.toggleGroup(near); return true; }
+      // a unit first; else a drawing under the click (to delete it, recolour it, or give
+      // it a last step), else nothing. Shift picks units only: it never takes a drawing
+      const r = app.map.getCanvas().getBoundingClientRect(), L = !near && !e.shiftKey && drawingAt(e.clientX - r.left, e.clientY - r.top);
+      if (L) {
+        touched = L; app.select(null); mark();
+        app.say((L.kind === 'axis' ? 'ARROW' : L.kind === 'zone' ? 'ZONE' + (L.name ? ' · ' + L.name.toUpperCase() : '') : 'LINE') + ' PICKED · DELETE REMOVES IT · ESC LETS GO');
+        return true;
+      }
+      if (touched) { touched = null; mark(); }
       return false;   // a plain click picks one unit, as without the tool
     }
     const at = ground(e);
