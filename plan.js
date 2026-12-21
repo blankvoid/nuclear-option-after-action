@@ -263,7 +263,12 @@
   }
 
   // ---------- open, rebuild, leave ----------
+  const stepOf = {};   // the step each plan was left at, for going back to it in this visit
   async function openPlan(p) {
+    if (plan) {   // the one open, kept before changing to another
+      stepOf[plan.id] = Math.round(app.state.t / STEP);
+      save(true); cancelAnimationFrame(glide); heading = -1; present(false);
+    }
     plan = normalise(p); placing = false; lastSel = undefined;
     if (Array.isArray(p.lines)) { app.store.set(linesKey(p), p.lines); delete p.lines; }   // (an imported plan's drawings)
     save(true);
@@ -271,6 +276,8 @@
     document.body.classList.toggle('stepped', p.steps.length > 1);
     $('planpick').hidden = true;
     await app.openRec(toRecording(p), 'plan:' + p.id, { plan: true });
+    const back = stepOf[p.id];
+    if (back > 0 && back < plan.steps.length) { app.seek(back * STEP); sync(true); }
     panel();
   }
   function rebuild() {
@@ -524,6 +531,7 @@
   }
   function key(e) {
     if (!plan) return false;
+    if (e.key === 'Escape' && !$('planpick').hidden) { $('planpick').hidden = true; e.preventDefault(); return true; }   // the list of plans, shut
     if (presenting) {
       const k = e.key;
       if (k === 'Escape') present(false);
@@ -544,9 +552,11 @@
   }
 
   // ---------- the picker: missions, blank maps, your plans ----------
+  // PLAN (J): the list of plans, to start one or to change to another (from inside a
+  // plan too: EXIT in the panel is what leaves)
   function open() {
-    if (plan) { leave(); return; }
     app.closeMenus();
+    if (plan && !$('planpick').hidden) { $('planpick').hidden = true; return; }   // pressed again: shut the list
     const el = $('planpick');
     if (!Game.ready()) { el.hidden = false; el.querySelector('.inner').innerHTML = '<h2>PLAN</h2><p class="hint">Planning needs the game\'s files: OPEN, then CHOOSE GAME FOLDER… first.</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>'; $('pp-close').onclick = () => { el.hidden = true; }; return; }
     const maps = Object.fromEntries(Object.entries(Game.maps()).filter(([, m]) => !/encyclopedia/i.test(m.name || '')));   // (not the game's unit viewer)
@@ -558,7 +568,7 @@
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
       '<h2>PLAN</h2><p class="hint">Start from one of the game\'s missions (its units where they start, its objectives and airbases), or a blank map. Plans are kept in this browser; EXPORT saves one to a file to share.</p>' +
-      (saved.length ? '<h2 class="sub">YOUR PLANS</h2><ul class="plist">' + saved.map((p) => '<li data-plan="' + esc(p.id) + '"><span>' + esc(p.title) + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS · ' + new Date(p.modified).toLocaleString() + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
+      (saved.length ? '<h2 class="sub">YOUR PLANS</h2><ul class="plist">' + saved.map((p) => '<li data-plan="' + esc(p.id) + '"' + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS · ' + new Date(p.modified).toLocaleString() + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => '<div class="mgroup"><b>' + esc(mapName(k)).toUpperCase() + '</b>' +
         list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((m) => '<button data-mission="' + esc(m.name) + '">' + esc(m.name) + '</button>').join('') + '</div>').join('') +
@@ -568,8 +578,11 @@
     el.onclick = (e) => {
       const b = e.target.closest('[data-del],[data-plan],[data-blank],[data-mission],[data-custom]');
       if (!b) return;
-      if (b.dataset.del) { e.stopPropagation(); remove(b.dataset.del); open(); return; }
-      if (b.dataset.plan) { const p = app.store.get('plan.' + b.dataset.plan, null); if (p) openPlan(p); return; }
+      if (b.dataset.del) { e.stopPropagation(); if (plan && plan.id === b.dataset.del) leave(true); remove(b.dataset.del); open(); return; }
+      if (b.dataset.plan) {
+        if (plan && plan.id === b.dataset.plan) { el.hidden = true; return; }   // the one that's open
+        const p = app.store.get('plan.' + b.dataset.plan, null); if (p) openPlan(p); return;
+      }
       if (b.dataset.blank) { next.agl = 1500; openPlan(blank(b.dataset.blank)); return; }
       if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m)); }
       if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);

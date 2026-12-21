@@ -312,6 +312,7 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpick .plist li span { flex: 1; }
 #planpick .plist li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #planpick .plist small { color: var(--dim); white-space: nowrap; }
+#planpick .plist li.open { border-color: var(--ui); color: var(--ui-hi); background: var(--wash); }
 #planpick .plist .del { padding: 0 8px; background: none; border-color: transparent; color: var(--dim); }
 #planpick .plist .del:hover { color: var(--red); }
 #planpick .mgroup { margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
