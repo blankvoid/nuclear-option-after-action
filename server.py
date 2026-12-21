@@ -89,6 +89,64 @@ def default_folders():
     return out
 
 
+def mission_roots():
+    """Where custom missions may be: the game's own save folder (where its mission
+    editor keeps them, one folder each) and its Steam Workshop downloads."""
+    homes = [os.path.expanduser('~')]
+    libs = steam_libraries()
+    for lib in libs:
+        homes.append(os.path.join(lib, 'steamapps', 'compatdata', STEAM_APP, 'pfx', 'drive_c', 'users', 'steamuser'))
+    out = []
+    for home in homes:
+        game = os.path.join(home, 'AppData', 'LocalLow', 'Shockfront', 'NuclearOption')
+        out += [(os.path.join(game, 'Missions'), 'mine'), (os.path.join(game, 'MissionFolders'), 'mine'), (os.path.join(game, 'CustomMissions'), 'mine')]
+    for lib in libs:
+        out.append((os.path.join(lib, 'steamapps', 'workshop', 'content', STEAM_APP), 'workshop'))
+    return [(d, k) for d, k in out if os.path.isdir(d)]
+
+
+_mission_cache = {}
+
+
+def find_missions():
+    """Every mission file under the roots: JSON the game's mission editor wrote
+    (it has a JsonVersion). Read once per file and kept while it's unchanged."""
+    found = []
+    for root, kind in mission_roots():
+        base = root.count(os.sep)
+        for d, dirs, files in os.walk(root):
+            if d.count(os.sep) - base >= 4:
+                dirs[:] = []
+            for f in files:
+                if not f.lower().endswith('.json'):
+                    continue
+                full = os.path.join(d, f)
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                if st.st_size > 20 * 1024 * 1024:
+                    continue
+                key = (full, st.st_mtime, st.st_size)
+                ok = _mission_cache.get(key)
+                if ok is None:
+                    try:
+                        with open(full, 'rb') as fh:
+                            ok = b'"JsonVersion"' in fh.read()
+                    except OSError:
+                        ok = False
+                    _mission_cache[key] = ok
+                if ok:
+                    name = os.path.splitext(f)[0]
+                    if name.lower() in ('mission', 'missions'):
+                        name = os.path.basename(d)   # a folder per mission: the folder names it
+                    found.append({'name': name, 'kind': kind, 'path': full, 'modified': st.st_mtime})
+    found.sort(key=lambda m: m['name'].lower())
+    for i, m in enumerate(found):
+        m['id'] = i
+    return found
+
+
 def custom_export_folder():
     """The export folder chosen in the game's TACVIEW settings, if any (Windows only)."""
     try:
@@ -276,6 +334,22 @@ def make_handler(folders, game=None):
             if url.path == '/api/recording':
                 q = urllib.parse.parse_qs(url.query)
                 return self._recording((q.get('id') or [''])[0])
+            if url.path == '/api/missions':   # custom missions: the editor's and the Workshop's
+                return self._json(200, {'missions': [{k: m[k] for k in ('id', 'name', 'kind', 'modified')} for m in find_missions()]})
+            if url.path == '/api/mission':
+                q = urllib.parse.parse_qs(url.query)
+                i = (q.get('id') or [''])[0]
+                ms = find_missions()
+                if not i.isdigit() or int(i) >= len(ms):   # only a file the list gave out
+                    return self._json(404, {'error': 'not found'})
+                with open(ms[int(i)]['path'], 'rb') as fh:
+                    body = fh.read()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if url.path == '/api/game':
                 files = []
                 for f in sorted(os.listdir(game)) if game else []:

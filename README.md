@@ -176,6 +176,8 @@ The panel along the top edits units:
 - The side (**violet**, **orange** or **unknown**), the **type** (every aircraft, helicopter, vehicle and ship in the game, by its own name), the **height** above the ground for anything that flies, and the **heading** (or **⟲ ⟳** for 15°).
 - Pick a unit to edit it the same way, give it a **callsign**, or **DELETE** it (or the Delete key). Drag a unit to move it; it stays under the pointer at its height.
 
+**Custom missions** are listed too, under CUSTOM MISSIONS: the server looks for the mission editor's files in the game's save folder (`AppData/LocalLow/Shockfront/NuclearOption`, in a Missions folder) and for Steam Workshop missions in the game's Workshop folder. A mission kept anywhere else, or one sent to you, opens with **OPEN A PLAN OR MISSION FILE…** or by dropping its `.json` on the page. Its units, objectives and briefing come in the same way as the game's own missions.
+
 Plans are saved in the browser as you go, listed under **YOUR PLANS** next time. **EXPORT** saves one to a `.plan.json` file with its drawings, to keep or share; whoever has After Action and the game opens it with **IMPORT A PLAN FILE…** or by dropping it on the page, and sees the same plan on their own copy of the map. **EXIT** goes back to the recordings.
 
 ## Missions

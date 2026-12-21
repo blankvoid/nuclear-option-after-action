@@ -280,7 +280,7 @@
     const el = $('planpick');
     if (!Game.ready()) { el.hidden = false; el.querySelector('.inner').innerHTML = '<h2>PLAN</h2><p class="hint">Planning needs the game\'s files: OPEN, then CHOOSE GAME FOLDER… first.</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>'; $('pp-close').onclick = () => { el.hidden = true; }; return; }
     const maps = Object.fromEntries(Object.entries(Game.maps()).filter(([, m]) => !/encyclopedia/i.test(m.name || '')));   // (not the game's unit viewer)
-    const missions = Object.values(Game.missions());
+    const missions = Object.values(Game.missions()).filter((m) => !m.custom);
     const mapName = (k) => (maps[k] && maps[k].name) || k;
     const byMap = new Map();
     for (const m of missions) { const k = mapKey(m.map); if (!byMap.has(k)) byMap.set(k, []); byMap.get(k).push(m); }
@@ -292,18 +292,50 @@
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => '<div class="mgroup"><b>' + esc(mapName(k)).toUpperCase() + '</b>' +
         list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((m) => '<button data-mission="' + esc(m.name) + '">' + esc(m.name) + '</button>').join('') + '</div>').join('') +
-      '<div class="row"><label class="btn">IMPORT A PLAN FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button></div>';
+      '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
+      '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button></div>';
     el.hidden = false;
     el.onclick = (e) => {
-      const b = e.target.closest('[data-del],[data-plan],[data-blank],[data-mission]');
+      const b = e.target.closest('[data-del],[data-plan],[data-blank],[data-mission],[data-custom]');
       if (!b) return;
       if (b.dataset.del) { e.stopPropagation(); remove(b.dataset.del); open(); return; }
       if (b.dataset.plan) { const p = app.store.get('plan.' + b.dataset.plan, null); if (p) openPlan(p); return; }
       if (b.dataset.blank) { next.agl = 1500; openPlan(blank(b.dataset.blank)); return; }
       if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m)); }
+      if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);
     };
+    customList();
     $('pp-close').onclick = () => { el.hidden = true; };
     $('pp-file').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  }
+
+  // ---------- custom missions: the mission editor's and the Workshop's ----------
+  // The server finds them (server.py: the game's save folder and its Workshop downloads);
+  // without it, or for one kept elsewhere, OPEN A PLAN OR MISSION FILE… takes one by hand
+  async function customList() {
+    const el = $('pp-custom');
+    let list = [];
+    try { const r = await fetch('api/missions'); if (r.ok) list = (await r.json()).missions || []; } catch (e) { /* no server */ }
+    if (!el || !el.isConnected) return;
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    el.innerHTML = list.length
+      ? ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<button data-custom="' + m.id + '">' + esc(m.name) + '</button>').join('') : ''; }).join('')
+      : '<b>NONE FOUND: MISSIONS YOU MAKE IN THE GAME\'S EDITOR, OR GET FROM THE WORKSHOP, SHOW HERE. OR OPEN ONE\'S FILE BELOW.</b>';
+  }
+  async function openCustom(id, name) {
+    try {
+      const r = await fetch('api/mission?id=' + encodeURIComponent(id));
+      if (!r.ok) throw new Error(r.status);
+      fromMissionJSON(await r.json(), name);
+    } catch (e) { app.say('COULD NOT READ THAT MISSION'); }
+  }
+  // A mission editor file: a plan from its units, and its objectives for the briefing
+  function fromMissionJSON(M, name) {
+    const m = Game.addMission(name, M);
+    if (!m) { app.say('NOT A MISSION FILE: ' + name); return false; }
+    if (plan) leave(true);
+    openPlan(fromMission(m));
+    return true;
   }
 
   // ---------- sharing: a file ----------
@@ -322,6 +354,10 @@
   async function importFile(f) {
     let p;
     try { p = JSON.parse(await f.text()); } catch (e) { app.say('NOT A PLAN FILE: ' + f.name); return; }
+    if (p && p.JsonVersion !== undefined) {   // a mission from the game's editor, not a plan
+      if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
+      fromMissionJSON(p, f.name.replace(/\.json$/i, '')); return;
+    }
     if (!p || !Array.isArray(p.tokens) || !p.map) { app.say('NOT A PLAN FILE: ' + f.name); return; }
     if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
     p.id = String(p.id || newId()); p.created = p.created || new Date().toISOString(); p.title = String(p.title || f.name);

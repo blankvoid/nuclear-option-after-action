@@ -670,8 +670,16 @@
 
   // The mission a recording is of, by its title ("05. Furball"); and a unit's figures
   function maps() { return (index && index.maps) || {}; }
+  // A custom mission (the editor's own JSON): kept for this visit, so the briefing finds it too
+  function addMission(name, M) {
+    if (!M || M.JsonVersion === undefined) return null;
+    const m = mission(name, M);
+    m.custom = true;
+    if (index) { index.missions = index.missions || {}; index.missions[name.toLowerCase()] = m; }
+    return m;
+  }
   function missions() { return (index && index.missions) || {}; }
   function missionFor(title) { return (index && index.missions && title && index.missions[String(title).trim().toLowerCase()]) || null; }
   function statsOf(shownName) { return (index && index.stats && index.stats[shownName]) || null; }
-  window.Game = { maps, missions, init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
+  window.Game = { maps, missions, addMission, init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
 })();
