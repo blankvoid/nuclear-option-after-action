@@ -145,7 +145,7 @@
       hex: { size: 2000 / Math.sqrt(3), colour: '#c8d8d0', alpha: 0.32, sea: true },
       terrain: {
         land: [[0, '#121a17'], [0.5, '#2f3d36'], [1, '#a4b4a8']], sea: ['#070b0d', '#0e171b'],
-        coast: '#cfe0d6', glow: null, texture: 'relief', amount: 0.45, contour: '#8fa498',
+        coast: '#cfe0d6', glow: null, texture: 'relief', amount: 0.3, contour: '#a4bcae',   // the relief gentler, so the contours lead
       },
     },
     pala: {

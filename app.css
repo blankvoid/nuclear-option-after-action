@@ -62,6 +62,15 @@ body.light #head { text-shadow: none; }
 #lookcard b { display: block; font: 700 46px var(--head); letter-spacing: .3em; color: var(--ui-hi); text-shadow: 0 0 18px var(--bg), 0 0 4px var(--bg); }
 #lookcard small { display: block; margin-top: 6px; font: 13px var(--font); letter-spacing: .2em; color: var(--ui); text-shadow: 0 0 8px var(--bg); }
 body.bare #lookcard { display: none; }
+#ckey { position: absolute; left: 64px; bottom: 64px; z-index: 5; pointer-events: none; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); font: 11px var(--font); letter-spacing: .08em; color: var(--ui); display: grid; gap: 3px; }
+#ckey[hidden] { display: none; }
+#ckey b { font: 600 11px var(--head); letter-spacing: .18em; color: var(--ui-hi); }
+#ckey span { display: flex; align-items: center; gap: 8px; }
+#ckey i { display: inline-block; width: 22px; height: 0; border-top: 1px solid var(--contour); }
+#ckey i.t { opacity: .7; }
+#ckey i.h { border-top-width: 3px; }
+#ckey i.s { border-top: 2px solid var(--coastc); }
+body.bare #ckey, body.presenting #ckey { display: none; }
 #gridref { position: absolute; right: 22px; bottom: 64px; z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
 body.bare #gridref { display: none; }
 #status { position: absolute; right: 22px; top: 16px; z-index: 5; text-align: right; color: var(--dim); font-size: 11px; line-height: 1.6; }

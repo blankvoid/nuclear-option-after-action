@@ -104,6 +104,7 @@
       r.setProperty('--ai-' + k, (look.ai && look.ai[k]) || faded(v, u.bg, look.ink ? 3.0 : 3.2));
     }
     r.setProperty('--sel', look.selected || u.hi);
+    r.setProperty('--contour', look.terrain.contour || u.ui); r.setProperty('--coastc', look.terrain.coast || u.hi);
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     r.setProperty('--bloom', look.fx.bloom || 0);
@@ -371,6 +372,17 @@
     const r = Wire.draw(gctx, map, relief, terrainMap, look, { mode: state.ground, exag: heightE(), font: look.label, draped, gridLabels: state.gridLabels });
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
+    markKey(step);
+  }
+
+  // The contours' key, in the 2D looks, where they're drawn for reading: what the thin
+  // and the thick lines are, at the interval in use
+  let keySig = '';
+  function markKey(step) {
+    const el = $('ckey'), on = !!(step && look.flat), sig = on ? step + '|' + state.look : '';
+    if (sig === keySig) return;
+    keySig = sig; el.hidden = !on;
+    if (on) el.innerHTML = '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span>';
   }
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)

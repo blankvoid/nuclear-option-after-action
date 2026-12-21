@@ -192,6 +192,12 @@
     const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
     const off = (a, b2) => (a[0] < 0 && b2[0] < 0) || (a[1] < 0 && b2[1] < 0) || (a[0] > W && b2[0] > W) || (a[1] > H && b2[1] > H);
     const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
+    // In the 2D looks the contours are for reading, not dressing: stronger, the index
+    // lines (every fifth) thicker and labelled with their height. One label to a patch of
+    // ground about 220 px across, the patches fixed to the ground (a power of two of grid
+    // points), so the labels hold still as the map moves
+    const tool = !!look.flat, labels = tool ? new Map() : null;
+    const gpp = 2 * near / Math.hypot(W, H), patch = Math.pow(2, Math.round(Math.log2(Math.max(1, 220 * gpp))));
     const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
     const kx = m.size[0] / (R.w - 1) / DEG, ox = -m.size[0] / 2 / DEG, ky = -m.size[1] / (R.h - 1) / DEG, oy = m.size[1] / 2 / DEG;
     for (let L = 0; L < RINGS.length; L++) {
@@ -224,14 +230,33 @@
           if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 > W && x2 > W) || (y1 > H && y2 > H)) continue;
           const path = paths[seg[q + 5]];
           path.moveTo(x1, y1); path.lineTo(x2, y2);
+          if (labels && seg[q + 5] === 1 && !L) {
+            const key = Math.floor(seg[q] / patch) + ',' + Math.floor(seg[q + 1] / patch);
+            if (!labels.has(key) && Math.hypot(x2 - x1, y2 - y1) > 4) labels.set(key, [(x1 + x2) / 2, (y1 + y2) / 2, Math.atan2(y2 - y1, x2 - x1), seg[q + 4]]);
+          }
         }
       }
     }
     const col = look.terrain.contour || look.ui.ui, gd = groundDim(look);
     // The thin ones a hairline, one pixel of the screen exactly: the canvas draws those
     // several times faster than anything wider (and there are tens of thousands)
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.28 : 0.42) * gd); ctx.stroke(thin);
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.6 : 0.9) * gd); ctx.stroke(heavy);   // every fifth: brighter, not wider (same reason)
+    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (tool ? (faint ? 0.45 : 0.55) : faint ? 0.28 : 0.42) * gd); ctx.stroke(thin);
+    if (tool) band(ctx, heavy, col, faint ? 0.9 : 1);   // the index lines: wider here (as three hairlines: see band())
+    else { ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.6 : 0.9) * gd); ctx.stroke(heavy); }   // every fifth: brighter, not wider (same reason)
+    if (labels && labels.size) {   // the height along the line, upright, on a patch of the background
+      ctx.save();
+      ctx.font = '600 10px ' + look.ui.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = look.ui.bg; ctx.fillStyle = rgba(look.ui.hi, 0.9);
+      const T0 = ctx.getTransform();
+      for (const [x, y, a0, h] of labels.values()) {
+        if (x < 30 || y < 30 || x > W - 30 || y > H - 30) continue;
+        let a = a0; if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+        ctx.setTransform(T0);
+        ctx.translate(x, y); ctx.rotate(a);
+        ctx.strokeText(String(h), 0, 0); ctx.fillText(String(h), 0, 0);
+      }
+      ctx.restore();
+    }
     if (coast) { ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(look.terrain.coast || col, 0.75); ctx.stroke(shore); }
     return I;
   }

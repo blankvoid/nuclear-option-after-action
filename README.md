@@ -33,7 +33,7 @@ No recordings yet? **DEMO** in the list opens a made-up four-minute fight.
 ## What you can do
 
 - **Replay:** play, scrub, change speed, jump kill to kill (**, .**). Click a unit to follow it.
-- **See it your way:** nine looks (**M**), two of them the sides' own (the BDF's command net, and PALA's Kramenka software; VIEW > LOOK FOLLOWS MY SIDE puts them on by themselves), three ground styles (**G**: contours, wireframe, the game's map picture), and the game's own map grid.
+- **See it your way:** nine looks (**M**), two of them the sides' own (the BDF's command net, and PALA's Kramenka software; VIEW > LOOK FOLLOWS MY SIDE puts them on by themselves), three ground styles (**G**: contours, wireframe, the game's map picture), and the game's own map grid. In the 2D looks the contours are for reading heights: every fifth is thicker and labelled, with a key in the corner.
 - **Who shot whom:** kill feed, kill marks on the timeline, a card per unit, and a debrief scoreboard (**Q**).
 - **Mark your people:** right-click a player for your squadron; **MAKE WINGMAN** on their card keeps a range line to them.
 - **Tools** (left edge): box-select groups, measure, draw lines, arrows and zones, range rings, radar and visual ranges, and the mission's briefing with its objectives (in your own recording, your side's: the enemy's show only when you ask).
