@@ -649,10 +649,41 @@
       lon: u.at[0] / DEG, lat: u.at[1] / DEG, msl: u.cat === 'aircraft' ? u.alt : null, agl: 0, hdg: u.hdg || 0,
     }, known[u.type] ? null : (strange.add(u.type), { cat: CAT[u.cat] || 'vehicle' })));
     if (strange.size) setTimeout(() => app.say('NOT IN YOUR GAME\'S FILES (A MOD\'S?): ' + [...strange].map((k) => typeOf(k).name.toUpperCase()).slice(0, 3).join(', ') + (strange.size > 3 ? ' AND ' + (strange.size - 3) + ' MORE' : '')), 1500);
-    const p = normalise({ id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() });
+    const p = { id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() };
+    if ((m.phases || []).length > 1) phased(p, m);
+    normalise(p);
     const side = missionSide(m);
     if (side) p.side = side;   // briefed for the mission's side from the start (FOR changes it)
     return p;
+  }
+  // The mission's phases (game.js works them out) as the plan's steps: what's new at each, the
+  // aims under way at it (st.aims, for the briefing), and units there from when they arrive
+  function phased(p, m) {
+    p.steps = m.phases.map((ph, i) => ({ id: 's' + (i + 1), title: ph.title.slice(0, 48), aims: ph.aims }));
+    const by = new Map();
+    m.start.filter((u) => u.at && u.type).forEach((u, i) => { if (u.name) by.set(u.name, p.tokens[i]); });
+    const first = new Map();
+    m.phases.forEach((ph, i) => { for (const n of ph.on) { const tk = by.get(n); if (tk && i > 0 && !first.has(tk)) { first.set(tk, i); tk.from = p.steps[i].id; } } });
+    m.phases.forEach((ph, i) => { for (const n of ph.off) { const tk = by.get(n); if (tk && !tk.until && i > (first.get(tk) || 0)) tk.until = p.steps[i - 1].id; } });
+    const more = m.phases.some((ph) => ph.maybe);
+    setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OWN PHASES' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
+  }
+  // ...or not: everything there from the start, on the one step
+  function oneStep() {
+    const first = plan.steps[0];
+    if (plan.tokens.some((tk) => tk.keys) && !confirm('Put everything on one step? Moves you have made between steps go.')) return;
+    for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.keys; }
+    for (const L of Tools.lines()) { delete L.from; delete L.until; }
+    Tools.saveLines();
+    delete first.aims; first.title = ''; delete first.phase;
+    plan.steps = [first];
+    rebuild(); goStep(0, false);
+  }
+  // The aims under way at a step: its own, else those of the step before it that has some
+  function aimsAt(i = cur()) {
+    for (let j = i; j >= 0; j--) if (plan.steps[j].aims) return plan.steps[j].aims;
+    const s = plan.steps.find((x) => x.aims);
+    return s ? s.aims : null;
   }
   // Whose mission it is: the side the player flies (the campaign's), or the one its name
   // says (a co-op's "as PALA"); none for one flown on both sides, or a free flight
@@ -660,7 +691,7 @@
     const mine = [...new Set((m.start || []).filter((u) => u.player).map((u) => u.faction))];
     if (mine.length === 1 && FACTION[mine[0]]) return mine[0];
     const n = /\bas\s+(BDF|PALA)\b/i.exec(m.name || '');
-    return n ? (n[1].toUpperCase() === 'BDF' ? 'Boscali' : 'Primeva') : null;
+    return n ? (n[1].toUpperCase() === 'BDF' ? 'Boscali' : 'Primeva') : FACTION[m.side] ? m.side : null;   // (or the one side it lets you join)
   }
   function blank(key) {
     const m = Game.maps()[key];
@@ -857,7 +888,8 @@
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
       '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
-      '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button></div>' +
+      '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button>' +
+      '<button id="pl-one" title="Put the whole mission on one step, everything there from the start" hidden>ONE STEP</button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
       '<span class="gap"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
@@ -884,6 +916,7 @@
     $('pl-title').oninput = () => { plan.title = $('pl-title').value; save(); };
     $('pl-export').onclick = exportPlan;
     $('pl-dup').onclick = () => { $('pl-dup').blur(); duplicate(plan.id); };
+    $('pl-one').onclick = () => { $('pl-one').blur(); oneStep(); };
     $('pl-exit').onclick = () => leave();
     $('pl-place').onclick = () => {   // placing puts away a drawing tool, so the next click places
       placing = !placing;
@@ -1062,6 +1095,7 @@
     if (see.disabled !== !seers.length) see.disabled = !seers.length;
     const sv = seers.length ? (seers.every((q) => (q.see || '') === (seers[0].see || '')) ? seers[0].see || '' : null) : '';
     if (document.activeElement !== see && (sv === null ? see.selectedIndex !== -1 : see.value !== sv)) { if (sv === null) see.selectedIndex = -1; else see.value = sv; }
+    $('pl-one').hidden = plan.steps.length < 2 || !plan.steps.some((x) => x.aims);
     $('pl-still').classList.toggle('on', !plan.still);
     $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = !plan.steps[i].view;
     $('pl-card').classList.toggle('on', cardOpen); card();
@@ -2233,5 +2267,6 @@
   }
   window.Plan = { id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
-    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
+    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
+      later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

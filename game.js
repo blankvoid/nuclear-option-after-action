@@ -17,7 +17,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 9;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 10;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -296,6 +296,8 @@
       })),
       bases: arr(M.airbases).filter((b) => b && b.Center && !b.Disabled).map((b) => ({ id: b.UniqueName, name: b.DisplayName || b.UniqueName, faction: b.faction || '', at: at(b.Center), r: b.CaptureRange || 0, capturable: !!b.Capturable })),
       objectives: [], messages: [], routes: [],
+      // whose mission it is, where only one side can be joined
+      side: (() => { const f = arr(M.factions), open = f.filter((x) => !x.preventJoin); return f.length > 1 && open.length === 1 ? open[0].factionName : ''; })(),
     };
     const used = new Set();
     const unitSpot = (u) => { const x = units[u]; if (x) { used.add(u); return { at: x.at, unit: u, type: x.type, faction: x.faction }; } return { unit: u }; };
@@ -331,7 +333,120 @@
         if (len > 300) out.routes.push({ unit: u.UniqueName, type: u.type || '', faction: u.faction || '', kind: k, pts });
       }
     }
+    const flown = [...new Set(out.start.filter((u) => u.player).map((u) => u.faction))];
+    if (!out.side && flown.length === 1) out.side = flown[0];
+    // (one either side can join has no one order to play it in: no phases)
+    try { out.phases = out.side ? phases(M, out, out.side) : []; } catch (e) { console.warn('phases of ' + name, e); out.phases = []; }   // (a file that's odd in some way still opens, on one step)
     return out;
+  }
+
+  // ---------- a mission's phases ----------
+  // A mission is a chain: an objective met (or a timer run out) starts others, and brings
+  // units on or takes them off. This plays the chain through as its side would have it,
+  // each aim met in turn and none of the enemy's, and gives what's new at each stage:
+  // [{ title, aims: ids under way, on: units that arrive, off: units gone, maybe }].
+  // How long an aim takes isn't in the file, so AIM stands for it against the timers.
+  // Units that only come if things go otherwise make a last one (maybe: true).
+  const AIM = 480, SAME = 90;   // seconds: an aim met; and what's this close together is one phase
+  const QUIET = new Set(['None', 'WaitSeconds', 'DialogueBox', 'CompleteOtherObjective']);
+  function phases(M, m, side) {
+    const arr = (v) => (Array.isArray(v) ? v : []), said = (o) => arr(o.Data).filter((d) => d && d.StringValue).map((d) => d.StringValue);
+    const list = (v) => arr(Array.isArray(M[v]) ? M[v] : M.objectives && M.objectives[v === 'objectives' ? 'Objectives' : 'Outcomes']).filter(Boolean);
+    const objs = new Map(list('objectives').map((o) => { const x = older(o); return [x.UniqueName, x]; }));
+    const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || said(o), complete: /complete/i.test(o.options || '') }]));
+    const units = new Map(m.start.map((u) => [u.name, u]));
+    const does = (o) => arr(o.Outcomes).map((n) => outs.get(n)).filter(Boolean);
+    const away = new Set();   // units not on the map yet
+    for (const o of outs.values()) if (o.type === 'SpawnUnit') for (const n of o.who) if (units.has(n)) away.add(n);
+    const run = new Map(), done = new Set(), begun = new Set();
+    const ours = (o) => !o.Hidden && !QUIET.has(o.Type) && (!side || o.Faction === side);
+    const ends = (o) => does(o).some((x) => x.type === 'EndGame');
+    // a timer that ends the game, or calls off an aim of ours that leads somewhere, is a
+    // deadline: taken as met (one that leads nowhere is only put away, as in a cutscene)
+    const leads = (o) => does(o).some((x) => /^(StartObjective|SpawnUnit|EndGame)$/.test(x.type));
+    const deadline = (o) => ends(o) || does(o).some((x) => x.type === 'StopOrCompleteObjective' && !x.complete && x.who.some((n) => run.has(n) && ours(objs.get(n)) && leads(objs.get(n))));
+    // its targets are there to be met, and aren't our own (losing those isn't the aim)
+    const ready = (o) => { const t = arr(o.targetUnits).filter((n) => units.has(n)); return !t.some((n) => away.has(n)) && !(side && t.length && t.every((n) => units.get(n).faction === side)); };
+    let clock = 0, fresh = { aims: [], on: [], off: [], by: '' };
+    const begin = (id) => {
+      const o = objs.get(id);
+      if (!o || run.has(id) || done.has(id)) return;
+      if (o.Type === 'None' || o.Type === 'DialogueBox') { done.add(id); effects(o); return; }
+      run.set(id, { at: clock, due: o.Type === 'WaitSeconds' ? clock + (+o.seconds || 0) : Infinity });
+      if (ours(o)) { fresh.aims.push(o); begun.add(id); }
+    };
+    const finish = (id) => { const o = objs.get(id); run.delete(id); done.add(id); effects(o); };
+    function effects(o) {
+      for (const x of does(o)) {
+        if (x.type === 'SpawnUnit') { for (const n of x.who) if (away.delete(n)) { fresh.on.push(n); if (o.Type === 'WaitSeconds') fresh.by = fresh.by || o.DisplayName || ''; } }
+        else if (x.type === 'RemoveUnit') { for (const n of x.who) if (units.has(n) && !away.has(n)) fresh.off.push(n); }
+        else if (x.type === 'StartObjective') x.who.forEach(begin);
+        else if (x.type === 'StopOrCompleteObjective') for (const n of x.who) if (run.has(n)) { if (x.complete) finish(n); else run.delete(n); }
+      }
+    }
+    // The aim met next: one of ours; else a trigger that isn't the enemy's and sets
+    // something off; else, with no timer left to run, the one that ends it
+    const next = (waiting) => {
+      const all = [...run.keys()].map((id) => objs.get(id)).filter((o) => !QUIET.has(o.Type) && ready(o)), theirs = (o) => side && o.Faction && o.Faction !== 'None' && o.Faction !== side;
+      return all.find((o) => ours(o) && !ends(o)) ||
+        all.find((o) => !ours(o) && !theirs(o) && !ends(o) && !deadline(o) && does(o).some((x) => x.type === 'StartObjective' || x.type === 'SpawnUnit')) ||
+        (!waiting && all.find((o) => ours(o) && ends(o))) || null;
+    };
+    const name = (o) => String(o.DisplayName || o.UniqueName || '').replace(/_/g, ' ').trim();
+    const base = (n) => n.replace(/([\s_(-]+\d+\)?)+$/, '').replace(/_/g, ' ');
+    const titleOf = (f) => {
+      const a = [...new Set(f.aims.map(name))].filter(Boolean);
+      if (a.length) return a[0] + (a.length > 1 ? ' +' + (a.length - 1) : '');
+      if (!f.on.length) return '';
+      // (names are often the editor's shorthand, "TaraSpawnDelay": not for reading)
+      const code = (v) => !v || /[a-z][A-Z]|_|^[a-z]/.test(v);
+      const by = f.by.replace(/\b(spawn(ed|s)?|message|trigger|timer)\b:?/gi, '').replace(/^[\s:]+|[\s:]+$/g, '');
+      const b = base(f.on[0]).trim();
+      return !code(by) ? 'Arriving: ' + by : !code(b) && !b.startsWith(units.get(f.on[0]).type.replace(/_/g, ' ')) ? 'Arriving: ' + b : 'Reinforcements arrive';
+    };
+    const out = [];
+    const told = new Set();   // the aims there's been a phase for: "Destroy launchers" sixteen times over is one
+    let last = 0, cut = true;
+    // what's new, as a phase of its own or part of the one just begun
+    const note = () => {
+      const news = fresh.on.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
+      if (out.length && fresh.aims.length && !news) out[out.length - 1].aims.push(...fresh.aims.map((o) => o.UniqueName).filter((n) => !out[out.length - 1].aims.includes(n)));
+      for (const o of fresh.aims) told.add(name(o).toLowerCase());
+      if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], by: '' }, aims: [] });
+      else if (!news) { fresh.aims = []; return; }   // (units gone wait for the next)
+      const p = out[out.length - 1], f = p.fresh;
+      f.aims.push(...fresh.aims); f.on.push(...fresh.on); f.off.push(...fresh.off); f.by = f.by || fresh.by;
+      p.aims = [...run.keys()].filter((id) => !QUIET.has(objs.get(id).Type));
+      fresh = { aims: [], on: [], off: [], by: '' }; last = clock; cut = false;
+    };
+    for (const o of objs.values()) if (o.UniqueName === 'Mission Start') begin(o.UniqueName);
+    note();
+    for (let i = 0, met = 0; i < 2000; i++) {
+      let id = null, due = Infinity;
+      for (const [k, r] of run) {
+        const o = objs.get(k);
+        if (o.Type === 'CompleteOtherObjective' && arr(o.targetObjectives).length && o.targetObjectives.every((n) => done.has(n)) && !ends(o)) { id = k; due = clock; break; }
+        if (r.due < due) { id = k; due = r.due; }
+      }
+      const aim = next(due < Infinity), at = aim ? Math.max(met, run.get(aim.UniqueName).at) + AIM : Infinity;
+      if (due === Infinity && !aim) break;
+      if (due <= at) {
+        clock = Math.max(clock, due);
+        if (deadline(objs.get(id))) run.delete(id); else finish(id);
+      } else {
+        clock = met = Math.max(clock, at); cut = true;
+        // what it was to destroy is gone (where it's all of them, and the plan is for one side)
+        if (side && ours(aim) && aim.Type === 'DestroyUnits') { const t = arr(aim.targetUnits); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') fresh.off.push(...t.filter((n) => units.has(n) && units.get(n).faction !== side)); }
+        const over = ends(aim);
+        finish(aim.UniqueName);
+        if (over) break;
+      }
+      note();
+    }
+    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off }));
+    const missed = [...objs.values()].filter((o) => ours(o) && !begun.has(o.UniqueName)).map((o) => o.UniqueName);
+    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true });
+    return phs;
   }
 
   // From the level's scene: the meshes the ground is made of, the airbases by name, and

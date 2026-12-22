@@ -148,3 +148,47 @@ test("a mission's modded aircraft stay aircraft, and units keep the names it gav
   await v.open(p); await wait(5);   // (on another computer: what they are goes with the file)
   assert.deepStrictEqual([...v.recorded().map((o) => o.kind)], ['air', 'air', 'air', 'ground']);
 });
+
+// a small mission, as the editor saves it: a radar to destroy, whose loss brings the enemy's
+// tanks on; a timer that would end it; and a helicopter only the enemy's success brings
+function scripted() {
+  const u = (type, UniqueName, faction, x) => ({ type, UniqueName, faction, globalPosition: { x, y: 100, z: 0 } });
+  const o = (Type, UniqueName, Faction, Outcomes, more) => Object.assign({ Type, UniqueName, DisplayName: UniqueName, Faction, Hidden: false, Outcomes }, more);
+  return { JsonVersion: 6, missionSettings: {}, factions: [{ factionName: 'Boscali', preventJoin: false }, { factionName: 'Primeva', preventJoin: true }],
+    aircraft: [u('jet', 'Ours', 'Boscali', 0), u('jet', 'Late', 'Primeva', 9000)], vehicles: [u('Radar', 'Radar 1', 'Primeva', 5000), u('Tank', 'Tank 1', 'Primeva', 7000)], ships: [],
+    objectives: [o('None', 'Mission Start', '', ['go']), o('DestroyUnits', 'Destroy Radar', 'Boscali', ['next'], { completeOrder: 'CompleteAll', targetUnits: ['Radar 1'] }),
+      o('WaitSeconds', 'Too late', 'Boscali', ['end'], { seconds: 200 }), o('WaitSeconds', 'Tanks', 'Primeva', ['tanks', 'stop them'], { seconds: 30 }),
+      o('DestroyUnits', 'Stop Tanks', 'Boscali', ['end'], { targetUnits: ['Tank 1'] }), o('DestroyUnits', 'Kill Ours', 'Primeva', ['late'], { targetUnits: ['Ours'] })],
+    outcomes: [{ Type: 'StartObjective', UniqueName: 'go', objectivesToStart: ['Destroy Radar', 'Too late', 'Kill Ours'] }, { Type: 'StartObjective', UniqueName: 'next', objectivesToStart: ['Tanks'] },
+      { Type: 'SpawnUnit', UniqueName: 'tanks', UnitsToSpawn: ['Tank 1'] }, { Type: 'StartObjective', UniqueName: 'stop them', objectivesToStart: ['Stop Tanks'] },
+      { Type: 'SpawnUnit', UniqueName: 'late', UnitsToSpawn: ['Late'] }, { Type: 'EndGame', UniqueName: 'end' }] };
+}
+const readMission = (M) => {
+  const g = { console, TextDecoder, TextEncoder, Map, Set, setTimeout };
+  g.window = g; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'), g);
+  return JSON.parse(JSON.stringify(g.Game.addMission('Radar Raid', M)));
+};
+
+test("a mission's phases follow its side's aims, and leave what only the enemy brings to the end", () => {
+  const m = readMission(scripted());
+  assert.equal(m.side, 'Boscali');
+  assert.deepStrictEqual(m.phases.map((p) => [p.title, p.on, p.off]), [['Destroy Radar', [], []], ['Stop Tanks', ['Tank 1'], ['Radar 1']], ['May also arrive', ['Late'], []]]);
+  assert.ok(m.phases[1].aims.includes('Stop Tanks') && !m.phases[1].aims.includes('Destroy Radar'));
+  // one both sides can fly has no one order; and one that goes round in circles still ends
+  const both = scripted(); both.factions[1].preventJoin = false;
+  assert.deepStrictEqual(readMission(both).phases, []);
+  const loop = scripted(); loop.outcomes[1].objectivesToStart.push('Destroy Radar', 'Tanks', 'nothing by this name');
+  assert.equal(readMission(loop).phases.length, 3);
+});
+
+test("a mission's phases become a plan's steps, with units there from when they arrive", async () => {
+  const m = readMission(scripted()), w = page(); await wait(5);
+  w.Game.addMission = () => m;
+  await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  w.Plan.leave(true); await wait(20);
+  const p = onFile(w, 'Radar Raid');
+  assert.deepStrictEqual(p.steps.map((s) => s.title), ['Destroy Radar', 'Stop Tanks', 'May also arrive']);
+  assert.equal(p.side, 'Boscali');
+  const [ours, late, radar, tank] = p.tokens;
+  assert.deepStrictEqual([ours.from, late.from, radar.until, tank.from], [undefined, p.steps[2].id, p.steps[0].id, p.steps[1].id]);
+});

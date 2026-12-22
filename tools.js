@@ -187,11 +187,13 @@
       // targets ("Destroy TBM launchers" eight times), so those are put together
       const key = [ob.name.toLowerCase(), ob.faction, ob.type].join('|');
       let into = seen.get(key);
-      if (!into) { into = { name: tidy(ob.name), type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], at: new Set() }; seen.set(key, into); objectives.push(into); }
+      if (!into) { into = { name: tidy(ob.name), type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], ids: [], at: new Map() }; seen.set(key, into); objectives.push(into); }
       into.hidden = into.hidden && ob.hidden;
+      into.ids.push(ob.id);
       for (const sp of spots) {
+        sp.ids = [ob.id];
         const k = Math.round(sp.lon * 1e5) + ':' + Math.round(sp.lat * 1e5);
-        if (!into.at.has(k)) { into.at.add(k); into.spots.push(sp); }
+        if (!into.at.has(k)) { into.at.set(k, sp); into.spots.push(sp); } else into.at.get(k).ids.push(ob.id);
       }
     }
     // shown ones first, then yours (the recording's author's side) before theirs
@@ -202,6 +204,15 @@
     bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, faction: b.faction, name: b.name, capturable: b.capturable }));
     routes = mission.routes.map((r) => ({ faction: r.faction, type: r.type, kind: r.kind, pts: r.pts.map((p) => [p[0] / DEG, p[1] / DEG]) }));
   }
+  // In a plan made of a mission's phases, each step has the aims under way at it: whether
+  // this one is, or it's yet to come, or behind ('' outside one)
+  function whenOf(ob) {
+    const s = stepNow(), a = s && s.aims;
+    if (!a) return '';
+    if (ob.ids.some((id) => a.includes(id))) return 'now';
+    return s.later(ob.ids) ? 'later' : 'done';
+  }
+  const underWay = (sp) => { const s = stepNow(), a = s && s.aims; return !a || sp.ids.some((id) => a.includes(id)); };
   function firstState(o) { return ACMI.stateAt(o, o.t0); }
   function tidy(n) { return String(n || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); }
   const TYPE_SAY = {
@@ -234,7 +245,9 @@
   }
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
-    const units = ob.spots.filter((s) => s.o);
+    const when = whenOf(ob);
+    if (when === 'later' || when === 'done') return when.toUpperCase();
+    const units = ob.spots.filter((s) => s.o && underWay(s));
     if (units.length && units.every((s) => s.o.planTok)) return units.length + (units.length === 1 ? ' UNIT' : ' UNITS');   // (a plan: nothing's been destroyed)
     if ((ob.type === 'DestroyUnits') && units.length) {
       const gone = units.filter((s) => s.o.destroyedAt !== null && s.o.destroyedAt <= t).length;
@@ -255,7 +268,9 @@
     if (e.cloud) bits.push('CLOUD ' + app.fmtAlt(e.cloud).toUpperCase());
     if (e.wind) bits.push('WIND ' + String(Math.round(e.windFrom || 0)).padStart(3, '0') + '° ' + (app.state.imperial ? Math.round(e.wind * 1.94384) + ' KT' : Math.round(e.wind) + ' M/S'));
     else bits.push('NO WIND');
-    const list = objectives.filter((o) => show.hidden || (!o.hidden && !enemyOf(o)));
+    // (in a mission's phases: this step's first, then those to come, then those behind)
+    const RANK = { '': 0, now: 0, later: 1, done: 2 };
+    const list = objectives.filter((o) => show.hidden || (!o.hidden && !enemyOf(o))).sort((a, b) => RANK[whenOf(a)] - RANK[whenOf(b)]);
     const theirs = show.hidden ? 0 : objectives.filter((o) => !o.hidden && enemyOf(o)).length;
     const mark = briefFor && Emblems.html(Emblems.ofSide(FACTION_SIDE[briefFor]));
     el.innerHTML =
@@ -264,7 +279,7 @@
       '<div class="cond">' + bits.join(' · ') + '</div>' +
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
-      (list.length ? list.map((o, i) => '<li data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '"></i><b>' +
+      (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '"></i><b>' +
         esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
         '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
@@ -286,7 +301,8 @@
     }
   }
   function goTo(ob) {
-    const pts = ob.spots.map((s) => (s.o && ACMI.stateAt(s.o, app.state.t)) || s).filter((p) => p && typeof p.lon === 'number');
+    const here = ob.spots.filter((s) => underWay(s));
+    const pts = (here.length ? here : ob.spots).map((s) => (s.o && ACMI.stateAt(s.o, app.state.t)) || s).filter((p) => p && typeof p.lon === 'number');
     if (!pts.length) return;
     if (pts.length === 1) { app.map.easeTo({ center: [pts[0].lon, pts[0].lat], zoom: Math.max(app.map.getZoom(), 12), duration: 700 }); return; }
     const lo = [Math.min(...pts.map((p) => p.lon)), Math.min(...pts.map((p) => p.lat))], hi = [Math.max(...pts.map((p) => p.lon)), Math.max(...pts.map((p) => p.lat))];
@@ -842,7 +858,8 @@
         if ((ob.hidden || enemyOf(ob)) && !show.hidden) continue;
         const col = factionColour(ob.faction);
         let first = null;
-        for (const s of ob.spots) {
+        const spots = ob.spots.filter((s) => underWay(s));
+        for (const s of spots) {
           const st = s.o ? ACMI.stateAt(s.o, t) : null;
           const gone = s.o && s.o.destroyedAt !== null && s.o.destroyedAt <= t;
           const lon = st ? st.lon : s.lon, lat = st ? st.lat : s.lat;
@@ -858,7 +875,7 @@
           if (!first) first = p;
         }
         ctx.globalAlpha = 1;
-        if (first && ob.spots.length <= 4 && zoom >= 9.5 && ob.name) {
+        if (first && spots.length <= 4 && zoom >= 9.5 && ob.name) {
           label(env, say(ob), first[0], first[1] - 15, col);
         }
       }
