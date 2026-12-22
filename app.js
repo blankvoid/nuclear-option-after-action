@@ -625,6 +625,7 @@
       if (!gp[2] || !tp[2]) continue;
       const g = { x: gp[0], y: gp[1] }, h = o.kind === 'explosion' ? 0 : gp[1] - tp[1];
       const picked = o === state.selected, col = picked ? COLOR.sel : sideColor(o);
+      const grouped = !picked && groupKeys.size > 0 && groupKeys.has(o.pilot || o);   // one of the group (a squadron picked): it glows and is named, as a picked unit is
 
       // trail, lifted to its own altitude
       const tl = TRAIL[o.kind] || 0;
@@ -690,7 +691,7 @@
         edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
       }
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-      if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
+      if (picked || grouped) { ctx.shadowColor = picked ? col : COLOR.sel; ctx.shadowBlur = Math.max(picked ? 8 : 10, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
       if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
       else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
@@ -704,11 +705,11 @@
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
         ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
-      } else if (groupKeys.size && groupKeys.has(o.pilot || o)) brackets(x, y, 11 * k);   // one of the group
+      } else if (grouped) brackets(x, y, 13 * k);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
       // (in a plan, aircraft too: they sit parked in rows at their bases)
       const labelled = o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
-      if (state.labels && (labelled || o === state.selected)) {
+      if (state.labels && (labelled || picked || grouped)) {
         ctx.font = look.label;
         const text = label(o), w = ctx.measureText(text).width + 4;
         // Two units side by side would print over each other: move the later label down a line
@@ -917,7 +918,7 @@
   // a group member's mark: the four corners of a square, in the selected colour
   function brackets(x, y, r) {
     const c = r * 0.45;
-    ctx.strokeStyle = COLOR.sel; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = COLOR.sel; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.95;
     ctx.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const px = x + sx * r, py = y + sy * r;
