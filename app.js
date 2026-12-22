@@ -1535,7 +1535,7 @@
   // MapLibre's wheel zoom would close in on the pointer and then be pulled back
   let followWheel = false;
   function followMode() {
-    const on = !!(state.follow && state.selected);
+    const on = !!(state.follow && (state.selected || state.group.length));
     if (on === followWheel) return;
     followWheel = on;
     if (on) { map.scrollZoom.disable(); if (map.setCenterClampedToGround) map.setCenterClampedToGround(false); }
@@ -1599,6 +1599,11 @@
     midAt = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 1 && midAt) { midAt = null; map.getCanvas().style.cursor = ''; } });
+  // a unit double-clicked: its squadron picked as a group (see squadOf)
+  map.getCanvasContainer().addEventListener('dblclick', (e) => {
+    const o = state.rec && unitAt(e);
+    if (o && pickSquad(o)) { e.preventDefault(); e.stopPropagation(); }   // (and the map doesn't zoom)
+  }, true);
   map.getCanvasContainer().addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
   map.getCanvasContainer().addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -1642,6 +1647,87 @@
     tickFor = undefined; lastCard = -1; rosterKey = '';
     if (keys.length) { setStatus(keys.length + ' IN THE GROUP · SHIFT , . STEPS THEIR KILLS · ESC LETS GO'); setTimeout(() => setStatus(), 3000); }
   }
+  // Squadrons, loosely: units of a side whose callsigns share a name before a number
+  // (COBRA 1, COBRA 2), in a recording or a plan
+  function squadOf(o) {
+    const cs = String(o.props.CallSign || (o.planTok && o.planTok.label) || '').trim();
+    const m = /^(.*?\D)[\s-]*\d+$/.exec(cs);
+    return m && GROUPABLE.has(o.kind) ? m[1].replace(/[\s-]+$/, '').toUpperCase() : null;
+  }
+  // every squadron with a unit up now: [{ name, side, units }], by side then name
+  function squadrons() {
+    const by = new Map(), t = state.t;
+    for (const o of state.rec ? state.rec.objects : []) {
+      const n = squadOf(o); if (!n || !ACMI.stateAt(o, t)) continue;
+      const k = o.side + '|' + n;
+      if (!by.has(k)) by.set(k, { name: n, side: o.side, units: [] });
+      by.get(k).units.push(o);
+    }
+    return [...by.values()].filter((q) => q.units.length > 1).sort((a, b) => (a.side + a.name).localeCompare(b.side + b.name));
+  }
+  // the group, if it's one squadron whole: its name
+  function groupSquad() {
+    const lives = state.group.map((k) => (k.lives ? lifeAt(k, state.t) : k)).filter(Boolean);
+    const n = lives.length > 1 && squadOf(lives[0]);
+    return n && lives.every((o) => squadOf(o) === n && o.side === lives[0].side) ? n : null;
+  }
+  // pick a unit's squadron as a group
+  function pickSquad(o) {
+    const n = squadOf(o); if (!n) return false;
+    const q = squadrons().find((x) => x.name === n && x.side === o.side);
+    if (!q) return false;
+    const was = state.follow;
+    setGroup(q.units); state.follow = was; followAt = 0;
+    setStatus('SQUADRON ' + n + ' · ' + q.units.length + ' · F FOLLOWS THEM · TAB THE NEXT'); setTimeout(() => setStatus(), 3000);
+    return true;
+  }
+  // the next (or last) squadron, followed: the camera keeps to the middle of them
+  function nextSquad(back) {
+    const qs = squadrons(); if (!qs.length) { setStatus('NO SQUADRONS: CALLSIGNS LIKE COBRA 1, COBRA 2 MAKE ONE'); setTimeout(() => setStatus(), 3000); return; }
+    const cur = groupSquad(), side = state.group.length ? (state.group[0].lives ? lifeAt(state.group[0], state.t) || {} : state.group[0]).side : null;
+    let i = qs.findIndex((q) => q.name === cur && q.side === side);
+    i = i < 0 ? (back ? qs.length - 1 : 0) : (i + (back ? qs.length - 1 : 1)) % qs.length;
+    setGroup(qs[i].units);
+    state.follow = true; followAt = 0;
+    followZoom = map.getZoom() < 10.5 ? 11.5 : null;
+    setStatus('FOLLOWING SQUADRON ' + qs[i].name + ' · ' + (i + 1) + ' OF ' + qs.length + ' · TAB THE NEXT · ESC STOPS'); setTimeout(() => setStatus(), 3000);
+  }
+  // where the camera follows: the picked unit, or the middle of the group's units up now
+  function followTarget() {
+    if (state.selected) return ACMI.stateAt(state.selected, state.t);
+    let lon = 0, lat = 0, alt = 0, n = 0;
+    for (const k of state.group) {
+      const o = k.lives ? lifeAt(k, state.t) : k, st = o && ACMI.stateAt(o, state.t);
+      if (st) { lon += st.lon; lat += st.lat; alt += st.alt; n++; }
+    }
+    return n ? { lon: lon / n, lat: lat / n, alt: alt / n } : null;
+  }
+  // The squadron list, always up (presenting too): click one to pick it and follow the
+  // middle of it; click it again to let go
+  const squadsEl = document.createElement('div'); squadsEl.id = 'squads'; squadsEl.className = 'panel'; squadsEl.hidden = true;
+  document.body.appendChild(squadsEl);
+  let squadsKey = '', squadsList = [];
+  function updateSquads() {
+    const qs = state.rec ? squadrons() : [];
+    const key = qs.map((q) => q.side + q.name + q.units.length).join('|');
+    if (key !== squadsKey) {
+      squadsKey = key; squadsList = qs;
+      squadsEl.hidden = !qs.length;
+      squadsEl.innerHTML = '<div class="sqtop">SQUADRONS · TAB</div>' + qs.map((q, i) => '<button data-i="' + i + '" title="Pick ' + q.name + ' and follow the middle of them (again to let go)"><i></i><span></span><small>' + q.units.length + '</small></button>').join('');
+      qs.forEach((q, i) => { const b = squadsEl.querySelector('[data-i="' + i + '"]'); b.querySelector('span').textContent = q.name; b.querySelector('i').style.background = sideColor(q.units[0]); });
+      document.body.style.setProperty('--squads-h', (squadsEl.hidden ? 0 : squadsEl.offsetHeight + 10) + 'px');
+    }
+    const cur = groupSquad(), side = cur && (state.group[0].lives ? lifeAt(state.group[0], state.t) || {} : state.group[0]).side;
+    squadsList.forEach((q, i) => squadsEl.querySelector('[data-i="' + i + '"]').classList.toggle('on', q.name === cur && q.side === side));
+  }
+  squadsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const q = squadsList[+b.dataset.i]; if (!q) return;
+    if (b.classList.contains('on')) { clearGroup(); select(null); updateSquads(); return; }
+    setGroup(q.units);
+    state.follow = true; followAt = 0; followZoom = map.getZoom() < 10.5 ? 11.5 : null; lastCard = -1;
+    updateSquads();
+  });
   function clearGroup() { if (state.group.length) { state.group = []; groupKeys = new Set(); tickFor = undefined; rosterKey = ''; lastCard = -1; } }
   // Everything drawn inside a box on the screen (add: to the group, or the picked unit)
   function selectBox(x0, y0, x1, y1, add) {
@@ -1690,8 +1776,10 @@
     el.hidden = false;
     el.innerHTML = '<div class="n"></div>' + rows.map(() => '<div><span class="k"></span><span class="v"></span></div>').join('') +
       '<div class="types"></div><div class="lives"><button class="grpframe" title="Bring them all into view">FRAME</button><button class="grpclear" title="Let go of the group (Esc)">CLEAR</button></div>' +
-      '<div class="k" style="width:auto">SHIFT , . STEPS THEIR KILLS</div>';
-    el.querySelector('.n').textContent = 'GROUP · ' + lives.length;
+      '<div class="k" style="width:auto">SHIFT , . STEPS THEIR KILLS</div>' +
+      (state.follow ? '<div class="follow">FOLLOWING THEIR MIDDLE · ESC TO STOP</div>' : '<div class="k" style="width:auto">F FOLLOWS THEIR MIDDLE · TAB A SQUADRON</div>');
+    const sq = groupSquad();
+    el.querySelector('.n').textContent = (sq ? 'SQUADRON ' + sq : 'GROUP') + ' · ' + lives.length;
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
     rows.forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = r[1]; });
     const ty = el.querySelector('.types');
@@ -1769,8 +1857,8 @@
       if (cur !== state.selected) { state.selected = cur; lastCard = -1; followAt = 0; }
     }
     followMode();
-    if (rec && state.follow && state.selected && !userMoving()) {
-      const s = ACMI.stateAt(state.selected, state.t);
+    if (rec && state.follow && (state.selected || state.group.length) && !userMoving()) {
+      const s = followTarget();
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
         const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
         const c = map.getCenter(), z = map.getZoom(), to = { center: [c.lng + (s.lon - c.lng) * k, c.lat + (s.lat - c.lat) * k] };
@@ -1797,6 +1885,7 @@
     if (camKey() === mapCam && !(map.isMoving() && now - mapDrewAt < 50)) drawOverlays();
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
+      updateSquads();
       const len = rec.end - rec.start || 1;
       if (!scrubbing) $('scrub').value = Math.round((state.t - rec.start) / len * 1000);
       $('elapsed').textContent = fmtT(state.t - rec.start);
@@ -2015,7 +2104,7 @@
     groundAt: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) : null),
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     closePlan: () => {
-      state.rec = null; state.selected = null; state.group = []; tickFor = undefined;
+      state.rec = null; state.selected = null; state.group = []; tickFor = undefined; squadsKey = ''; squadsEl.hidden = true;
       $('title').textContent = 'NO RECORDING'; $('sub').textContent = ''; $('roster').innerHTML = ''; $('ticks').innerHTML = ''; $('card').hidden = true;
       document.title = 'AFTER ACTION';
       headMark(); followSide();   // nothing open now: your own look and ground again
@@ -2092,7 +2181,8 @@
     else if (k === ']') setSpeed(state.speedIdx + 1);
     else if (k === '[') setSpeed(state.speedIdx - 1);
     else if (k === 'Home') frame(true);
-    else if (k === 'f' || k === 'F') { if (state.selected) { state.follow = !state.follow; lastCard = -1; } }
+    else if (k === 'f' || k === 'F') { if (state.selected || state.group.length) { state.follow = !state.follow; followAt = 0; lastCard = -1; } }
+    else if (k === 'Tab' && state.rec) { nextSquad(e.shiftKey); e.preventDefault(); }
     else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if ((k === 't' || k === 'T') && !look.flat) toggleTilt();
     else if (k === 'w' || k === 'W') toggleWeapons();
