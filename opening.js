@@ -18,10 +18,11 @@
  * short fade. All of it is drawn on canvases (the ground's, and one over the units), so a
  * plan's video has it too.
  *
- * Each scene is { time, units: [from, to], order(u) -> 0..1, turn, ground(g, t), over(g, t) },
+ * Each scene is { time, units: [from, to], order(u) -> 0..1, span, unit(...), turn, ground(g, t), over(g, t) },
  * t in seconds. ground() draws the map: what isn't there yet is a veil over the map picture.
  *
- * window.Opening = { init(app), start(info), stop(), on(), step(now), ground(g), over(), hides(o), marks(), canvas() }
+ * window.Opening = { init(app), start(info), stop(), on(), step(now), ground(g), over(), hides(o), marks(), canvas(),
+ *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving() }
  */
 (function () {
   'use strict';
@@ -100,14 +101,15 @@
     g.fillStyle = col; g.globalAlpha = a * seg(k, 0.6, 1); for (const p of ps) g.fill(p);
     g.restore();
   }
-  // each unit that has just come up or is about to: f(unit, its place, age in seconds, colour)
-  function units(before, after, f) {
-    const P = app.P();
-    for (const u of S.units) {
-      const age = S.t - u.at;
+  // units being brought in, each the scene's own way: unit(g, u, where, age, colour, its foot, all),
+  // from span[0] seconds before it shows to span[1] after
+  function units(g, sc, list, t) {
+    const P = app.P(), [before, after] = sc.span;
+    for (const u of list) {
+      const age = t - u.at;
       if (age < -before || age > after) continue;
       const q = P(u.lon, u.lat, u.z), b = P(u.lon, u.lat, u.base);
-      if (q[2] && q[0] > -80 && q[1] > -80 && q[0] < W() + 80 && q[1] < H() + 80) f(u, q, age, app.colour(u.o), b);
+      if (q[2] && q[0] > -80 && q[1] > -80 && q[0] < W() + 80 && q[1] < H() + 80) sc.unit(g, u, q, age, app.colour(u.o), b, list);
     }
   }
   function corners(g, x, y, r, col, a, w = 1.4) {
@@ -128,6 +130,14 @@
   const SCENES = {
     retro: {
       time: 6.6, units: [4.1, 5.9], order: (u) => u.y, first: '#000',
+      span: [0.28, 0.45],
+      unit(g, u, q, age, col) {
+        const k = age < 0 ? seg(age, -0.28, 0) : 1;
+        g.globalAlpha = age < 0 ? 0.5 * k : 0.5 * (1 - age / 0.45); g.fillStyle = '#e8f2ff';
+        g.fillRect(0, q[1], W() * (age < 0 ? k : 1), 1); g.fillRect(q[0], 0, 1, H() * (age < 0 ? k : 1));
+        if (age >= 0) { g.globalAlpha = 1 - age / 0.45; g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(q[0] - 13, q[1] - 13, 26, 26); }
+        g.globalAlpha = 1;
+      },
       ground(g, t) {
         const k = seg(t, 1.5, 3.9), y = Math.floor(k * H() / 4) * 4;   // line by line, four at a time
         if (k >= 1) { full(g, 1); return; }
@@ -171,13 +181,7 @@
           }
         }
         // each contact put down by the plotter's crosshair
-        units(0.28, 0.45, (u, q, age, col) => {
-          const k = age < 0 ? seg(age, -0.28, 0) : 1;
-          g.globalAlpha = age < 0 ? 0.5 * k : 0.5 * (1 - age / 0.45); g.fillStyle = '#e8f2ff';
-          g.fillRect(0, q[1], w * (age < 0 ? k : 1), 1); g.fillRect(q[0], 0, 1, h * (age < 0 ? k : 1));
-          if (age >= 0) { g.globalAlpha = 1 - age / 0.45; g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(q[0] - 13, q[1] - 13, 26, 26); }
-          g.globalAlpha = 1;
-        });
+        units(g, this, S.units, S.t);
         // the tube: dark, a bright line across, then open
         const x = out(seg(t, 0.08, 0.3)), y = out(seg(t, 0.3, 0.62));
         if (y < 1) {
@@ -191,6 +195,8 @@
 
     flat: {
       time: 5.6, units: [0.7, 4.1], order: (u) => u.turn,
+      span: [0, 1.1],
+      unit(g, u, q, age, col) { g.strokeStyle = col; g.lineWidth = 1.6; for (const d of [0, 0.25]) { const f = seg(age, d, d + 0.8); if (f <= 0 || f >= 1) continue; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], 6 + 30 * out(f), 0, TAU); g.stroke(); } g.globalAlpha = 1; },
       R: () => Math.hypot(W(), H()) / 2,
       ground(g, t) {
         const k = seg(t, 0.7, 4.1);
@@ -213,12 +219,23 @@
         for (let d = 0; d < 360 * open_; d += 30) { const a = d * Math.PI / 180 - Math.PI / 2; text(g, String(d).padStart(3, '0'), x + (r + 26) * Math.cos(a), y + (r + 26) * Math.sin(a), { font: head(12), col: L.ui.ui, align: 'center', a: gone * 0.8 }); }
         if (k > 0 && k < 1) { const a = -Math.PI / 2 + k * TAU; g.globalAlpha = 1; g.strokeStyle = L.ui.hi; g.lineWidth = 1.6; g.shadowColor = L.ui.ui; g.shadowBlur = 10; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R * Math.cos(a), y + R * Math.sin(a)); g.stroke(); }
         g.restore();
-        units(0, 1.1, (u, q, age, col) => { g.strokeStyle = col; g.lineWidth = 1.6; for (const d of [0, 0.25]) { const f = seg(age, d, d + 0.8); if (f <= 0 || f >= 1) continue; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], 6 + 30 * out(f), 0, TAU); g.stroke(); } g.globalAlpha = 1; });
+        units(g, this, S.units, S.t);
       },
     },
 
     tactical: {
       time: 6.4, units: [3.6, 5.3], order: (u) => u.far, turn: { b: -24, p: -14, until: 4.4 },
+      span: [0.35, 0.7],
+      unit(g, u, q, age, col) {
+        const k = age < 0 ? seg(age, -0.35, 0) : 1, f = age < 0 ? k : 1 - age / 0.7, top = q[1] - H() * 0.5;
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const beam = g.createLinearGradient(0, top, 0, q[1]); beam.addColorStop(0, rgba(col, 0)); beam.addColorStop(1, rgba(col, 0.75 * f));
+        g.fillStyle = beam; const bw = 1.5 + 5 * f; g.fillRect(q[0] - bw / 2, top, bw, (q[1] - top) * k);
+        g.strokeStyle = col; g.lineWidth = 1.2; g.globalAlpha = f;   // a wire octahedron closing on it
+        const r = 5 + 26 * (1 - out(seg(age, -0.35, 0.5))), sx = r * Math.cos(age * 7), m = r * 0.4 * Math.sin(age * 7);
+        g.beginPath(); for (const [ax, ay] of [[sx, m], [-sx, -m], [-m * 2.5, sx * 0.4], [m * 2.5, -sx * 0.4]]) { g.moveTo(q[0], q[1] - r); g.lineTo(q[0] + ax, q[1] + ay); g.lineTo(q[0], q[1] + r); } g.stroke();
+        g.restore();
+      },
       ground(g, t) {
         const done = seg(t, 4.5, 5.2), flick = t < 1.6 ? 0.8 + 0.2 * Math.sin(t * 13) : 1, rise = over_(seg(t, 1.5, 4.1));
         veil(g, 1 - done);
@@ -260,21 +277,18 @@
           g.fillStyle = rgba(S.look.ui.bg, 0.35 * a); for (let y = (t * 30) % 4; y < h; y += 4) g.fillRect(0, y, w, 1);
           if (t < 1.4) { g.fillStyle = rgba(col, 0.1 * (1 - t / 1.4)); g.fillRect(0, h * (1 - t / 1.4), w, 26); }
         }
-        units(0.35, 0.7, (u, q, age, c) => {
-          const k = age < 0 ? seg(age, -0.35, 0) : 1, f = age < 0 ? k : 1 - age / 0.7, top = q[1] - h * 0.5;
-          g.save(); g.globalCompositeOperation = 'lighter';
-          const b = g.createLinearGradient(0, top, 0, q[1]); b.addColorStop(0, rgba(c, 0)); b.addColorStop(1, rgba(c, 0.75 * f));
-          g.fillStyle = b; const bw = 1.5 + 5 * f; g.fillRect(q[0] - bw / 2, top, bw, (q[1] - top) * k);
-          g.strokeStyle = c; g.lineWidth = 1.2; g.globalAlpha = f;   // a wire octahedron closing on it
-          const r = 5 + 26 * (1 - out(seg(age, -0.35, 0.5))), sx = r * Math.cos(age * 7), m = r * 0.4 * Math.sin(age * 7);
-          g.beginPath(); for (const [ax, ay] of [[sx, m], [-sx, -m], [-m * 2.5, sx * 0.4], [m * 2.5, -sx * 0.4]]) { g.moveTo(q[0], q[1] - r); g.lineTo(q[0] + ax, q[1] + ay); g.lineTo(q[0], q[1] + r); } g.stroke();
-          g.restore();
-        });
+        units(g, this, S.units, S.t);
       },
     },
 
     slab: {
       time: 6.6, units: [4.1, 5.6], order: (u) => u.high, turn: { b: 16, p: -6, until: 4.6 },
+      span: [0, 0.8],
+      unit(g, u, q, age, col, b) {   // a line up from the ground, and a square closing on it
+        const f = 1 - age / 0.8, k2 = out(seg(age, 0, 0.35));
+        g.globalAlpha = f; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + (q[0] - b[0]) * k2, b[1] + (q[1] - b[1]) * k2); g.stroke();
+        g.lineWidth = 1.4; const r = 34 - 22 * k2; g.save(); g.translate(q[0], q[1]); g.rotate(Math.PI / 4); g.strokeRect(-r / 2, -r / 2, r, r); g.restore(); g.globalAlpha = 1;
+      },
       ground(g, t) {
         const done = seg(t, 4.7, 5.4), k = seg(t, 1, 4.4), h = k * S.top * 1.02;
         veil(g, 1 - done);
@@ -316,16 +330,18 @@
           text(g, String(Math.round(k * S.top)).padStart(4, '0'), x + 34, y, { font: head(30, 700), col: L.ui.hi, a, space: 2, glow: 8 });
           text(g, 'METRES', x + 104, y + 5, { font: head(12), col: L.ui.ui, a, space: 3 });
         }
-        units(0, 0.8, (u, q, age, col, b) => {   // a line up from the ground, and a square closing on it
-          const f = 1 - age / 0.8, k2 = out(seg(age, 0, 0.35));
-          g.globalAlpha = f; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + (q[0] - b[0]) * k2, b[1] + (q[1] - b[1]) * k2); g.stroke();
-          g.lineWidth = 1.4; const r = 34 - 22 * k2; g.save(); g.translate(q[0], q[1]); g.rotate(Math.PI / 4); g.strokeRect(-r / 2, -r / 2, r, r); g.restore(); g.globalAlpha = 1;
-        });
+        units(g, this, S.units, S.t);
       },
     },
 
     fusion: {
       time: 5.8, units: [3, 5], order: (u) => u.rnd,
+      span: [0.45, 0.9],
+      unit(g, u, q, age, col) {
+        const k = out(seg(age, -0.45, 0)), f = age < 0 ? k : 1 - seg(age, 0.3, 0.9), r = 60 - 46 * k;
+        corners(g, q[0], q[1], r, age < 0 ? app.look().ui.ui : col, f);
+        text(g, age < 0 ? 'ACQ' : 'TRK ' + String(u.i + 1).padStart(3, '0'), q[0], q[1] + r + 10, { font: mono(10), col: age < 0 ? app.look().ui.ui : col, a: f, align: 'center' });
+      },
       at: (q) => 0.7 + 2.3 * (0.55 * hash(q[4]) + 0.45 * Math.hypot(q[5] - 0.5, q[6] - 0.5) * 1.4),   // the middle first, mostly
       ground(g, t) {
         if (t > 3.5) { full(g, 1); return; }
@@ -350,16 +366,20 @@
         const shown = rows.filter((r) => t > r[0]).length;
         if (a > 0 && shown) { g.fillStyle = rgba(L.ui.bg, 0.75 * a); g.fillRect(x - 14, y - 18, 330, shown * 20 + 16); g.fillStyle = rgba(L.ui.ui, 0.8 * a); g.fillRect(x - 14, y - 18, 2, shown * 20 + 16); }
         rows.forEach(([from, s], i) => { if (t > from) text(g, s.slice(0, Math.floor((t - from) * 90)), x, y + i * 20, { font: mono(14), col: i ? L.ui.ui : L.ui.hi, a, space: 1 }); });
-        units(0.45, 0.9, (u, q, age, col) => {
-          const k = out(seg(age, -0.45, 0)), f = age < 0 ? k : 1 - seg(age, 0.3, 0.9), r = 60 - 46 * k;
-          corners(g, q[0], q[1], r, age < 0 ? L.ui.ui : col, f);
-          text(g, age < 0 ? 'ACQ' : 'TRK ' + String(u.i + 1).padStart(3, '0'), q[0], q[1] + r + 10, { font: mono(10), col: age < 0 ? L.ui.ui : col, a: f, align: 'center' });
-        });
+        units(g, this, S.units, S.t);
       },
     },
 
     casefile: {
       time: 7, units: [4, 5.4], order: (u) => u.x,
+      span: [0.1, 1.5],
+      unit(g, u, q, age, col, foot, all) {
+        if (all.some((o) => o !== u && o.at < u.at && Math.hypot(o.sx - u.sx, o.sy - u.sy) < 30)) return;   // (one ring round those close together)
+        const k = out(seg(age, -0.1, 0.4)), a = 1 - seg(age, 0.9, 1.5);
+        g.strokeStyle = col; g.lineWidth = 1.8; g.globalAlpha = 0.85 * a; g.beginPath();
+        for (let i = 0; i <= 40 * k; i++) { const b = i / 40 * TAU * 1.12 - 2 + u.rnd, r = 17 + 2.5 * Math.sin(b * 1.7 + u.rnd * 9) + i * 0.05; g.lineTo(q[0] + r * Math.cos(b) * 1.15, q[1] + r * Math.sin(b)); }
+        g.stroke(); g.globalAlpha = 1;
+      },
       ground(g, t) {
         const done = seg(t, 4.1, 5);
         veil(g, 1 - done);
@@ -376,13 +396,7 @@
         const f = (px) => '700 ' + px + 'px "Courier New", monospace', x = W() * 0.06, y = H() * 0.14, rows = ['CASE FILE: ' + I.title.slice(0, 40), 'AREA:      ' + I.map, 'SHEETS:    ' + I.steps];
         rows.forEach((r, i) => text(g, type(r, 0.4 + i * 1.1), x, y + i * 24, { font: f(18), col: L.ui.hi, a: 0.9 * gone }));
         // each unit ringed in red pencil, round and a bit more, not quite true
-        units(0.1, 1.5, (u, q, age, col) => {
-          if (S.units.some((o) => o !== u && o.at < u.at && Math.hypot(o.sx - u.sx, o.sy - u.sy) < 30)) return;   // (one ring round those close together)
-          const k = out(seg(age, -0.1, 0.4)), a = 1 - seg(age, 0.9, 1.5);
-          g.strokeStyle = col; g.lineWidth = 1.8; g.globalAlpha = 0.85 * a; g.beginPath();
-          for (let i = 0; i <= 40 * k; i++) { const b = i / 40 * TAU * 1.12 - 2 + u.rnd, r = 17 + 2.5 * Math.sin(b * 1.7 + u.rnd * 9) + i * 0.05; g.lineTo(q[0] + r * Math.cos(b) * 1.15, q[1] + r * Math.sin(b)); }
-          g.stroke(); g.globalAlpha = 1;
-        });
+        units(g, this, S.units, S.t);
         // and the stamp comes down
         const s = seg(t, 5.2, 5.38);
         if (s > 0) {
@@ -399,6 +413,12 @@
       // a page from a well-made presentation: the title and figures on white, the map in a
       // window beside them, which then opens out to the whole screen
       time: 6.6, units: [4.6, 5.7], order: (u) => u.far, turn: { b: 12, p: -8, z: -0.45, until: 4.8, left: 0.42, slide: [3, 4.4] }, first: '#fbfcfd',
+      span: [0, 0.8],
+      unit(g, u, q, age, col) {   // a clean pulse
+        const f = age / 0.8, r = 6 + 26 * out(f);
+        g.fillStyle = col; g.globalAlpha = 0.28 * (1 - f); g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.fill();
+        g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); g.globalAlpha = 1;
+      },
       ground(g, t) {
         const done = seg(t, 4.9, 5.5);
         if (app.state.ground !== 'picture') veil(g, 1 - done);
@@ -439,16 +459,14 @@
             text(g, name, cx, foot + 110 * s, { font: head(14 * s), col: grey, a, space: 1.2 });
           });
         }
-        units(0, 0.8, (u, q, age, col) => {   // a clean pulse
-          const f = age / 0.8, r = 6 + 26 * out(f);
-          g.fillStyle = col; g.globalAlpha = 0.28 * (1 - f); g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.fill();
-          g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); g.globalAlpha = 1;
-        });
+        units(g, this, S.units, S.t);
       },
     },
 
     bdf: {
       time: 5.4, units: [3.6, 4.7], order: (u) => u.x,
+      span: [0, 0.7],
+      unit(g, u, q, age, col) { corners(g, q[0], q[1], 30 - 16 * out(seg(age, 0, 0.3)), col, 1 - seg(age, 0.3, 0.7)); },
       ground(g, t) {
         if (t > 4.2) { full(g, 1); return; }
         const p = new Path2D(), q = new Path2D(), lit = [];
@@ -464,12 +482,19 @@
           text(g, 'BOSCALI DEFENSE FORCE', x, y + 112, { font: head(26, 700), col: L.ui.hi, align: 'center', space: 6, a: a * seg(t, 0.6, 1) });
           [[0.7, 'COMMAND NET ........ ' + (t > 1.1 ? 'JOINED' : '')], [1.1, 'AUTHENTICATION ..... ' + (t > 1.55 ? 'ACCEPTED' : '')], [1.5, 'ORDERS ............. ' + I.title.slice(0, 26)]].forEach(([from, s], i) => { if (t > from) text(g, s, x - 170, y + 152 + i * 22, { font: mono(14), col: i === 2 ? L.ui.hi : L.ui.ui, a }); });
         }
-        units(0, 0.5, (u, q, age, col) => corners(g, q[0], q[1], 15, col, 1 - age / 0.5));
+        units(g, this, S.units, S.t);
       },
     },
 
     pala: {
       time: 7, units: [4.9, 6.1], order: (u) => u.far, turn: { b: -28, p: -10, until: 5.2 },
+      span: [0.4, 0.6],
+      unit(g, u, q, age, col, b) {
+        const f = age < 0 ? seg(age, -0.4, 0) : 1, r = age < 0 ? 60 * (1 - out(f)) + 8 : 8 + 26 * out(age / 0.6);
+        g.globalAlpha = age < 0 ? f : 1 - age / 0.6; g.strokeStyle = age < 0 ? '#ff8a1e' : col; g.lineWidth = 1.6; g.beginPath(); g.ellipse(b[0], b[1], r, r * 0.6, 0, 0, TAU); g.stroke();
+        if (age < 0) { g.beginPath(); g.moveTo(q[0], q[1] - 120 * (1 - f)); g.lineTo(q[0], q[1] - 120 * (1 - f) - 34); g.stroke(); }
+        g.globalAlpha = 1;
+      },
       ground(g, t) {
         const done = seg(t, 5.3, 6);
         veil(g, 1 - done);
@@ -493,17 +518,12 @@
           tx(['CHECKING LICENCE…', 'LOADING TERRAIN: ' + I.map + '…', 'LOADING UNIT LIBRARY…', 'OPENING ' + I.title.slice(0, 32) + '…'][Math.min(3, Math.floor(n * 4))], 40, 252, 13, L.ui.ui, 1);
           g.restore();
         }
-        units(0.4, 0.6, (u, q, age, col, b) => {
-          const f = age < 0 ? seg(age, -0.4, 0) : 1, r = age < 0 ? 60 * (1 - out(f)) + 8 : 8 + 26 * out(age / 0.6);
-          g.globalAlpha = age < 0 ? f : 1 - age / 0.6; g.strokeStyle = age < 0 ? o : col; g.lineWidth = 1.6; g.beginPath(); g.ellipse(b[0], b[1], r, r * 0.6, 0, 0, TAU); g.stroke();
-          if (age < 0) { g.beginPath(); g.moveTo(q[0], q[1] - 120 * (1 - f)); g.lineTo(q[0], q[1] - 120 * (1 - f) - 34); g.stroke(); }
-          g.globalAlpha = 1;
-        });
+        units(g, this, S.units, S.t);
       },
     },
 
     // less motion asked for
-    plain: { time: 0.9, units: [0, 0], order: () => 0, ground(g, t) { veil(g, 1 - seg(t, 0.1, 0.8)); full(g, seg(t, 0.1, 0.8)); }, over() {} },
+    plain: { span: [0, 0], unit() {}, time: 0.9, units: [0, 0], order: () => 0, ground(g, t) { veil(g, 1 - seg(t, 0.1, 0.8)); full(g, seg(t, 0.1, 0.8)); }, over() {} },
   };
   function noise() {
     const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -579,9 +599,60 @@
     g2.save(); S.scene.over(g2, S.t); g2.restore();
     if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
   }
-  function hides(o) { if (!S) return false; if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
+  function hides(o) { if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
   // how strongly the routes, arrows and drawings show: they come up last, together
   function marks() { return !S ? 1 : S.ready ? seg(S.t, Math.max(S.scene.units[1] - 0.3, 0), S.scene.time - 0.1) : 0; }
+
+  // ---------- units that come later ----------
+  // In a plan, a unit that wasn't there a moment ago (its step reached, or just placed)
+  // comes in the look's own way, as its opening has it. seen: each token there, and when it
+  // shows, in seconds. Presenting, it waits for its entrance; planning, it's there at once,
+  // to be picked up. Stepping back brings them without a fuss.
+  // Presenting, a step's new drawings are drawn in too, all together, and its units after
+  const SHAPES = 0.7;   // seconds a drawing takes; the units needn't wait for the end of it
+  let A = null;
+  function arrivals(id, live, t, now, shapes) {
+    if (!id) { A = null; return; }
+    const s = now / 1000, quiet = !A || A.id !== id || !!S || t < A.t - 0.01 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const seen = new Map(), drawn = new Map(), sc = SCENES[app.state.look] || SCENES.plain, shown = window.Plan.presenting();
+    let n = 0, from = s;
+    for (const L of shapes) {
+      const at = A && !S ? A.drawn.get(L) : undefined;
+      drawn.set(L, at !== undefined ? at : quiet || !shown ? -1e9 : s);
+      from = Math.max(from, drawn.get(L) + 0.65 * SHAPES);
+    }
+    for (const o of live) {
+      if (!o.planTok || t < o.t0 || t > o.t1) continue;
+      const k = o.planTok.id, at = A && A.seen.get(k);
+      seen.set(k, at !== undefined && !S ? at : quiet ? -1e9 : shown ? from + sc.span[0] + Math.min(0.6, 0.07 * n++) : s);
+    }
+    A = { id, t, seen, drawn, s, sc, look: app.state.look, on: false };
+    for (const at of drawn.values()) if (s < at + SHAPES + 0.05) A.on = true;
+    for (const at of seen.values()) if (s < at + sc.span[1] + 0.05) A.on = true;
+  }
+  // A new drawing, as much of it as has been drawn: the rest is clipped away. pts: it on the
+  // screen, from its start. True when it did (the caller restores g)
+  function reveal(g, L, pts) {
+    const at = A && A.on && !S ? A.drawn.get(L) : undefined, k = at === undefined ? 1 : (A.s - at) / SHAPES;
+    if (k >= 1) return false;
+    const q = pts(), xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), pad = 60, path = new Path2D(), e = inOut(clamp(k));
+    const x0 = Math.max(-pad, Math.min(...xs) - pad), x1 = Math.min(W() + pad, Math.max(...xs) + pad), y0 = Math.max(-pad, Math.min(...ys) - pad), y1 = Math.min(H() + pad, Math.max(...ys) + pad);
+    if (A.look === 'retro') path.rect(x0, y0, x1 - x0, Math.max(0, Math.floor((y1 - y0) * e / 6) * 6));   // scanned in, line by line
+    else if (A.look === 'fusion') { const n = 36; for (let y = y0, i = 0; y < y1; y += n) for (let x = x0; x < x1; x += n) if (hash(++i) < e) path.rect(x, y, n, n); }   // in tiles
+    else if (A.look === 'tactical' || A.look === 'slab' || A.look === 'pala') path.rect(x0, y1 - (y1 - y0) * e, x1 - x0, (y1 - y0) * e);   // from the ground up
+    else if (A.look === 'flat') { const x = (x0 + x1) / 2, y = (y0 + y1) / 2; path.moveTo(x, y); path.arc(x, y, Math.hypot(x1 - x0, y1 - y0), -TAU / 4, -TAU / 4 + TAU * e); path.closePath(); }   // swept round
+    else path.arc(q[0][0], q[0][1], e * Math.max(...q.map((p) => Math.hypot(p[0] - q[0][0], p[1] - q[0][1]))) + pad * e, 0, TAU);   // from where it starts, as a hand would
+    g.save(); g.clip(path);
+    return true;
+  }
+  const waits = (o) => !!(A && A.on && o.planTok && A.seen.get(o.planTok.id) > A.s);
+  function arrive(g) {
+    if (!A || !A.on || S) return;
+    const P = app.P(), us = app.units().filter((u) => u.o.planTok && A.seen.get(u.o.planTok.id) > A.s - A.sc.span[1] - 0.1);
+    const nth = [...A.seen.keys()];   // (each the same number all the way through)
+    us.forEach((u) => { const i = nth.indexOf(u.o.planTok.id), q = P(u.lon, u.lat, u.z); Object.assign(u, { i, at: A.seen.get(u.o.planTok.id) + i * 1e-6, sx: q[0], sy: q[1], rnd: hash(i + 400) }); });
+    g.save(); units(g, A.sc, us, A.s); g.restore();
+  }
 
   function init(a) {
     app = a; cv = document.getElementById('opening'); g2 = cv.getContext('2d');
@@ -589,6 +660,6 @@
     addEventListener('wheel', () => stop(), { capture: true, passive: true });
     addEventListener('resize', () => stop());
   }
-  window.Opening = { init, start, stop, on: () => !!S, step, ground, over, hides, marks, canvas: () => (S ? cv : null),
+  window.Opening = { init, start, stop, on: () => !!S, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

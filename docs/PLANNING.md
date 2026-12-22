@@ -39,11 +39,11 @@ Or **DUPLICATE** the plan (or **COPY** beside it in the plan list): the copy ope
 
 **PRESENT** plays the plan as a briefing: just the map and captions. A click, Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). Dragging still moves the map. F11 for full screen.
 
-Where a step brings units or drawings that would be off the screen, the camera goes out to show them, then back to the view it had, or to the squadron it was following. A step with its own **SET VIEW** keeps to that instead (unless you're following a squadron), and **MORE → AUTO CAMERA** turns it off for a plan.
+Where a step brings units or drawings that would be off the screen, the camera goes out to show them, then back to the view it had, or to the squadron it was following. A step with its own **SET VIEW** keeps to that instead (unless you're following a squadron), and **MORE → AUTO CAMERA** turns it off for a plan. A step's new drawings are drawn in first, then its new units arrive, each look bringing them in its own way.
 
 It opens in a way of its own in each look, over five to seven seconds: RETRO's terminal starts up and scans the chart in, FLAT's radar sweeps round, TACTICAL rises off a holo table, SLAB's contours are drawn from the ground up, FUSION resolves out of noise, CASEFILE is inked by hand, COLOUR has a title page whose picture of the map opens out to fill the screen, the BDF logs on to its net, and PALA's has a splash screen. Any key or click skips it, **O** plays it again, and a plan's video starts with it. If your computer is set to show less motion, it's a short fade.
 
-**As a video.** **SHARE → RECORD IT PLAYING BY ITSELF** holds each step a few seconds and stops at the end. **RECORD IT AS YOU STEP THROUGH** waits on each step until you click or press →, and saves when you press Esc.
+**As a video.** **SHARE → RECORD IT PLAYING BY ITSELF** holds each step a few seconds and stops at the end. **RECORD IT AS YOU STEP THROUGH** waits on each step until you click or press →, and saves when you press Esc. Pick a squadron first and it stays picked in the video, and followed if you were following it.
 
 **Views.** **SET VIEW** keeps the camera for a step: presenting, it moves there with the units (× forgets it). A step without one leaves the camera where it is, and following a squadron overrides them.
 

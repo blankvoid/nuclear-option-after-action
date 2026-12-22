@@ -610,6 +610,8 @@
     // what the mission and the tools draw with (theirs goes under the units and over)
     const env = { ctx, P, E, raised, gh, t, look, map, flying: (o) => FLYING.has(o.kind),
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
+    const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
+    Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)
@@ -637,7 +639,6 @@
       ctx.globalAlpha = 1;
     }
 
-    const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
     const order = state.selected && live.includes(state.selected) ? live.filter((o) => o !== state.selected).concat(state.selected) : live;   // the picked one on top
     // Buildings never move and are only faint dots: one path for the lot, no state
     // to work out (there are more than a thousand of them on Inverno)
@@ -818,6 +819,7 @@
       }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
+    Opening.arrive(ctx);
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
     for (const f of labels) f();
     if (drawn >= 1) timed('tools', () => Tools.draw(env, false));
@@ -1980,6 +1982,15 @@
     }
     return n ? { lon: lon / n, lat: lat / n, alt: alt / n } : null;
   }
+  // the camera straight onto it, without the glide
+  function snapFollow() {
+    const s = state.follow && followTarget();
+    if (!s) return;
+    const to = { center: [s.lon, s.lat] };
+    if (map.getCenterElevation) to.elevation = Math.max(s.alt, relief && terrainMap ? Wire.heightAt(relief, terrainMap, s.lon, s.lat) : 0, 0) * heightE();
+    if (followZoom !== null) { to.zoom = followZoom; followZoom = null; }
+    map.jumpTo(to); followAt = performance.now();
+  }
   // The squadron list, always up (presenting too): click one to pick it and follow the
   // middle of it; click it again to let go
   const squadsEl = document.createElement('div'); squadsEl.id = 'squads'; squadsEl.className = 'panel'; squadsEl.hidden = true;
@@ -2134,7 +2145,7 @@
   const lift = () => (map.getCenterElevation ? map.getCenterElevation() : 0);   // (the camera's height, which camKey leaves out)
   for (const e of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'keyup', 'click', 'input', 'change', 'resize', 'drop', 'focus']) addEventListener(e, () => { awake = performance.now() + 500; }, { capture: true, passive: true });
   function still(now) {
-    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && !Opening.on() && mapCam === drawnCam && lift() === drawnLift;
+    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && !Opening.on() && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
   }
   function tick(now) {
     const dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
@@ -2153,7 +2164,7 @@
       if (cur !== state.selected) { state.selected = cur; lastCard = -1; followAt = 0; }
     }
     followMode();
-    if (rec && state.follow && (state.selected || state.group.length) && !state.gliding && !state.touring && !userMoving()) {   // (nor while a briefing's camera looks round at what's new)
+    if (rec && state.follow && (state.selected || state.group.length) && !state.gliding && !state.touring && !Opening.on() && !userMoving()) {   // (nor while a briefing's camera looks round at what's new)
       const s = followTarget();
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
         const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
@@ -2468,7 +2479,7 @@
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
     map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
-    squadColour: () => COLOR.squad, stopFilm, held: () => buttonsDown > 0,
+    squadColour: () => COLOR.squad, stopFilm, snapFollow, held: () => buttonsDown > 0,
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
     sideColour: (side) => {   // as the open recording draws that side
       const f = state.rec && state.rec.friendly;

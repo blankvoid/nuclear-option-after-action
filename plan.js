@@ -412,12 +412,12 @@
         dur = Math.max(2800, atView(wide, () => glideFor(from, to)));
         camTo(wide, Math.min(1600, dur * 0.5), true);
         back = home; app.state.touring = true;
-        look = 1500 + 250 * Math.min(6, all.length);
+        look = 900 + 120 * Math.min(5, all.length);
       } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); }   // (an opening starts from there)
       else if (back) goBack(Math.min(1600, dur || 700));   // (stepped on before it was back)
       else stopCam();
     }
-    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, 1500); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, 1200); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     const t0 = performance.now();
     heading = i;
@@ -1637,7 +1637,7 @@
     while (!mine) {
       const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length, toured = !!back;
       while (presenting && (back || performance.now() < until) && !cut()) await wait(50);
-      if (toured && presenting && !cut()) await wait(800);   // (a moment back where it was)
+      if (toured && presenting && !cut()) await wait(300);   // (a moment back where it was)
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
       goStep(i + 1, true);
       while (presenting && heading >= 0 && !cut()) await wait(50);
@@ -1885,7 +1885,8 @@
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
       shownOff = true;
-      cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
+      cancelAnimationFrame(glide); heading = -1; placing = false; Tools.stop();
+      if (!filming || !(app.state.group.length || app.state.follow)) app.select(null);   // (a video keeps the squadron picked for it, and follows it if it was followed)
       if (anyHidden()) rebuild();   // (without what this side isn't to see)
       app.map.doubleClickZoom.disable();   // (two clicks are two steps)
       openUp();
@@ -1906,7 +1907,7 @@
       const h = $('plkeys'); h.textContent = 'CLICK, SPACE OR → NEXT · ← BACK · ' + (filming ? 'ESC SAVES THE VIDEO' : 'O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
     Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
-    goStep(0, false);
+    goStep(0, false); app.snapFollow();   // (the opening starts from where the camera is)
   }
   // STEP 2 / 5, with a pip for each step, the phases' first ones taller
   function counter() {
@@ -2193,7 +2194,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

@@ -953,6 +953,7 @@
     ctx.save();
     for (const L of shown) {
       const ol = outline(L), col = colourFor(env, L.color), ring = ol.concat([ol[0]]);
+      const part = Opening.reveal(ctx, L, () => ol.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))));   // (a briefing's new ones, as they're drawn in)
       ctx.beginPath(); groundPath(env, ring, 300); ctx.closePath();
       ctx.fillStyle = withAlpha(col, 0.18); ctx.globalAlpha = 1; ctx.fill();
       ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
@@ -986,6 +987,7 @@
           if (sm[2]) { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(sm[0], sm[1], 3.5, 0, Math.PI * 2); ctx.stroke(); }
         });
       }
+      if (part) ctx.restore();
     }
     ctx.restore();
   }
@@ -996,7 +998,7 @@
     const all = drawing && tool === 'pen' ? shown.concat([{ pts: drawing.pts.concat(pointer ? [pointer] : []), live: true }]) : shown;
     for (const L of all) {
       if (L.pts.length < 2 || L.kind) continue;
-      const c = curve(L.pts);
+      const c = curve(L.pts), part = Opening.reveal(ctx, L, () => c.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))));
       ctx.beginPath(); groundPath(env, c, 150);
       ctx.strokeStyle = casingOf(env); ctx.globalAlpha = 1; ctx.lineWidth = 4.5; ctx.stroke();   // a casing, against what's under it
       ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.stroke();
@@ -1014,6 +1016,7 @@
           }
         });
       }
+      if (part) ctx.restore();
     }
     ctx.restore();
   }
@@ -1186,6 +1189,7 @@
       const z = edit && edit.line === L && edit.z !== null ? edit.z : axisHeight(env, shape);
       const pts = shape.pts.map((p) => P(p[0], p[1], z));
       if (pts.some((p) => !p[2])) continue;
+      const part = Opening.reveal(ctx, L, () => [P(L.pts[0][0], L.pts[0][1], z)].concat(pts));
       if (z > 0) {   // its shadow on the ground, and a drop line from the tip
         ctx.beginPath(); groundPath(env, shape.pts.concat([shape.pts[0]]), 300);
         ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]);
@@ -1209,6 +1213,7 @@
           if (i + 1 < L.pts.length) { const m = mid(L, i), sm = P(m[0], m[1], z); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(sm[0], sm[1], 4, 0, Math.PI * 2); ctx.stroke(); }
         });
       }
+      if (part) ctx.restore();
     }
     if (drawing && tool === 'axis') { const s = P(drawing.pts[0][0], drawing.pts[0][1], gz(env, drawing.pts[0][0], drawing.pts[0][1])); if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = colourFor(env, axisColour); ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill(); } }
     ctx.restore();
