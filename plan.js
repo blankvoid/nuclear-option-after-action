@@ -481,6 +481,23 @@
     plan.steps.splice(i + 1, 0, { id: 's' + newId(), title: '' });
     rebuild(); goStep(i + 1, false);
   }
+  // A step before the first, looking just as the first does, for bringing units on from
+  // somewhere else. A unit's own place is where it stands at the first step, so what was
+  // the first keeps the places it had as moves; a building doesn't move, so it needs none
+  function addBefore() {
+    const was = plan.steps[0], st = { id: 's' + newId(), title: '' };
+    for (const tk of plan.tokens) {
+      if (tk.from || typeOf(tk.type).cat === 'building') continue;
+      tk.keys = Object.assign({}, tk.keys, { [was.id]: poseAt(tk, 0) });
+    }
+    if (was.show) st.show = Object.assign({}, was.show);
+    if (was.view) st.view = Object.assign({}, was.view);
+    for (const L of Tools.lines()) if (L.kind === 'axis' && !L.from) L.from = was.id;   // (an arrow is a move from the step it was drawn at)
+    Tools.saveLines();
+    plan.steps.unshift(st);
+    rebuild(); goStep(0, false);
+    app.say('A NEW STEP 1: DRAG UNITS TO WHERE THEY COME FROM');
+  }
   const nextStep = () => goStep(aim() + 1, true);
   function delStep() {
     if (plan.steps.length < 2) return;
@@ -729,7 +746,8 @@
       '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
-      '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button></div>' +
+      '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
+      '<button id="pl-before" title="A new step before the first: units start it where they stand now, then drag them to where they come from">STEP BEFORE 1</button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
       '<span class="gap"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
@@ -792,6 +810,7 @@
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
+    $('pl-before').onclick = () => { $('pl-before').blur(); addBefore(); };
     $('pl-delstep').onclick = delStep;
     $('pl-undo').onclick = () => { $('pl-undo').blur(); undo(); };
     $('pl-redo').onclick = () => { $('pl-redo').blur(); undo(true); };
