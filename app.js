@@ -95,15 +95,17 @@
     'C-75 Mercator': BIG,
   };
   const HELI = { 'UH-90 Ibis': 16 };   // (not in the game's table: its length and width, from the wiki)
+  // by the name the game shows: 1, MID or BIG
+  function sizeByName(n) {
+    if (!n) return 1;
+    if (HANGAR[n]) return HANGAR[n];
+    const st = Game.statsOf && Game.statsOf(n), m = (st && st.size) || HELI[n] || 0;
+    return m >= LARGE ? BIG : m >= MEDIUM ? MID : 1;
+  }
   function sizeOf(o) {
     if (o._k === undefined) {
       if (!Game.ready()) return 1;   // (asked again once the game's table is read)
-      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o);
-      if (n && HANGAR[n]) o._k = HANGAR[n];
-      else {
-        const st = n && Game.statsOf && Game.statsOf(n), m = (st && st.size) || (n && HELI[n]) || 0;
-        o._k = m >= LARGE ? BIG : m >= MEDIUM ? MID : 1;
-      }
+      o._k = sizeByName((o.kind === 'air' || o.kind === 'heli') && shownName(o));
     }
     return o._k;
   }
@@ -1989,6 +1991,7 @@
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
     map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying,
+    sizeClass: (name) => { const k = sizeByName(name); return k >= BIG ? 3 : k >= MID ? 2 : 1; },
     P: () => Wire.projector(map),
     groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),
     unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },

@@ -36,12 +36,14 @@
     'unknown.sea': { key: 'unknown.sea', name: 'Unknown ship', cat: 'ship', group: 'unknown' },
   };
   let typeList = null;
+  // what spawns from a helipad: the helicopters, and the Tarantula (the game calls it a VTOL)
+  const HELIPAD = /helo|heli|^quadvtol/i;
   function types() {
     if (typeList) return typeList;
     const n = Game.names(), seen = new Map();
     for (const [k, v] of Object.entries(n)) {
       if (!['aircraft', 'vehicle', 'ship'].includes(v.kind) || seen.has(v.name)) continue;
-      const heli = v.kind === 'aircraft' && /helo|heli/i.test(k);
+      const heli = v.kind === 'aircraft' && HELIPAD.test(k);
       seen.set(v.name, { key: k, name: v.name, cat: heli ? 'heli' : v.kind });
     }
     typeList = [...Object.values(UNKNOWN), ...[...seen.values()].sort((a, b) => a.name.localeCompare(b.name))];
@@ -52,7 +54,7 @@
     if (UNKNOWN[key]) return UNKNOWN[key];
     const n = Game.names()[key];
     if (!n) return { key, name: key, cat: 'vehicle' };
-    return { key, name: n.name, cat: n.kind === 'aircraft' ? (/helo|heli/i.test(key) ? 'heli' : 'aircraft') : n.kind };
+    return { key, name: n.name, cat: n.kind === 'aircraft' ? (HELIPAD.test(key) ? 'heli' : 'aircraft') : n.kind };
   }
   const flies = (key) => { const c = typeOf(key).cat; return c === 'aircraft' || c === 'heli'; };
 
@@ -455,7 +457,9 @@
     const el = $('planpanel');
     el.hidden = false;
     const opts = types();
-    const groups = [['unknown', 'UNKNOWN'], ['aircraft', 'AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
+    // aircraft by the hangar they need: small (a shelter), medium, large
+    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
+    const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
     el.innerHTML =
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
@@ -469,7 +473,7 @@
       '<div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
       '<span class="sides">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" title="The unit\'s type">' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
-        opts.filter((o) => (o.group || o.cat) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
+        opts.filter((o) => groupOf(o) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
       '<label title="Height above the ground">HGT <input id="pl-agl" type="number" min="0" max="20000" step="100"> M</label>' +
       '<label title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
       '<button id="pl-ccw" title="Turn left 15°">⟲</button><button id="pl-cw" title="Turn right 15°">⟳</button>' +
