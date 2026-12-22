@@ -520,6 +520,54 @@
     rebuild(); sync(true);
   }
   function turn(by) { const tk = picked(); const h = (((tk ? (poseAt(tk, cur()) || tk).hdg : next.hdg) || 0) + by + 360) % 360; edit({ hdg: h }); }
+  // ---------- copy and paste ----------
+  // Ctrl+C takes the picked unit (or the group) as it stands at the step on screen;
+  // Ctrl+V puts copies down with their middle at the pointer (or a little aside, with the
+  // pointer off the map), keeping their places and headings. They're there from the step
+  // on screen, and are picked after. A callsign ending in a number gets the next one free
+  let clip = null, pointerAt = null, pastes = 0;
+  function copy() {
+    const i = cur(), tk = picked();
+    const toks = tk ? [tk] : (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
+    const items = toks.map((t) => { const p = poseAt(t, i); return p && { type: t.type, side: t.side, label: t.label || '', lon: p.lon, lat: p.lat, agl: p.agl || 0, hdg: p.hdg || 0 }; }).filter(Boolean);
+    if (!items.length) return false;
+    clip = items; pastes = 0;
+    app.say((items.length > 1 ? items.length + ' UNITS' : 'THE UNIT') + ' COPIED · CTRL+V PUTS ' + (items.length > 1 ? 'THEM' : 'IT') + ' DOWN AT THE POINTER');
+    return true;
+  }
+  function nextLabel(label) {
+    const m = /^(.*?)(\d+)$/.exec(label || '');
+    if (!m) return label || '';
+    let n = 0;
+    for (const t of plan.tokens) { const k = /^(.*?)(\d+)$/.exec(t.label || ''); if (k && k[1] === m[1]) n = Math.max(n, +k[2]); }
+    return m[1] + (n + 1);
+  }
+  function paste() {
+    if (!clip || !clip.length) return;
+    const i = cur(), mid = [clip.reduce((a, c) => a + c.lon, 0) / clip.length, clip.reduce((a, c) => a + c.lat, 0) / clip.length];
+    pastes++;
+    let to = [mid[0] + pastes * 1000 / DEG, mid[1]];   // (no pointer: a kilometre aside each time)
+    if (pointerAt && lastEnv) {   // drawn under the pointer, at their height (as a drag keeps them)
+      const g = app.unproject(pointerAt[0], pointerAt[1]);
+      if (g) {
+        const air = clip.some((c) => flies(c.type)), agl = clip.reduce((a, c) => a + c.agl, 0) / clip.length, alt = (app.groundAt(g.lng, g.lat) || 0) + (air ? agl : 0);
+        const z = lastEnv.unitZ({ kind: air ? 'air' : 'ground' }, { lon: g.lng, lat: g.lat, alt });
+        to = atHeight(pointerAt[0], pointerAt[1], z) || [g.lng, g.lat];
+      }
+    }
+    const made = clip.map((c, k) => {
+      const tk = { id: 't' + newId() + k, type: c.type, side: c.side, label: nextLabel(c.label), lon: c.lon - mid[0] + to[0], lat: c.lat - mid[1] + to[1], agl: c.agl, hdg: c.hdg };
+      if (i > 0) tk.from = plan.steps[i].id;
+      plan.tokens.push(tk);
+      return tk;
+    });
+    cancelAnimationFrame(glide); heading = -1; app.setPlaying(false); app.seek(i * STEP);
+    // picked after: one, or the lot as a group (found again when the plan is rebuilt)
+    if (made.length > 1) { app.state.selected = null; app.state.group = made.map((tk) => ({ planTok: tk })); }
+    else { app.state.group = []; app.state.selected = { planTok: made[0] }; }
+    rebuild(); sync(true);
+    app.say((made.length > 1 ? made.length + ' UNITS' : 'UNIT') + ' PASTED');
+  }
   function del() {
     const tk = picked(); if (!tk) return;
     plan.tokens.splice(plan.tokens.indexOf(tk), 1);
@@ -655,6 +703,7 @@
     addEventListener('mousemove', (e) => {
       if (plan) {
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        pointerAt = e.target === app.map.getCanvas() ? [x, y] : null;   // (for a paste)
         overHandle = !!nearHandle(x, y);
         overKnob = !!knob && Math.hypot(x - knob.x, y - knob.y) < 11;
         if (turning) { turnTo(x, y, e.shiftKey); return; }
@@ -720,8 +769,9 @@
     const za = env.gh(r.A.lon, r.A.lat) + a, zb = env.gh(r.B.lon, r.B.lat) + b;
     return (p, f) => (up ? za + (zb - za) * f : env.gh(p[0], p[1])) * E;
   }
+  let lastEnv = null;   // (how units are drawn: for a paste)
   function draw(env) {
-    handle = null; knob = null;
+    handle = null; knob = null; lastEnv = env;
     if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
     drawRoute(env); drawKnob(env);
   }
@@ -966,6 +1016,9 @@
     }
     if (e.key === 'Escape' && placing) { placing = false; mark(); return true; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && picked()) { del(); e.preventDefault(); return true; }
+    // Ctrl+C / Ctrl+V: the picked unit or group, copied, and put down at the pointer
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'c' || e.key === 'C') && !String(getSelection() || '') && copy()) { e.preventDefault(); return true; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'v' || e.key === 'V') && clip) { paste(); e.preventDefault(); return true; }
     // the steps: on, with the units moving to it, or back
     if (e.key === '.' || e.key === ' ' || e.key === 'ArrowRight') { goStep(aim() + 1, !e.shiftKey); e.preventDefault(); return true; }
     if (e.key === ',' || e.key === 'ArrowLeft') { goStep(aim() - 1, false); e.preventDefault(); return true; }
