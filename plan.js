@@ -62,6 +62,10 @@
 
   // ---------- keeping plans ----------
   function index() { const v = app.store.get('plans', []); return Array.isArray(v) ? v : []; }
+  // the plans that have had a file in plans/: one whose file has gone since was deleted or
+  // moved there (by this browser or not), and isn't written back
+  const hadFile = () => new Set(app.store.get('plans.hadfile', []));
+  function markHadFile(ids) { const h = hadFile(); let more = false; for (const id of ids) if (!h.has(id)) { h.add(id); more = true; } if (more) app.store.set('plans.hadfile', [...h]); }
   // where the tools keep a plan's drawings: by its id, so a new title keeps them. (They
   // were kept by its title, which lost them on renaming: moved over on opening.)
   function linesKey(p) { return 'lines.plan:' + p.id; }
@@ -112,6 +116,7 @@
       const v = await r.json();
       disk = { list: v.plans || [], demos: v.demos || [], files: {} };
       for (const p of disk.list) if (p.id) disk.files[p.id] = p.file;
+      markHadFile(disk.list.map((p) => p.id).filter(Boolean));
     } catch (e) { disk = null; }
     return disk;
   }
@@ -129,7 +134,7 @@
     for (let tries = 0; tries < 5; tries++) {
       const f = fileFor(p), was = disk.files[p.id];
       const r = await post('api/plan?file=' + encodeURIComponent(f) + (was && was !== f ? '&was=' + encodeURIComponent(was) : ''), fileText(p));
-      if (r.status === 200) { disk.files[p.id] = f; return true; }
+      if (r.status === 200) { disk.files[p.id] = f; markHadFile([p.id]); return true; }
       if (r.status === 409) { disk.files['?' + f] = f; continue; }   // (a plan of that name the list didn't have: another name)
       break;
     }
@@ -145,8 +150,10 @@
   // plans kept only in this browser (from before plans/, or made without the server): to files
   async function moveToDisk() {
     if (!disk) return;
+    const had = hadFile(), gone = new Set(index().filter((x) => had.has(x.id) && !disk.files[x.id]).map((x) => x.id));
+    if (gone.size) app.store.set('plans', index().filter((x) => !gone.has(x.id)));   // its file's gone: off this browser's list too (its copy is kept)
     for (const x of index()) {
-      if (disk.files[x.id]) continue;
+      if (disk.files[x.id] || had.has(x.id)) continue;
       const p = app.store.get('plan.' + x.id, null);
       if (p && Array.isArray(p.tokens) && p.map) { oldLines(p); await writeDisk(p); }
     }
