@@ -14,6 +14,7 @@ Only the Python standard library is used (Python 3.7 or newer), and it only
 answers to localhost, 127.0.0.1 or [::1].
 """
 import argparse
+import hashlib
 import http.server
 import json
 import os
@@ -24,7 +25,24 @@ import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLANS = os.path.join(HERE, 'plans')
-PLAN_NAME = re.compile(r"^[\w\- .,'()&]{1,80}\.plan\.json$")
+PLAN_NAME = re.compile(r"[\w\- .,'()&]{1,80}\.plan\.json\Z")
+
+
+def version():
+    """The page's version, as its details for a bug report give it."""
+    try:
+        with open(os.path.join(HERE, 'app.js'), encoding='utf-8') as fh:
+            return re.search(r"const VERSION = '([^']+)'", fh.read()).group(1)
+    except (OSError, AttributeError):
+        return 'unknown'
+
+
+VERSION = version()   # as it was when this server started
+
+
+def key_of(path):
+    """A short name for a folder or file that stays its own, whatever else comes or goes."""
+    return hashlib.sha1(os.path.normcase(os.path.abspath(path)).encode('utf-8', 'surrogatepass')).hexdigest()[:12]
 
 
 def read_plan(full):
@@ -99,20 +117,8 @@ def bin_plan(name):
         n += 1
     os.replace(full, to)
     return 200, {'binned': os.path.basename(to)}
-    for f in names:
-        full = os.path.join(PLANS, f)
-        if not f.lower().endswith('.json') or not os.path.isfile(full):
-            continue
-        try:
-            with open(full, encoding='utf-8') as fh:
-                p = json.load(fh)
-        except (OSError, ValueError):
-            continue
-        if not isinstance(p, dict) or not isinstance(p.get('tokens'), list) or not p.get('map'):
-            continue
-        out.append({'file': f, 'id': str(p.get('id') or ''), 'title': str(p.get('title') or f), 'side': p.get('side') or None,
-                    'map': p['map'], 'n': len(p['tokens']), 'modified': os.path.getmtime(full)})
-    return out
+
+
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 EXTS = ('.acmi', '.txt.acmi', '.zip.acmi')
 
@@ -232,8 +238,8 @@ def find_missions():
                         name = os.path.basename(d)   # a folder per mission: the folder names it
                     found.append({'name': name, 'kind': kind, 'path': full, 'modified': st.st_mtime})
     found.sort(key=lambda m: m['name'].lower())
-    for i, m in enumerate(found):
-        m['id'] = i
+    for m in found:
+        m['id'] = key_of(m['path'])
     return found
 
 
@@ -304,7 +310,7 @@ def make_handler(folders, game=None):
 
         def _list(self):
             files = []
-            for i, folder in enumerate(self._folders()):
+            for folder in self._folders():
                 if not os.path.isdir(folder):
                     continue
                 for fn in os.listdir(folder):
@@ -315,7 +321,7 @@ def make_handler(folders, game=None):
                         # only zips it up when the game ends properly. Quit hard (or
                         # still playing) and this is all there is: plain text, cut
                         # off at the last line written, but readable.
-                        files.append({'id': '%d/%s' % (i, fn), 'name': fn, 'folder': folder,
+                        files.append({'id': '%s/%s' % (key_of(folder), fn), 'name': fn, 'folder': folder,
                                       'size': st.st_size, 'modified': st.st_mtime,
                                       'unfinished': fn.lower().endswith('.tmp.acmi')})
             files.sort(key=lambda f: -f['modified'])
@@ -323,13 +329,13 @@ def make_handler(folders, game=None):
             return {'folders': fs, 'exists': [os.path.isdir(f) for f in fs], 'recordings': files}
 
         def _recording(self, ident):
-            # Only a file the list gave out: folder index + bare file name.
-            idx, _, fn = ident.partition('/')
-            fs = self._folders()
-            if not idx.isdigit() or int(idx) >= len(fs) or not fn or '/' in fn or '\\' in fn \
+            # Only a file the list gave out: its folder's key + bare file name.
+            key, _, fn = ident.partition('/')
+            folder = next((f for f in self._folders() if key_of(f) == key), None)
+            if not folder or not fn or '/' in fn or '\\' in fn \
                     or fn.startswith('.') or not fn.lower().endswith(EXTS):
                 return self._json(404, {'error': 'not found'})
-            full = os.path.join(fs[int(idx)], fn)
+            full = os.path.join(folder, fn)
             if not os.path.isfile(full):
                 return self._json(404, {'error': 'not found'})
             # in pieces: an unfinished recording of a long game is hundreds of MB.
@@ -421,15 +427,23 @@ def make_handler(folders, game=None):
                 return self._json(415, {'error': 'JSON only'})
             url = urllib.parse.urlsplit(self.path)
             name = (urllib.parse.parse_qs(url.query).get('file') or [''])[0]
-            n = int(self.headers.get('Content-Length') or 0)
+            n = self.headers.get('Content-Length') or '0'
+            if not n.isdigit():
+                return self._json(400, {'error': 'bad length'})
+            n = int(n)
             if n > 20 * 1024 * 1024:
                 return self._json(413, {'error': 'too big'})
             body = self.rfile.read(n)
-            if url.path == '/api/plan':
-                was = (urllib.parse.parse_qs(url.query).get('was') or [''])[0]
-                return self._json(*write_plan(name, body, was))
-            if url.path == '/api/plan/delete':
-                return self._json(*bin_plan(name))
+            try:
+                if url.path == '/api/plan':
+                    was = (urllib.parse.parse_qs(url.query).get('was') or [''])[0]
+                    return self._json(*write_plan(name, body, was))
+                if url.path == '/api/plan/delete':
+                    return self._json(*bin_plan(name))
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except OSError as e:   # the disk's full, or the file's locked: the page keeps the plan and says so
+                return self._json(500, {'error': e.strerror or 'could not write'})
             return self._json(404, {'error': 'not found'})
 
         def do_HEAD(self):
@@ -444,6 +458,8 @@ def make_handler(folders, game=None):
             if self._refused():
                 return
             url = urllib.parse.urlsplit(self.path)
+            if url.path == '/api/about':   # so a second copy started can tell whether it's this one
+                return self._json(200, {'app': 'After Action', 'version': VERSION, 'folder': HERE})
             if url.path == '/api/recordings':
                 return self._json(200, self._list())
             if url.path == '/api/recording':
@@ -456,11 +472,14 @@ def make_handler(folders, game=None):
             if url.path == '/api/mission':
                 q = urllib.parse.parse_qs(url.query)
                 i = (q.get('id') or [''])[0]
-                ms = find_missions()
-                if not i.isdigit() or int(i) >= len(ms):   # only a file the list gave out
+                m = next((m for m in find_missions() if m['id'] == i), None)
+                if not m:   # only a file the list gave out
                     return self._json(404, {'error': 'not found'})
-                with open(ms[int(i)]['path'], 'rb') as fh:
-                    body = fh.read()
+                try:
+                    with open(m['path'], 'rb') as fh:
+                        body = fh.read()
+                except OSError:
+                    return self._json(404, {'error': 'not found'})
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(body)))
@@ -482,16 +501,19 @@ def make_handler(folders, game=None):
     return Handler
 
 
-def already_running(port):
-    """The address of an After Action already answering on this port, or None."""
+def running_on(port):
+    """What answers on this port, if it's an After Action: {'version', 'folder'} (both None
+    for one from before 2026.12.23, which can't say). None if it's something else."""
     import urllib.request
-    url = 'http://127.0.0.1:%d/' % port
-    try:
-        with urllib.request.urlopen(url + 'api/recordings', timeout=1.5) as r:
-            if 'recordings' in json.loads(r.read().decode('utf-8')):
-                return 'http://localhost:%d/' % port
-    except Exception:
-        pass
+    url = 'http://127.0.0.1:%d/api/' % port
+    for path, key in (('about', 'folder'), ('recordings', 'recordings')):
+        try:
+            with urllib.request.urlopen(url + path, timeout=1.5) as r:
+                a = json.loads(r.read().decode('utf-8'))
+                if key in a:
+                    return {'version': a.get('version'), 'folder': a.get('folder')}
+        except Exception:
+            pass
     return None
 
 
@@ -517,25 +539,31 @@ def main():
     args = ap.parse_args()
     folders = args.recordings + default_folders()
     game = find_game(args.game)
-    # Already running? Then use that one rather than start a second.
-    running = already_running(args.port)
-    if running:
-        print('After Action is already running on %s' % running)
-        if args.open:
-            webbrowser.open(running)
-        return
-    # Port taken by something else? Try the next few.
+    # Port taken? If it's this same After Action already running, use that one. If it's
+    # another copy (an older download, say) or something else, try the next few: opening
+    # that one would show the old version as if it were this.
     srv, port = None, args.port
     for port in range(args.port, args.port + 10):
         try:
             srv = Server(('127.0.0.1', port), make_handler(folders, game))
             break
         except OSError:
-            continue
+            pass
+        on = running_on(port)
+        if on and on['version'] == VERSION and os.path.normcase(on['folder'] or '') == os.path.normcase(HERE):
+            url = 'http://localhost:%d/' % port
+            print('After Action is already running on %s' % url)
+            if args.open:
+                webbrowser.open(url)
+            return
+        if on:
+            print('Another copy of After Action%s is running on port %d%s.\n'
+                  'Close its window and start this one again to have your settings here: they go with the port.'
+                  % (' (version %s)' % on['version'] if on['version'] else ', an older one,', port, ', from ' + on['folder'] if on['folder'] else ''))
     if not srv:
         sys.exit('Ports %d to %d are all in use. Try --port.' % (args.port, args.port + 9))
     if port != args.port:
-        print('Port %d is in use, so using %d.' % (args.port, port))
+        print('Port %d is in use, so this is on %d.' % (args.port, port))
     url = 'http://localhost:%d/' % port
     print('After Action on %s  Ctrl+C to stop.' % url)
     print('Game files: %s' % (game or 'not found: use --game "<the Nuclear Option folder>", or Choose game folder in the page'))

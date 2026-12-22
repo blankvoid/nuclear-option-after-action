@@ -11,17 +11,18 @@
   const STEPS = [
     [null, 'WELCOME TO AFTER ACTION', 'A replay of a Nuclear Option fight, drawn on the game\'s own map. This tour takes a minute: NEXT to go on, SKIP to leave it (? brings it back).'],
     ['open', 'OPEN A RECORDING', 'Your Tacview recordings, newest first. Or drop an .acmi or .zip file anywhere on the page.'],
-    ['map', 'THE MAP', 'Drag to move, wheel to zoom, right-drag to turn and tilt. Click a unit to pick it: its card shows what it is, its height, speed and heading. F follows it.'],
-    ['roster', 'WHO WAS THERE', 'Every aircraft by side. Click one to pick it; right-click to pick its whole flight. Shot-down units drop off the list.'],
+    ['map', 'THE MAP', 'Drag to move, wheel to zoom, right-drag to turn and tilt. Click a unit to pick it: its card shows what it is, its height, speed and heading, and the camera follows. Esc lets go.'],
+    ['roster', 'WHO WAS THERE', 'Every aircraft by side. Click one to pick it; right-click to mark it as your squadron. AI units shot down drop off the list.'],
     ['bar', 'TIME', 'Play and pause (Space), drag along the timeline, and the marks on it are the kills. The buttons either side of play jump to the kill before or after.'],
     ['toolrail', 'THE TOOLS', 'Box-select, measure, draw lines and arrows, range rings, radar and visual ranges, the mission briefing, and the debrief. Delete removes a picked drawing; the bin clears them all.'],
     ['lookbtn', 'THE LOOK', 'The map\'s style: tactical, retro, flat and more. M steps through them.'],
     ['groundbtn', 'THE GROUND', 'Contours, relief or the game\'s own map picture. G steps through them.'],
     ['viewbtn', 'WHAT IT SHOWS', 'Labels, weapons, lock lines, the roster and the rest, on and off.'],
-    ['planbtn', 'PLAN', 'Plan a fight before it\'s flown: a mission or a blank map, units you place by side, type, height and heading. Save a plan to a file to share it.'],
-    ['helpbtn', 'KEYS AND SETTINGS', 'Every key, and settings like sensitivity. The tour starts again from there.'],
+    ['sharebtn', 'SHARE', 'Save a picture of the map, or record a video.'],
+    ['planbtn', 'PLAN', 'Plan a fight before it\'s flown: a mission or a blank map, units you place by side, type, height and heading. A short guide helps with the first one.'],
+    ['helpbtn', 'KEYS AND SETTINGS', 'Help for whatever you\'re doing, every key, and settings like sensitivity. The tour starts again from there.'],
   ];
-  let i = 0, box, tip;
+  let i = 0, box, tip, soon = 0;
 
   function shown(el) { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; }
   function steps() { return STEPS.filter(([id]) => !id || shown($(id))); }
@@ -74,6 +75,8 @@
     draw();
   }
   // the first time only: once a recording is up, so there's something to point at
-  function maybe() { let seen = null; try { seen = localStorage.getItem(KEY); } catch (e) { /* private mode */ } if (!seen) setTimeout(start, 1200); }
-  window.Tour = { start, maybe };
+  function maybe() { let seen = null; try { seen = localStorage.getItem(KEY); } catch (e) { /* private mode */ } if (!seen) { clearTimeout(soon); soon = setTimeout(start, 1200); } }
+  // a plan opened: it's about replays, so it goes (or doesn't come)
+  function stop() { clearTimeout(soon); if (tip) end(); }
+  window.Tour = { start, maybe, stop };
 })();

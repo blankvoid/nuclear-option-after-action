@@ -1,0 +1,107 @@
+"""The server's part in keeping plans and handing out files. Run: python -m unittest discover tests"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import server  # noqa: E402
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = self.dir.name
+        self.was = server.PLANS, server.mission_roots, server.custom_export_folder
+        server.PLANS = os.path.join(self.root, 'plans')
+        self.recs, self.missions = os.path.join(self.root, 'recs'), os.path.join(self.root, 'missions')
+        os.makedirs(self.recs)
+        os.makedirs(self.missions)
+        server.mission_roots = lambda: [(self.missions, 'mine')]
+        self.extra = None
+        server.custom_export_folder = lambda: self.extra
+        self.srv = server.Server(('127.0.0.1', 0), server.make_handler([self.recs]))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d' % self.srv.server_port
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        server.PLANS, server.mission_roots, server.custom_export_folder = self.was
+        self.dir.cleanup()
+
+    def ask(self, path, body=None, **headers):
+        if body is not None:
+            headers.setdefault('Content-Type', 'application/json')
+            body = json.dumps(body).encode('utf-8')
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.url + path, data=body, headers=headers)) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def save(self, name, plan, was=''):
+        return self.ask('/api/plan?' + urllib.parse.urlencode({'file': name, 'was': was}), plan)[0]
+
+    @staticmethod
+    def plan(id_='a', title='A'):
+        return {'id': id_, 'title': title, 'map': 'terrain1', 'tokens': []}
+
+    def test_a_plan_is_saved_renamed_and_binned(self):
+        self.assertEqual(self.save('A.plan.json', self.plan()), 200)
+        self.assertEqual(self.save('B.plan.json', self.plan(title='B'), 'A.plan.json'), 200)
+        self.assertEqual(sorted(os.listdir(server.PLANS)), ['B.plan.json'])
+        self.assertEqual(self.ask('/api/plan/delete?file=B.plan.json', {})[0], 200)
+        self.assertEqual(os.listdir(os.path.join(server.PLANS, 'deleted')), ['B.plan.json'])
+
+    def test_another_plan_is_not_written_over(self):
+        self.save('A.plan.json', self.plan('a'))
+        self.assertEqual(self.save('A.plan.json', self.plan('b')), 409)
+
+    def test_names_in_any_alphabet_but_no_paths(self):
+        self.assertEqual(self.save('Операция Буря.plan.json', self.plan()), 200)
+        for bad in ('../x.plan.json', 'a/b.plan.json', 'x.json', 'x.plan.json\n'):
+            self.assertEqual(self.save(bad, self.plan()), 400, bad)
+
+    def test_a_write_that_fails_is_answered(self):
+        with open(server.PLANS, 'w') as f:   # a file where the folder should be
+            f.write('')
+        self.assertEqual(self.save('A.plan.json', self.plan()), 500)
+
+    def test_only_the_app_itself_may_save(self):
+        self.assertEqual(self.ask('/api/plan?file=A.plan.json', self.plan(), Origin='http://evil.example')[0], 403)
+        self.assertEqual(self.ask('/api/plan?file=A.plan.json', self.plan(), **{'Content-Type': 'text/plain'})[0], 415)
+        self.assertEqual(self.ask('/api/plans', Host='evil.example')[0], 403)
+        self.assertEqual(self.ask('/tools/make_release.py')[0], 404)
+        self.assertEqual(self.ask('/.git/config')[0], 404)
+
+    def mission(self, name):
+        os.makedirs(os.path.join(self.missions, name))
+        with open(os.path.join(self.missions, name, name + '.json'), 'w') as f:
+            json.dump({'JsonVersion': 1, 'who': name}, f)
+
+    def test_the_mission_asked_for_is_the_one_opened(self):
+        self.mission('Bravo')
+        id_ = json.loads(self.ask('/api/missions')[1])['missions'][0]['id']
+        self.mission('Alpha')   # one more, listed before it
+        self.assertEqual(json.loads(self.ask('/api/mission?id=' + id_)[1])['who'], 'Bravo')
+
+    def test_a_recordings_link_outlasts_a_new_folder(self):
+        with open(os.path.join(self.recs, 'one.acmi'), 'w') as f:
+            f.write('x')
+        id_ = json.loads(self.ask('/api/recordings')[1])['recordings'][0]['id']
+        self.extra = os.path.join(self.root, 'more')
+        os.makedirs(self.extra)
+        self.assertEqual(self.ask('/api/recording?id=' + urllib.parse.quote(id_)), (200, b'x'))
+
+    def test_it_says_which_copy_it_is(self):
+        self.assertEqual(server.running_on(self.srv.server_port), {'version': server.VERSION, 'folder': server.HERE})
+
+
+if __name__ == '__main__':
+    unittest.main()

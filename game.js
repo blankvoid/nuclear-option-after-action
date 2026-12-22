@@ -36,6 +36,11 @@
   }
   const dbGet = (k) => dbDo('readonly', (s) => s.get(k)).catch(() => null);
   const dbPut = (k, v) => dbDo('readwrite', (s) => s.put(v, k)).catch(() => null);
+  // the maps built from the game as it was before an update: never asked for again
+  const dbPrune = (now) => dbDo('readwrite', (s) => {
+    const r = s.getAllKeys();
+    r.onsuccess = () => { for (const k of r.result) if (/^(relief|layers):/.test(k) && !String(k).endsWith(':' + now)) s.delete(k); };
+  }).catch(() => null);
   const dbClear = () => dbDo('readwrite', (s) => s.clear()).catch(() => null);
 
   // ---------- where the game's files come from ----------
@@ -86,6 +91,7 @@
       index = await scan(source, progress);
       index.stamp = stamp;
       await dbPut('index', index);
+      await dbPrune(stamp);
     }
   }
   async function forget() { index = null; await dbClear(); }
@@ -436,7 +442,7 @@
       return R;
     })();
     shaped.set(key, job);
-    job.catch(() => shaped.delete(key));
+    job.then((R) => { if (!R) shaped.delete(key); }, () => shaped.delete(key));   // (none yet, with no game files to read: asked again once there are)
     return job;
   }
 
@@ -533,7 +539,7 @@
       return L;
     })();
     built.set(key, job);
-    job.catch(() => built.delete(key));
+    job.then((L) => { if (!L) built.delete(key); }, () => built.delete(key));
     return job;
   }
 

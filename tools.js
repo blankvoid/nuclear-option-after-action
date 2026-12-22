@@ -89,7 +89,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.shape) { zoneShape = b.dataset.shape; app.store.set('tool.zoneShape', zoneShape); mark(); return; }
       axisColour = b.dataset.c; app.store.set('tool.axisColour', axisColour);
-      if (touched && lines.includes(touched)) { touched.color = axisColour === 'ink' ? undefined : axisColour; save(); }
+      if (touched && lines.includes(touched)) { for (const L of many().length ? many() : [touched]) L.color = axisColour === 'ink' ? undefined : axisColour; save(); }
       mark();
     };
     mark();
@@ -127,9 +127,15 @@
 
   // ---------- the recording's mission ----------
   function setRecording(r, m, mis) {
+    const was = rec && storeKey(), at = picks.map((L) => lines.indexOf(L)), one = lines.indexOf(touched), n = lines.length;
     rec = r; tmap = m; mission = mis;
     measure = null; drawing = null; edit = null;
     lines = load();
+    // a plan's edit opens it again: what's picked stays picked
+    const same = was === storeKey() && n === lines.length;
+    if (was !== storeKey()) past = [];
+    picks = same ? at.map((i) => lines[i]).filter(Boolean) : [];
+    touched = same && lines[one] || null;
     objectives = []; routes = []; bases = [];
     if (mission) place();
     renderBrief();
@@ -239,7 +245,7 @@
     const el = $('brief');
     if (!mission) { el.innerHTML = ''; return; }
     const e = mission.env || {}, bits = [];
-    if (typeof e.time === 'number') bits.push(String(Math.floor(e.time)).padStart(2, '0') + ':' + String(Math.round((e.time % 1) * 60)).padStart(2, '0') + ' LOCAL');
+    if (typeof e.time === 'number') { const at = Math.round(e.time * 60) % 1440; bits.push(String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0') + ' LOCAL'); }
     if (e.cloud) bits.push('CLOUD ' + app.fmtAlt(e.cloud).toUpperCase());
     if (e.wind) bits.push('WIND ' + String(Math.round(e.windFrom || 0)).padStart(3, '0') + '° ' + (app.state.imperial ? Math.round(e.wind * 1.94384) + ' KT' : Math.round(e.wind) + ' M/S'));
     else bits.push('NO WIND');
@@ -318,6 +324,7 @@
   // (L.until) if it has one; radar ranges and the mission's marks are set step by step
   const stepNow = () => (window.Plan && Plan.active() ? Plan.steps() : null);
   function seen(L) {
+    if (window.Plan && Plan.hides(L)) return false;   // (kept from the side it's presented to)
     const s = stepNow();
     if (!s) return true;
     const f = L.from ? Math.max(0, s.ids.indexOf(L.from)) : 0, u = L.until ? s.ids.indexOf(L.until) : -1;
@@ -336,7 +343,7 @@
       if (!n) { app.say('NOTHING DRAWN TO CLEAR'); return; }
       // twice to clear: the first press only asks, for a few seconds
       if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); return; }
-      armed = 0; lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED'); mark(); return;
+      armed = 0; lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED · CTRL+Z BRINGS THEM BACK'); mark(); return;
     }
     if (v === 'radar' && stepNow()) { Plan.setFlag('radar', !at('radar', opts.radar)); mark(); return; }   // in a plan, from this step on
     if (v === 'rings' || v === 'radar') { opts[v] = !opts[v]; app.store.set('tool.' + v, opts[v]); mark(); return; }
@@ -350,11 +357,67 @@
     if (measure && !measure.b) measure = null;
     mark();
   }
+  // ---------- what's picked ----------
+  // One drawing (touched), or several, boxed with Shift, alone or along with units (picks).
+  // Those last as long as the units picked with them do: picking anything else lets go
+  let picks = [], pickSig = '';
+  function unitSig() {   // the units picked just now, as a string
+    const s = app.state;
+    return (s.selected ? [s.selected] : s.group || []).map((k) => { const o = k.lives ? k.lives[0] : k; return o.planTok ? o.planTok.id : o.id; }).sort().join('|');
+  }
+  function many() { return picks.includes(touched) ? picks.filter((L) => lines.includes(L) && seen(L)) : []; }
+  function picked() {
+    const m = many();
+    if (m.length) return unitSig() === pickSig ? m : [];
+    return touched && lines.includes(touched) && seen(touched) && !unitSig() ? [touched] : [];
+  }
+  function setPicks(list) { picks = list; touched = list[list.length - 1] || null; nodePick = -1; pickSig = unitSig(); mark(); }
+  function dropPicked() { const l = picked(); if (l.length) { lines = lines.filter((L) => !l.includes(L)); picks = []; touched = null; save(); mark(); } return l.length; }
+  const nameOf = (L) => (L.kind === 'axis' ? 'ARROW' : L.kind === 'zone' ? 'ZONE' + (L.name ? ' · ' + L.name.toUpperCase() : '') : 'LINE');
+  // A click on a drawing picks it. Without the select tool a zone is picked by its edge
+  // only: its inside is most of the map to someone zoomed in on it
+  function pickAt(e, edges) {
+    const r = app.map.getCanvas().getBoundingClientRect(), L = drawingAt(e.clientX - r.left, e.clientY - r.top, edges);
+    if (!L) { if (touched) setPicks([]); return false; }
+    app.select(null); setPicks([L]);
+    app.say(nameOf(L) + ' PICKED · DELETE REMOVES IT · ESC LETS GO');
+    return true;
+  }
+  function over(e) { const r = app.map.getCanvas().getBoundingClientRect(); return !!rec && !!drawingAt(e.clientX - r.left, e.clientY - r.top, true); }
+  // The drawings a box on the screen takes: an arrow or a line it touches anywhere, a zone
+  // only when all of it is inside (a box round units in a zone isn't meant for the zone)
+  function drawingsIn(x0, y0, x1, y1) {
+    const inBox = (p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1;
+    const cuts = (a, b) => {   // does the stretch a to b pass through the box?
+      let lo = 0, hi = 1;
+      for (const [d, from, to] of [[b[0] - a[0], x0 - a[0], x1 - a[0]], [b[1] - a[1], y0 - a[1], y1 - a[1]]]) {
+        if (!d) { if (from > 0 || to < 0) return false; continue; }
+        const p = from / d, q = to / d;
+        lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q));
+      }
+      return lo <= hi;
+    };
+    return lines.filter((L) => {
+      if (!seen(L)) return false;
+      if (L.kind === 'zone') return outline(L).map((p) => screenOf(p[0], p[1])).every((p) => p[2] && inBox(p));
+      const sh = L.kind === 'axis' ? axisShape(L.pts, L.w) : null, z = sh ? axisZ(L) : 0;
+      if (L.kind === 'axis' && !sh) return false;
+      const q = sh ? sh.pts.map((p) => app.P()(p[0], p[1], z)) : curve(L.pts).map((p) => screenOf(p[0], p[1]));
+      if (!q.every((p) => p[2])) return false;
+      if (sh) q.push(q[0]);
+      if (q.some((p, i) => i && cuts(q[i - 1], p))) return true;
+      if (!sh) return false;
+      let o = false; const x = (x0 + x1) / 2, y = (y0 + y1) / 2;   // or a box drawn wholly within a broad arrow
+      for (let i = 1; i < q.length; i++) if ((q[i][1] > y) !== (q[i - 1][1] > y) && x < (q[i - 1][0] - q[i][0]) * (y - q[i][1]) / (q[i - 1][1] - q[i][1]) + q[i][0]) o = !o;
+      return o;
+    });
+  }
   // Delete the picked line or arrow; with none picked, the measure
   function delPicked() {
+    if (dropPicked()) { app.say(''); return true; }
     if (touched && lines.includes(touched)) { lines.splice(lines.indexOf(touched), 1); touched = null; save(); app.say(''); mark(); return true; }
     if (measure) { measure = null; mark(); return true; }
-    app.say('PICK A LINE, ARROW OR ZONE FIRST: CLICK ONE OF ITS POINTS WITH ITS TOOL (P, A OR Y)');
+    app.say('PICK A LINE, ARROW OR ZONE FIRST: CLICK IT (A ZONE BY ITS EDGE)');
     return false;
   }
   function active() { return !!tool; }
@@ -362,7 +425,7 @@
   function cursor(e, near) {
     hover = near || null;
     if (!tool) return near ? 'pointer' : null;
-    if (tool === 'measure' || tool === 'select') return near ? 'pointer' : 'crosshair';
+    if (tool === 'measure' || tool === 'select') return near || (tool === 'select' && over(e)) ? 'pointer' : 'crosshair';
     const r = app.map.getCanvas().getBoundingClientRect();
     if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return 'move';
     return 'crosshair';
@@ -370,7 +433,7 @@
   function hint() {
     const h = $('toolhint');
     const say = {
-      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG OR SHIFT-CLICK ADDS AND TAKES AWAY · CLICK ONE TO PICK IT ALONE, OR AN ARROW, LINE OR ZONE (THEN DELETE REMOVES IT) · Z OR ESC TO STOP',
+      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG ADDS, ARROWS AND OTHER DRAWINGS TOO · SHIFT-CLICK ADDS OR TAKES AWAY A UNIT · CLICK ONE TO PICK IT ALONE, OR AN ARROW, LINE OR ZONE (THEN DELETE REMOVES IT) · Z OR ESC TO STOP',
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
       axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
@@ -383,14 +446,21 @@
   }
   function key(e) {
     const k = e.key;
+    if (k === 'Escape' && !drawing && many().length && picked().length && unitSig()) { setPicks([]); app.select(null); app.say(''); return true; }   // units and drawings picked together go together
     if (k === 'Escape' && tool === 'select' && touched && !app.state.selected) { touched = null; app.say(''); mark(); return true; }   // the drawing picked goes first, then the tool
     if (k === 'Escape' && tool) { stop(); return true; }
     if (k === 'Escape' && measure) { measure = null; return true; }
     if (k === 'Escape' && touched && !app.state.selected) { touched = null; mark(); return true; }   // then lets go of the picked drawing
     if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
+    if (tool === 'pen' && drawing && (e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }   // (undo, in a line being drawn: its last point)
     // Delete: the picked line or arrow, while drawing (else a planned unit, or nothing, comes first)
-    if (k === 'Delete' && touched && lines.includes(touched) && (tool === 'pen' || tool === 'axis' || tool === 'zone' || !app.state.selected)) { delPicked(); e.preventDefault(); return true; }
+    if (k === 'Delete' && many().length && picked().length && !Plan.active()) { delPicked(); e.preventDefault(); return true; }   // (in a plan, the planner removes its units with them)
+    if (k === 'Delete' && touched && lines.includes(touched) && (tool === 'pen' || tool === 'axis' || tool === 'zone' || !(app.state.selected || (app.state.group || []).some((o) => o.planTok)))) { delPicked(); e.preventDefault(); return true; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && k.toLowerCase() === 'z' && rec && !Plan.active()) {   // on a recording, the last change to its drawings (a plan has its own undo)
+      if (past.length) { app.store.set(storeKey(), past.pop()); lines = load(); picks = []; touched = null; app.say('UNDONE'); mark(); } else app.say('NOTHING TO UNDO');
+      e.preventDefault(); return true;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     const m = { z: 'select', s: 'measure', p: 'pen', a: 'axis', y: 'zone', i: 'rings', e: 'radar', b: 'brief', x: 'clear' }[k.toLowerCase()];
     if (m) { pick(m); return true; }
@@ -420,7 +490,7 @@
   }
   // The drawing under a point on the screen, top first: an arrow's shape, near a line, or
   // a zone's inside or edge
-  function drawingAt(x, y) {
+  function drawingAt(x, y, edges) {   // edges: a zone by its edge only
     const inPoly = (q) => { let o = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) o = !o; return o; };
     const near = (q, closed) => {
       let best = Infinity;
@@ -439,13 +509,13 @@
         const sh = axisShape(L.pts, L.w), z = axisZ(L);
         if (!sh) continue;
         const q = sh.pts.map((p) => app.P()(p[0], p[1], z));
-        if (q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) return L;
+        if (q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 9)) return L;
       } else if (L.kind === 'zone') {
         const q = outline(L).map((p) => screenOf(p[0], p[1]));
-        if (!zone && q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) zone = L;   // (under any arrow or line in it)
+        if (!zone && q.every((p) => p[2]) && ((!edges && inPoly(q)) || near(q, true) < 7)) zone = L;   // (under any arrow or line in it)
       } else {
         const q = curve(L.pts).map((p) => screenOf(p[0], p[1]));
-        if (q.every((p) => p[2]) && near(q, false) < 7) return L;
+        if (q.every((p) => p[2]) && near(q, false) < 9) return L;
       }
     }
     return zone;
@@ -479,6 +549,7 @@
   function listen() {
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
+      boxed = false;
       // a zone: off its corners, a drag draws a new one
       if (tool === 'zone' && e.button === 0 && rec) {
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -492,11 +563,18 @@
         e.preventDefault();
         return;
       }
+      // in a plan, Shift + drag boxes without the tool as well
+      if (!tool && e.shiftKey && e.button === 0 && rec && Plan.active() && !Plan.presenting()) {
+        const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        box = { x0: x, y0: y, x1: x, y1: y };
+        e.preventDefault(); e.stopPropagation();   // (the map would zoom to it)
+        return;
+      }
       if ((tool !== 'pen' && tool !== 'axis' && tool !== 'zone') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
       if (hit.insert) { hit.line.pts.splice(hit.i, 0, hit.insert.slice()); widths(hit.line, hit.i, 0, true); }
-      touched = hit.line; nodePick = hit.i; mark();
+      picks = []; touched = hit.line; nodePick = hit.i; mark();
       edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
       e.preventDefault(); e.stopPropagation();
     }, true);
@@ -524,7 +602,14 @@
       const b = box; box = null; showBox();
       if (Math.abs(b.x1 - b.x0) < 5 && Math.abs(b.y1 - b.y0) < 5) return;   // a click, not a box: left to click()
       boxed = true;
-      app.selectBox(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.x0, b.x1), Math.max(b.y0, b.y1), e.shiftKey);
+      const at = [Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.x0, b.x1), Math.max(b.y0, b.y1)];
+      const had = e.shiftKey ? picked() : [];   // Shift adds, and takes drawings as well as units
+      app.selectBox(...at, e.shiftKey);
+      setPicks(e.shiftKey ? [...new Set(had.concat(drawingsIn(...at)))] : []);
+      if (picks.length) {
+        const s = app.state, n = s.selected ? 1 : (s.group || []).length, d = picks.length;
+        app.say((n ? n + (n > 1 ? ' UNITS' : ' UNIT') + ' AND ' : '') + d + (d > 1 ? ' DRAWINGS' : ' DRAWING') + ' PICKED · DELETE REMOVES ' + (n && !Plan.active() ? 'THE DRAWINGS' : n + d > 1 ? 'THEM' : 'IT') + ' · ESC LETS GO');
+      }
     });
     // the box as dragged, its corners on the ground: square to the screen, as it was drawn
     addEventListener('mouseup', () => {
@@ -581,19 +666,17 @@
   let lastEdit = null;
   // A click on the map: true when a tool took it
   function click(e, near) {
+    if (boxed) { boxed = false; return true; }   // the end of a box, not a pick
+    if (e.shiftKey && near && (tool === 'select' || (!tool && Plan.active() && !Plan.presenting()))) {
+      const had = picked(); app.toggleGroup(near); setPicks(had);   // (drawings picked with them stay)
+      return true;
+    }
     if (!tool) return false;
     if (tool === 'select') {
-      if (boxed) { boxed = false; return true; }   // the end of a box, not a pick
-      if (e.shiftKey && near) { app.toggleGroup(near); return true; }
       // a unit first; else a drawing under the click (to delete it, recolour it, or give
       // it a last step), else nothing. Shift picks units only: it never takes a drawing
-      const r = app.map.getCanvas().getBoundingClientRect(), L = !near && !e.shiftKey && drawingAt(e.clientX - r.left, e.clientY - r.top);
-      if (L) {
-        touched = L; app.select(null); mark();
-        app.say((L.kind === 'axis' ? 'ARROW' : L.kind === 'zone' ? 'ZONE' + (L.name ? ' · ' + L.name.toUpperCase() : '') : 'LINE') + ' PICKED · DELETE REMOVES IT · ESC LETS GO');
-        return true;
-      }
-      if (touched) { touched = null; mark(); }
+      if (!near && !e.shiftKey && pickAt(e)) return true;
+      if (touched) setPicks([]);
       return false;   // a plain click picks one unit, as without the tool
     }
     const at = ground(e);
@@ -634,7 +717,8 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return rec && rec.linesKey ? rec.linesKey : 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }   // (a plan's: by its id)
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.shape ? { shape: L.shape } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
+  let past = [];   // a recording's drawings before each change, for Ctrl+Z
+  function save() { if (rec && !Plan.active()) { past.push(app.store.get(storeKey(), [])); if (past.length > 50) past.shift(); } if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.shape ? { shape: L.shape } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.see ? { see: L.see } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
   function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' && L.shape !== 'circle' ? 2 : 1)) : []; }
 
   // ---------- measuring ----------
@@ -844,15 +928,17 @@
   // drawn in, and its points marked, so Delete's target is plain without looking like a
   // line of its own
   function drawPicked(env) {
+    if (many().length && unitSig() !== pickSig) { setPicks([]); return; }   // other units picked since: let go
     if (!touched || !lines.includes(touched)) return;
     const { ctx, P } = env, sel = app.colorOf('sel', true);
     ctx.save();
     ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.beginPath(); groundPath(env, touched.kind === 'zone' ? outline(touched).concat([outline(touched)[0]]) : curve(touched.pts), 150);
-    ctx.strokeStyle = sel; ctx.globalAlpha = 0.28; ctx.lineWidth = 9; ctx.stroke();
-    if (touched.kind === 'zone') {
+    for (const L of many().length ? many() : [touched]) {
+      ctx.beginPath(); groundPath(env, L.kind === 'zone' ? outline(L).concat([outline(L)[0]]) : curve(L.pts), 150);
+      ctx.strokeStyle = sel; ctx.globalAlpha = 0.28; ctx.lineWidth = 9; ctx.stroke();
+      if (L.kind !== 'zone') continue;
       ctx.globalAlpha = 1; ctx.fillStyle = sel;
-      for (const p of touched.pts) { const s = P(p[0], p[1], gz(env, p[0], p[1])); if (s[2]) ctx.fillRect(s[0] - 3.5, s[1] - 3.5, 7, 7); }
+      for (const p of L.pts) { const s = P(p[0], p[1], gz(env, p[0], p[1])); if (s[2]) ctx.fillRect(s[0] - 3.5, s[1] - 3.5, 7, 7); }
     }
     ctx.restore();
   }
@@ -1128,6 +1214,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, toggleBrief, opts, show, lines: () => lines,
-    touched: () => (touched && lines.includes(touched) && seen(touched) ? touched : null), saveLines: () => save(), stepChanged, objectives: () => objectives, mission: () => mission };
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, objectives: () => objectives, mission: () => mission };
 })();

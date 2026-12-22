@@ -37,3 +37,6 @@ desktop.ini
 
 # The old extractor's Python environment
 tools/.venv/
+
+# What tools/make_release.py packs
+dist/

@@ -14,6 +14,7 @@
 <canvas id="units"></canvas>
 <canvas id="bloom"></canvas>
 <canvas id="fade"></canvas>
+<canvas id="opening" hidden></canvas>
 <div class="fx" id="fx-scan"></div>
 <div class="fx" id="fx-grain"></div>
 <div class="fx" id="fx-chart"></div>
@@ -25,6 +26,8 @@
   <div id="sub"></div>
 </header>
 <div id="status"></div>
+<div id="bookcap" hidden></div>
+<button id="filming" title="Recording a video: click to stop and save it" hidden></button>
 <div id="gridref"></div>
 <div id="ckey" hidden></div>
 <div id="lookcard"></div>
@@ -50,6 +53,7 @@
   <div class="menuwrap"><button id="groundbtn" title="Ground: click to choose (G steps it)">GROUND</button><div id="grounds" class="panel menu" hidden></div></div>
   <div class="menuwrap"><button id="speed" title="Speed: click to choose ([ and ] step it)">1×</button><div id="speeds" class="panel menu" hidden></div></div>
   <div class="menuwrap"><button id="viewbtn" title="What the map shows: labels, weapons, lock lines and the rest">VIEW</button><div id="views" class="panel menu view" hidden></div></div>
+  <div class="menuwrap"><button id="sharebtn" title="Save a picture or a video, or export the plan">SHARE</button><div id="shares" class="panel menu view" hidden></div></div>
   <button id="planbtn" title="Plan: a mission or a blank map, with units you place (J)">PLAN</button>
   <button id="open" title="Open a recording (O)">OPEN</button>
   <button id="helpbtn" title="Keys and settings (?)">?</button>
@@ -58,13 +62,16 @@
 <div id="picker" hidden>
   <div class="panel inner">
     <h2>RECORDINGS</h2>
-    <p class="hint">Nuclear Option saves one each flight once <b>auto-start recording</b> is on in its TACVIEW settings. Drop an <code>.acmi</code> file anywhere on this page to open it.</p>
-    <ul id="files"></ul>
     <div class="row">
+      <button id="demobtn" class="btn" title="A made-up four-minute fight that shows everything off">TRY THE DEMO</button>
       <label class="btn">OPEN A FILE…<input id="file" type="file" accept=".acmi,.zip,.txt" hidden></label>
-      <button id="demobtn" class="btn" title="A made-up four-minute fight that shows everything off">DEMO</button>
+      <button id="planfrom" class="btn" title="Lay out a fight of your own on the map (J)">MAKE A PLAN</button>
+      <span class="gap"></span>
       <button id="close-picker" class="btn">CLOSE</button>
     </div>
+    <input id="recfind" type="search" placeholder="FIND A RECORDING" aria-label="Find a recording" hidden>
+    <ul id="files"></ul>
+    <p class="hint">Nuclear Option saves one each flight once <b>auto-start recording</b> is on in its TACVIEW settings. You can also drop an <code>.acmi</code> file anywhere on this page.</p>
     <div class="hint" id="folders"></div>
     <h2 class="sub">MAPS &amp; NAMES</h2>
     <p class="hint" id="game-note"></p>
@@ -78,55 +85,89 @@
 
 <div id="debrief" class="panel" hidden></div>
 <div id="help" class="panel" hidden>
-  <button id="tourbtn" class="btn" title="A minute's walk round the controls">TAKE THE TOUR</button>
-  <h2>KEYS</h2>
-  <table>
-    <tr><td>Space</td><td>Play / pause</td></tr>
-    <tr><td>← →</td><td>Back / forward 10 s (Shift: 60 s)</td></tr>
-    <tr><td>[ ]</td><td>Slower / faster</td></tr>
-    <tr><td>, .</td><td>The kill before / after, 4 s ahead of it (Shift: the selected unit's kills and losses), or the buttons beside play</td></tr>
-    <tr><td>Click a unit</td><td>Select it; F follows it</td></tr>
-    <tr><td>Right-click a unit</td><td>Squadron mate (its card: MAKE WINGMAN)</td></tr>
-    <tr><td>Esc</td><td>Let go of it</td></tr>
-    <tr><td>Home</td><td>Frame the whole fight</td></tr>
-    <tr><td>C</td><td>The map grid's letters and numbers, on or off</td></tr>
-    <tr><td>N</td><td>Turn the map north (or the compass by the speed)</td></tr>
-    <tr><td>M</td><td>Next look (Shift: the one before)</td></tr>
-    <tr><td>D</td><td>Demo: the looks take turns, a new one every 5 s</td></tr>
-    <tr><td>G</td><td>Ground: contours / wireframe / picture</td></tr>
-    <tr><td>V</td><td>Heights ×1 / ×2 / ×4</td></tr>
-    <tr><td>T</td><td>Tilt on / off</td></tr>
-    <tr><td>W</td><td>Show weapons on / off</td></tr>
-    <tr><td>L</td><td>Labels on / off</td></tr>
-    <tr><td>K</td><td>Radar lock lines on / off</td></tr>
-    <tr><td>R</td><td>Roster on / off</td></tr>
-    <tr><td>U</td><td>Metric / imperial</td></tr>
-    <tr><td>Q</td><td>Debrief: every pilot's score so far (click one to select them), or its icon on the left</td></tr>
-    <tr><td>O</td><td>Open a recording</td></tr>
-    <tr><td>J</td><td>Plan: a mission or a blank map, placing units of your own (or the PLAN button)</td></tr>
-    <tr><td>H</td><td>Hide everything but the map</td></tr>
-    <tr><td>?</td><td>This list (or the ? button)</td></tr>
-    <tr><td colspan="2" style="opacity:.7;padding-top:6px">The VIEW button in the bar has the switches from C to H as buttons too.</td></tr>
-  </table>
-  <h2 style="margin-top:14px">TOOLS <span style="opacity:.6">(or the icons on the left)</span></h2>
-  <table>
-    <tr><td>Z</td><td>Select: drag a box round units to make a group (Shift adds and takes away); its card has their totals, the timeline their kills, Shift , . steps through them</td></tr>
-    <tr><td>B</td><td>The mission's briefing and objectives</td></tr>
-    <tr><td>S</td><td>Measure: click two ends, points or units</td></tr>
-    <tr><td>P</td><td>Lines: click points, Enter ends; drag a middle to bend</td></tr>
-    <tr><td>A</td><td>Axis: a big arrow of approach; bends like a line; amber or a side's colour</td></tr>
-    <tr><td>Y</td><td>Zone: drag a box for an area; reshape it by its corners, name it with a double-click inside</td></tr>
-    <tr><td>I</td><td>Range rings about the selected unit</td></tr>
-    <tr><td>E</td><td>Radar and visual ranges</td></tr>
-    <tr><td>Delete</td><td>Delete the picked line or arrow (click one of its points with its tool to pick it), or in a plan the picked unit</td></tr>
-    <tr><td>X</td><td>Clear all the drawings: press twice, the first press only asks</td></tr>
-  </table>
-  <h2 style="margin-top:14px">CAMERA</h2>
-  <label id="sens-row">Sensitivity (turning, tilting, wheel zoom)
-    <input id="sens" type="range" min="0.2" max="2" step="0.05" value="0.7"> <output id="sens-v">70%</output></label>
+  <div id="helptabs"><button data-t="replay">REPLAY</button><button data-t="plan">PLAN</button><button data-t="tools">TOOLS</button><button data-t="show">DISPLAY</button><button data-t="more">SETTINGS</button></div>
+  <section data-t="replay" hidden>
+    <p class="hint">Drag to move the map, wheel to zoom, right-drag to turn and tilt.</p>
+    <table>
+      <tr><td>Space</td><td>Play / pause</td></tr>
+      <tr><td>← →</td><td>Back / forward 10 s (Shift: 60 s)</td></tr>
+      <tr><td>[ ]</td><td>Slower / faster</td></tr>
+      <tr><td>, .</td><td>The kill before / after (Shift: only the selected unit's), or the buttons beside play</td></tr>
+      <tr><td>Click a unit</td><td>Select and follow it. Esc lets go; F follows again</td></tr>
+      <tr><td>Right-click a unit</td><td>Mark it as your squadron (its card then has MAKE WINGMAN)</td></tr>
+      <tr><td>Tab</td><td>The next squadron, followed</td></tr>
+      <tr><td>Home</td><td>Frame the whole fight</td></tr>
+      <tr><td>Q</td><td>Debrief: every pilot's score so far</td></tr>
+      <tr><td>/</td><td>Bookmark this moment, with a note</td></tr>
+      <tr><td>Page Up · Page Down</td><td>The bookmark before / after</td></tr>
+      <tr><td>O</td><td>Open a recording</td></tr>
+    </table>
+  </section>
+  <section data-t="plan" hidden>
+    <p class="hint">Place units, add a step, drag them to where they go, then PRESENT. <button id="guidebtn" class="btn">SHOW ME HOW</button></p>
+    <table>
+      <tr><td>J</td><td>Your plans, the game's missions and blank maps</td></tr>
+      <tr><td>+ PLACE</td><td>Then click the map to put a unit down</td></tr>
+      <tr><td>+ STEP</td><td>Then drag units to where they go next</td></tr>
+      <tr><td>, .</td><td>The step before / after</td></tr>
+      <tr><td>Click · Shift + drag</td><td>Pick one thing · box units and drawings together</td></tr>
+      <tr><td>Drag a unit</td><td>Move it at this step</td></tr>
+      <tr><td>Right-drag a unit</td><td>Turn it</td></tr>
+      <tr><td>Drag the ring on a route</td><td>Bend it</td></tr>
+      <tr><td>Ctrl+C · Ctrl+V</td><td>Copy and paste</td></tr>
+      <tr><td>Ctrl+Z · Ctrl+Y</td><td>Undo and redo</td></tr>
+      <tr><td>Delete</td><td>Remove what's picked</td></tr>
+      <tr><td>MORE</td><td>Flight cards, who sees what, a camera view for each step, copies and export</td></tr>
+    </table>
+  </section>
+  <section data-t="tools" hidden>
+    <p class="hint">Or the icons on the left. Esc puts a tool away.</p>
+    <table>
+      <tr><td>Z</td><td>Select: drag a box round units. Shift + drag adds, drawings too; Shift + click adds or takes away a unit</td></tr>
+      <tr><td>S</td><td>Measure: click two ends, points or units</td></tr>
+      <tr><td>P</td><td>Lines: click points, Enter ends; drag a middle to bend</td></tr>
+      <tr><td>A</td><td>Arrows: click where it starts, then where it points; drag a middle to bend</td></tr>
+      <tr><td>Y</td><td>Zones: drag an area; its corners reshape it, a double-click inside names it</td></tr>
+      <tr><td>I</td><td>Range rings about the selected unit</td></tr>
+      <tr><td>E</td><td>Radar and visual ranges</td></tr>
+      <tr><td>B</td><td>The mission's briefing and objectives</td></tr>
+      <tr><td>Click a drawing</td><td>Pick it (a zone by its edge)</td></tr>
+      <tr><td>Delete</td><td>Remove the picked drawings</td></tr>
+      <tr><td>X</td><td>Clear all the drawings: press twice</td></tr>
+      <tr><td>Ctrl+Z</td><td>Undo the last change to them</td></tr>
+    </table>
+  </section>
+  <section data-t="show" hidden>
+    <p class="hint">Most of these are buttons too, under LOOK and VIEW in the bar.</p>
+    <table>
+      <tr><td>M</td><td>Next look (Shift: the one before)</td></tr>
+      <tr><td>G</td><td>Ground: contours / wireframe / picture</td></tr>
+      <tr><td>V</td><td>Heights ×1 / ×2 / ×4</td></tr>
+      <tr><td>T</td><td>Tilt</td></tr>
+      <tr><td>N</td><td>Turn the map north</td></tr>
+      <tr><td>L</td><td>Labels</td></tr>
+      <tr><td>W</td><td>Weapons and flares</td></tr>
+      <tr><td>K</td><td>Radar lock lines</td></tr>
+      <tr><td>C</td><td>Grid letters</td></tr>
+      <tr><td>R</td><td>Unit list</td></tr>
+      <tr><td>U</td><td>Metric / imperial</td></tr>
+      <tr><td>D</td><td>The looks take turns, a new one every 5 s</td></tr>
+      <tr><td>H</td><td>Hide everything but the map</td></tr>
+    </table>
+  </section>
+  <section data-t="more" hidden>
+    <label id="sens-row">Camera sensitivity (turning, tilting, wheel zoom)
+      <input id="sens" type="range" min="0.2" max="2" step="0.05" value="0.7"> <output id="sens-v">70%</output></label>
+    <p><button id="tourbtn" class="btn" title="A minute's walk round the controls">TAKE THE TOUR</button></p>
+    <h2>SOMETHING WRONG?</h2>
+    <p class="hint">Copy the details, and paste them into a <a href="https://github.com/blankvoid/nuclear-option-after-action/issues" target="_blank" rel="noopener">report on GitHub</a> with what you were doing. They have the version, your browser and any errors: no names, files or folders.</p>
+    <p><button id="bugbtn" class="btn">COPY DETAILS</button></p>
+  </section>
+  <p class="hint foot">? opens and shuts this.</p>
 </div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="store.js"></script>
 <script src="acmi.js"></script>
 <script src="unity.js"></script>
 <script src="game.js"></script>
@@ -134,6 +175,7 @@
 <script src="emblems.js"></script>
 <script src="wire.js"></script>
 <script src="tools.js"></script>
+<script src="opening.js"></script>
 <script src="plan.js"></script>
 <script src="tour.js"></script>
 <script src="app.js"></script>

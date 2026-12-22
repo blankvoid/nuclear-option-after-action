@@ -1,0 +1,19 @@
+# A tag like v2026.12.22 packs the Windows zip and puts it on a draft release, to look
+# over and publish by hand
+name: Windows zip
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover tests
+      - run: node --test tests/plans.test.js
+      - run: python3 tools/make_release.py
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

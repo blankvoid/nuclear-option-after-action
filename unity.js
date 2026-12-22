@@ -29,7 +29,7 @@
       read: async (n, off, len) => get(n).slice(off, off + len).arrayBuffer(),
     };
   }
-  // The dev server's /game/ route (python server.py --game-files): byte ranges over HTTP
+  // The server's /game/ route (server.py): byte ranges over HTTP
   function httpSource(base, listing) {
     const names = new Set(listing.map((n) => n.toLowerCase()));
     return {

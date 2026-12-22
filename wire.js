@@ -754,7 +754,117 @@
     T.contours = t1 - t0; T.mesh = t2 - t1; T.grid = t3 - t2; T.rest = t4 - t3;
     return { interval: used };
   }
+  // The ground's lines as whole lines, for an opening to draw in (opening.js): each contour
+  // from one end to the other, not the short pieces it's traced in; or, for the wireframe,
+  // its rows and columns. For the camera as it is now. A line is { p: [u, v, height, ...]
+  // (u and v as in block()), n: points, len: grid points long, level, kind (0 thin, 1 heavy,
+  // 2 shore, 3 wireframe), c, r: its middle, as a share of what's in view }
+  function lines(map, R, m, mode) {
+    if (!R) return [];
+    const D = detail(map, R, m, 240), S = smooth(R), { step, near, cc, cr } = D, out = [];
+    const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * R.w - 0.5, toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * R.h - 0.5;
+    const add = (pts, level, kind) => {   // pts: c, r, height, ...
+      const n = pts.length / 3, p = new Float64Array(pts.length);
+      let len = 0, sc = 0, sr = 0;
+      for (let i = 0; i < n; i++) {
+        const c = pts[i * 3], r = pts[i * 3 + 1];
+        p[i * 3] = mercU(lonOf(R, m, c)); p[i * 3 + 1] = mercV(latOf(R, m, r)); p[i * 3 + 2] = pts[i * 3 + 2];
+        if (i) len += Math.hypot(c - pts[i * 3 - 3], r - pts[i * 3 - 2]);
+        sc += c; sr += r;
+      }
+      out.push({ p, n, len, level, kind, c: (sc / n - cc) / near, r: (sr / n - cr) / near });
+    };
+    const mesh = mode === 'wire', land = [], k = Math.max(1, Math.round(near / 30));
+    if (mesh) {
+      const V = inView(map, R, m, 130, detail(map, R, m, 130), 4);
+      if (V) {
+        const run = (n, at) => {
+          let pts = [];
+          const end = () => { if (pts.length > 3) add(pts, 0, 3); pts = []; };
+          for (let i = 0; i < n; i++) {
+            const [c, r] = at(i), h = R.heights[r * R.w + c];
+            if (h > 0) pts.push(c, r, h); else end();
+            if (pts.length > 72) { end(); pts.push(c, r, h); }   // (in lengths, so a row across the map doesn't start as one)
+          }
+          end();
+        };
+        for (const r of V.rs) run(V.cs.length, (i) => [V.cs[i], r]);
+        for (const c of V.cs) run(V.rs.length, (i) => [c, V.rs[i]]);
+      }
+    } else {
+      for (let r = Math.max(0, Math.floor(cr - near)); r <= Math.min(R.h - 1, cr + near); r += k)
+        for (let c = Math.max(0, Math.floor(cc - near)); c <= Math.min(R.w - 1, cc + near); c += k) { const v = S[r * R.w + c]; if (v > 0) land.push(v); }
+    }
+    const I = mesh ? 100000 : interval(land) || 100000;   // (the wireframe: only the shore)
+    const b = map.getBounds(), padC = 0.15 * (toC(b.getEast()) - toC(b.getWest())), padR = 0.15 * (toR(b.getSouth()) - toR(b.getNorth()));
+    for (let L = 0; L < RINGS.length; L++) {
+      const st = step << L, span = BLOCK * st, rIn = L ? RINGS[L - 1] * near : 0, rOut = RINGS[L] * near;
+      const c0 = Math.max(0, toC(b.getWest()) - padC, cc - rOut), c1 = Math.min(R.w - 1, toC(b.getEast()) + padC, cc + rOut);
+      const r0 = Math.max(0, toR(b.getNorth()) - padR, cr - rOut), r1 = Math.min(R.h - 1, toR(b.getSouth()) + padR, cr + rOut);
+      if (c1 <= c0 || r1 <= r0) continue;
+      const byLevel = new Map();
+      for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) {
+        const seg = block(R, S, st, I, true, bi, bj, m);
+        for (let q = 0; q < seg.length; q += 10) {
+          const d = Math.hypot((seg[q] + seg[q + 2]) / 2 - cc, (seg[q + 1] + seg[q + 3]) / 2 - cr);
+          if (d < rIn || d >= rOut) continue;
+          let l = byLevel.get(seg[q + 4]);
+          if (!l) byLevel.set(seg[q + 4], l = { kind: seg[q + 5], s: [] });
+          l.s.push(seg[q], seg[q + 1], seg[q + 2], seg[q + 3]);
+        }
+      }
+      // join the pieces that share an end
+      const key = (c, r) => Math.round(c * 64) * 1048576 + Math.round(r * 64);
+      for (const [level, { kind, s }] of byLevel) {
+        const n = s.length / 4, ends = new Map(), used = new Uint8Array(n);
+        for (let i = 0; i < n; i++) for (const e of [0, 2]) { const kk = key(s[i * 4 + e], s[i * 4 + e + 1]), l = ends.get(kk); if (l) l.push(i); else ends.set(kk, [i]); }
+        const next = (c, r) => { const l = ends.get(key(c, r)); if (l) for (const i of l) if (!used[i]) return i; return -1; };
+        const walk = (i, c, r) => {   // on from (c, r), an end of piece i
+          const pts = [];
+          for (;;) {
+            used[i] = 1;
+            const near0 = key(s[i * 4], s[i * 4 + 1]) === key(c, r);
+            c = s[i * 4 + (near0 ? 2 : 0)]; r = s[i * 4 + (near0 ? 3 : 1)];
+            pts.push([c, r]);
+            i = next(c, r);
+            if (i < 0) return pts;
+          }
+        };
+        for (let i = 0; i < n; i++) {
+          if (used[i]) continue;
+          const c = s[i * 4], r = s[i * 4 + 1], on = walk(i, c, r), j = next(c, r), back = j < 0 ? [] : walk(j, c, r);
+          const pts = [];
+          for (const [x, y] of back.reverse()) pts.push(x, y, level);
+          pts.push(c, r, level);
+          for (const [x, y] of on) pts.push(x, y, level);
+          add(pts, level, kind);
+        }
+      }
+    }
+    return out;
+  }
+  // Puts a share k (0 to 1) of a line on a path, for the camera now: heights no higher than
+  // cap, times E. Returns where the pen is
+  function pen(map) {
+    const T = map.transform, M = T && T._pixelMatrix3D, ws = T && T.worldSize, P = M && ws ? null : projector(map);
+    const at = (u, v, z) => {
+      if (P) { const q = P(u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI, z); return q[2] ? q : null; }
+      const x = u * ws, y = v * ws, w = M[3] * x + M[7] * y + M[11] * z + M[15];
+      return w > 0 ? [(M[0] * x + M[4] * y + M[8] * z + M[12]) / w, (M[1] * x + M[5] * y + M[9] * z + M[13]) / w] : null;
+    };
+    return (path, l, k, E, cap = Infinity) => {
+      const p = l.p, end = Math.min(1, k) * (l.n - 1), last = Math.floor(end);
+      let on = false, tip = null;
+      const to = (q) => { if (!q) { on = false; return; } if (on) path.lineTo(q[0], q[1]); else path.moveTo(q[0], q[1]); on = true; tip = q; };
+      for (let i = 0; i <= last; i++) to(at(p[i * 3], p[i * 3 + 1], Math.min(cap, p[i * 3 + 2]) * E));
+      if (last < l.n - 1 && end > last) {
+        const f = end - last, i = last * 3;
+        to(at(p[i] + (p[i + 3] - p[i]) * f, p[i + 1] + (p[i + 4] - p[i + 1]) * f, Math.min(cap, p[i + 2] + (p[i + 5] - p[i + 2]) * f) * E));
+      }
+      return tip;
+    };
+  }
   const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, heightAt, draw, gridRef, DEG, timing };
+  window.Wire = { projector, heightAt, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
 })();

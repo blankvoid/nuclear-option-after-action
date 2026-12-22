@@ -80,7 +80,8 @@
   // recording (a zip has to arrive whole to be opened, so it goes to load()).
   async function loadStream(response, onProgress) {
     const total = +response.headers.get('Content-Length') || 0;
-    const reader = response.body.getReader();
+    const reader = response.body.getReader(), told = onProgress;
+    if (told) onProgress = (f) => { try { told(f); } catch (e) { reader.cancel().catch(() => {}); throw e; } };   // (it can call the reading off)
     const first = await reader.read();
     if (first.done) throw new Error('The recording is empty');
     const head = first.value;

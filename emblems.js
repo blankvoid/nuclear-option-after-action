@@ -44,7 +44,7 @@
       m.paths.map((d) => '<path d="' + esc(d) + '"/>').join('') + '</svg>';
   }
   window.Emblems = {
-    load, html, has: (k) => !!marks[k],
+    load, html, mark: (k) => marks[k] || null, has: (k) => !!marks[k],
     name: (k) => NAMES[k] || '', short: (k) => SHORT[k] || '',
     ofSide: (side) => OF_SIDE[side] || null,
     // run f once the marks are in (straight away if they are)

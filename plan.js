@@ -71,12 +71,14 @@
   function linesKey(p) { return 'lines.plan:' + p.id; }
   function oldLines(p) {
     const was = 'lines.' + titleFor(p) + '@' + p.created, v = app.store.get(was, null);
-    if (Array.isArray(v) && !app.store.get(linesKey(p), null)) { app.store.set(linesKey(p), v); try { localStorage.removeItem('aar.' + was); } catch (e) { /* nothing kept */ } }
+    if (Array.isArray(v) && !app.store.get(linesKey(p), null)) { app.store.set(linesKey(p), v); app.store.del(was); }
   }
   function save(now) {
     if (!plan) return;
+    changed();
     clearTimeout(saveTimer);
     const go = () => {
+      saveTimer = 0;
       plan.modified = new Date().toISOString();
       app.store.set('plan.' + plan.id, plan);
       const list = index().filter((x) => x.id !== plan.id);
@@ -88,10 +90,12 @@
     if (now) go(); else saveTimer = setTimeout(go, 400);
   }
   function remove(id) {
-    try { localStorage.removeItem('aar.plan.' + id); } catch (e) { /* nothing kept */ }
+    app.store.del('plan.' + id); app.store.del('lines.plan:' + id);
     app.store.set('plans', index().filter((x) => x.id !== id));
-    const f = disk && disk.files[id];
-    if (f) { delete disk.files[id]; post('api/plan/delete?file=' + encodeURIComponent(f), {}); }
+    if (disk) writing = writing.then(async () => {   // (after any save still on its way, which would bring it back)
+      const f = disk && disk.files[id];
+      if (f) { delete disk.files[id]; await post('api/plan/delete?file=' + encodeURIComponent(f), {}); }
+    });
   }
 
   // ---------- plans as files: plans/ ----------
@@ -101,11 +105,11 @@
   // there is without the server. Deleted ones go to plans/deleted/. The demos, in
   // plans/demos/, are never written: opening one starts a plan of your own from it
   let disk = null;   // { files: { id: file name }, list, demos }, once the server has said
-  let diskTimer = 0, diskWarned = false;
+  let diskTimer = 0, diskBad = false, warnedAt = -1e9;   // diskBad: the last save to a file didn't go through
   const fileText = (p) => JSON.stringify(Object.assign({ app: 'After Action plan' }, p, { lines: app.store.get(linesKey(p), []) }));
-  async function post(url, body) {
+  async function post(url, body, last) {   // last: the page is closing, and it's to go through all the same
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+      const r = await fetch(url, { method: 'POST', keepalive: !!last, headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
       return { status: r.status, body: await r.json().catch(() => ({})) };
     } catch (e) { return { status: 0, body: {} }; }
   }
@@ -120,55 +124,114 @@
     } catch (e) { disk = null; }
     return disk;
   }
-  // a name for a plan's file, from its title, not one another plan has
-  // its file: named after its title, and renamed with it
+  // its file: named after its title (in any alphabet), not a name another plan has, and
+  // renamed with it
+  const fileName = (s) => [...String(s || 'plan').normalize('NFC').replace(/[^\p{L}\p{N}_\- .,'()&]+/gu, '_').replace(/^[ .]+/, '')].slice(0, 60).join('').trim() || 'plan';
   function fileFor(p) {
-    const base = (String(p.title || 'plan').replace(/[^\w\- .,'()&]+/g, '_').replace(/^[ .]+/, '').slice(0, 60).trim() || 'plan');
+    const n0 = fileName(p.title), base = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n0) ? n0 + '_' : n0;   // (names Windows keeps for itself)
     const had = disk.files[p.id];
     if (had && new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( \\d+)?\\.plan\\.json$', 'i').test(had)) return had;   // (still its title's)
     const taken = new Set(Object.entries(disk.files).filter(([k]) => k !== p.id).map(([, f]) => f.toLowerCase()));
     for (let n = 1; ; n++) { const f = base + (n > 1 ? ' ' + n : '') + '.plan.json'; if (!taken.has(f.toLowerCase())) return f; }
   }
-  async function writeDisk(p) {
+  // One at a time, in the order they were asked for, each as the plan stood when asked
+  let writing = Promise.resolve();
+  function writeDisk(p, last) {
+    if (!disk) return Promise.resolve(false);
+    const as = { id: p.id, title: p.title }, text = fileText(p);
+    if (last) return put(as, text, true);   // (the page is closing: no waiting)
+    return (writing = writing.then(() => put(as, text)));
+  }
+  async function put(p, text, last) {
     if (!disk) return false;
     for (let tries = 0; tries < 5; tries++) {
       const f = fileFor(p), was = disk.files[p.id];
-      const r = await post('api/plan?file=' + encodeURIComponent(f) + (was && was !== f ? '&was=' + encodeURIComponent(was) : ''), fileText(p));
-      if (r.status === 200) { disk.files[p.id] = f; markHadFile([p.id]); return true; }
+      const r = await post('api/plan?file=' + encodeURIComponent(f) + (was && was !== f ? '&was=' + encodeURIComponent(was) : ''), text, last);
+      if (r.status === 200) { disk.files[p.id] = f; markHadFile([p.id]); if (diskBad) { diskBad = false; mark(); } return true; }
       if (r.status === 409) { disk.files['?' + f] = f; continue; }   // (a plan of that name the list didn't have: another name)
       break;
     }
-    if (!diskWarned) { diskWarned = true; app.say('COULDN\'T SAVE TO plans/: KEPT IN THIS BROWSER FOR NOW'); }
+    diskBad = true; mark();   // (by the plan's title, for as long as it's so)
+    if (performance.now() - warnedAt > 60000) { warnedAt = performance.now(); app.say('COULDN\'T SAVE TO plans/: KEPT IN THIS BROWSER FOR NOW'); }
     return false;
   }
   function toDisk() {
     if (!disk || !plan) return;
     clearTimeout(diskTimer);
     const p = plan;
-    diskTimer = setTimeout(() => { if (plan === p) writeDisk(p); }, 700);
+    diskTimer = setTimeout(() => { diskTimer = 0; if (plan === p) writeDisk(p); }, 700);
+  }
+  // now, not in a moment: the plan's being left, or the page closed
+  function flush(last) {
+    if (saveTimer) save(true);
+    if (diskTimer) { clearTimeout(diskTimer); diskTimer = 0; if (plan) writeDisk(plan, last); }
   }
   // plans kept only in this browser (from before plans/, or made without the server): to files
   async function moveToDisk() {
     if (!disk) return;
-    const had = hadFile(), gone = new Set(index().filter((x) => had.has(x.id) && !disk.files[x.id]).map((x) => x.id));
-    if (gone.size) app.store.set('plans', index().filter((x) => !gone.has(x.id)));   // its file's gone: off this browser's list too (its copy is kept)
+    const had = hadFile(), at = new Map(disk.list.map((p) => [p.id, String(p.modified || '')]));
     for (const x of index()) {
-      if (disk.files[x.id] || had.has(x.id)) continue;
+      // one whose file has gone isn't written back unasked: it's listed apart (see lost).
+      // One whose file is behind the browser's copy (the page closed on it) is
+      if ((had.has(x.id) && !disk.files[x.id]) || (plan && plan.id === x.id) || (disk.files[x.id] && at.get(x.id) >= String(x.modified || ''))) continue;
       const p = app.store.get('plan.' + x.id, null);
       if (p && Array.isArray(p.tokens) && p.map) { oldLines(p); await writeDisk(p); }
     }
   }
+  // Plans whose files have gone from plans/ (deleted or moved there; or this is a newer
+  // After Action whose plans/ is still empty), with this browser's copies: to put back or not
+  function lost() {
+    if (!disk) return [];
+    const had = hadFile(), known = new Map(index().map((x) => [x.id, x]));
+    for (const k of app.store.names()) {   // (and those an older version took off the list)
+      const id = /^plan\.(.+)$/.exec(k) && k.slice(5);
+      if (!id || known.has(id) || disk.files[id]) continue;
+      const p = app.store.get(k, null);
+      if (p && Array.isArray(p.tokens) && p.map) known.set(id, { id, title: String(p.title || 'plan'), map: p.map, modified: p.modified, n: p.tokens.length, side: p.side });
+    }
+    return [...known.values()].filter((x) => !disk.files[x.id] && had.has(x.id));
+  }
+  async function putBack(ids) {
+    let n = 0;
+    for (const id of ids) {
+      const p = app.store.get('plan.' + id, null);
+      if (p && await writeDisk(p)) { n++; if (!index().some((x) => x.id === id)) app.store.set('plans', index().concat([{ id, title: p.title, map: p.map, mission: p.mission || '', modified: p.modified, n: p.tokens.length }])); }
+    }
+    app.say(n + (n === 1 ? ' PLAN' : ' PLANS') + ' BACK IN plans/');
+  }
   // one of your plans: the file, or the browser's copy if that's later (saved while the server was away)
-  async function openSaved(id) {
+  async function readSaved(id) {
     const mine = app.store.get('plan.' + id, null), f = disk && disk.files[id];
     if (f) {
       try {
         const r = await fetch('plans/' + encodeURIComponent(f), { cache: 'no-store' });
         const p = r.ok ? await r.json() : null;
-        if (p && (!mine || String(p.modified || '') >= String(mine.modified || ''))) { await importPlan(p, f, true); return; }
+        if (p && (!mine || String(p.modified || '') >= String(mine.modified || ''))) return p;
       } catch (e) { /* the browser's copy, then */ }
     }
-    if (mine) openPlan(mine);
+    return mine;
+  }
+  async function openSaved(id) { const p = await readSaved(id); if (p) await importPlan(p, p.title, true); }
+  // A copy of a plan (the open one, or one from the list), its drawings with it, opened as
+  // a plan of its own: to brief the other side, say. The open one's copy opens at its step
+  async function duplicate(id) {
+    const open = plan && plan.id === id;
+    if (open) { save(true); if (disk) await writeDisk(plan); }
+    const p = open ? plan : await readSaved(id);
+    if (!p) { app.say('COULDN\'T READ THAT PLAN'); return; }
+    if (!open && !Array.isArray(p.lines)) oldLines(p);
+    const q = JSON.parse(JSON.stringify(p));
+    q.lines = !open && Array.isArray(p.lines) ? q.lines : app.store.get(linesKey(p), []);
+    q.id = newId(); q.created = new Date().toISOString(); delete q.modified;
+    q.title = copyTitle(p.title);
+    if (open) stepOf[q.id] = cur();
+    await importPlan(q, q.title, true);
+    app.say('NOW IN THE COPY: ' + q.title.toUpperCase());
+  }
+  function copyTitle(t) {
+    const taken = new Set(index().concat(disk ? disk.list : []).map((x) => String(x.title).toLowerCase()));
+    const base = String(t || 'plan').replace(/ copy( \d+)?$/i, '').slice(0, 50);   // (the title's field holds 60)
+    for (let n = 1; ; n++) { const c = base + ' copy' + (n > 1 ? ' ' + n : ''); if (!taken.has(c.toLowerCase())) return c; }
   }
   async function openDemo(name) {
     let p;
@@ -176,6 +239,60 @@
     catch (e) { app.say('COULDN\'T READ plans/demos/' + name); return; }
     p.id = newId(); p.created = new Date().toISOString(); delete p.modified;   // a plan of your own, the demo left as it is
     await importPlan(p, name);
+  }
+  // ---------- undo and redo ----------
+  // The plan and its drawings as they stood before each change, for this visit: Ctrl+Z
+  // goes back one, Ctrl+Y (or Ctrl+Shift+Z) on again, each showing the step it was made
+  // at. Everything done in one go is one change, and so is a title typed without a break
+  const UNDOS = 100;
+  let past = [], ahead = [], kept = null, pend = 0, pendAt = 0, typing = '';   // kept: how it stands now (null: no plan opened yet)
+  const shot = () => JSON.stringify([Object.assign({}, plan, { modified: undefined }), app.store.get(linesKey(plan), [])]);
+  function changed() {
+    if (!plan || kept === null || pend) return;
+    pendAt = cur(); pend = setTimeout(note, 0);
+  }
+  function note() {
+    clearTimeout(pend); pend = 0;
+    if (!plan || kept === null) return;
+    const s = shot();
+    if (s === kept) return;
+    const a = document.activeElement, field = a && ['pl-title', 'pl-steptitle', 'pl-phase'].includes(a.id) ? a.id + cur() : '';
+    if (!field || field !== typing) { past.push({ s: kept, before: pendAt, after: cur() }); if (past.length > UNDOS) past.shift(); }
+    typing = field; ahead = []; kept = s;
+    markUndo();
+  }
+  // from here on (a plan opened; or changed by the app itself, not by you)
+  function settle(fresh) {
+    clearTimeout(pend); pend = 0; typing = '';
+    if (fresh) { past = []; ahead = []; }
+    kept = plan ? shot() : null;
+    markUndo();
+  }
+  function undo(redo) {
+    if (!plan || presenting || drag || turning || bendDrag) return;
+    if (pend) note();
+    const from = redo ? ahead : past, to = redo ? past : ahead, h = from.pop();
+    if (!h) { app.say('NOTHING TO ' + (redo ? 'REDO' : 'UNDO')); return; }
+    to.push({ s: kept, before: h.before, after: h.after });
+    cancelAnimationFrame(glide); heading = -1; app.setPlaying(false);
+    // what's picked stays picked, if it's still there
+    const ids = new Set(pickedAll().map((t) => t.id)), [p, lines] = JSON.parse(h.s);
+    for (const k of Object.keys(plan)) delete plan[k];
+    Object.assign(plan, p);
+    app.store.set(linesKey(plan), lines);
+    const still = plan.tokens.filter((t) => ids.has(t.id));
+    app.state.selected = still.length === 1 ? { planTok: still[0] } : null;
+    app.state.group = still.length > 1 ? still.map((t) => ({ planTok: t })) : [];
+    app.seek(Math.min(redo ? h.after : h.before, plan.steps.length - 1) * STEP);
+    rebuild();
+    settle();
+    $('pl-title').value = plan.title; $('pl-for').value = plan.side || '';
+    lastStep = -1; sync(true);
+    app.say(redo ? 'REDONE' : 'UNDONE · CTRL+Y PUTS IT BACK');
+  }
+  function markUndo() {
+    if (!$('pl-undo')) return;
+    $('pl-undo').disabled = !past.length; $('pl-redo').disabled = !ahead.length;
   }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -228,12 +345,12 @@
     save();
   }
   // a unit's, or with none picked a drawn line's, last step: here, or not
-  function lastTarget() { const tk = picked(); if (tk) return { it: tk, unit: true }; const L = Tools.touched(); return L ? { it: L, unit: false } : null; }
-  function toggleLast() {
-    const x = lastTarget(); if (!x) return;
-    const id = plan.steps[cur()].id;
-    if (x.it.until === id) delete x.it.until; else x.it.until = id;
-    if (x.unit) rebuild(); else Tools.saveLines();
+  function toggleLast() {   // all that's picked, units and drawings
+    const units = pickedAll(), ls = Tools.picked(), all = units.concat(ls); if (!all.length) return;
+    const id = plan.steps[cur()].id, on = all.every((x) => x.until === id);
+    for (const x of all) { if (on) delete x.until; else x.until = id; }
+    if (ls.length) Tools.saveLines();
+    if (units.length) rebuild();
     sync(true);
   }
   // where a token stands at step i (null before its first)
@@ -286,7 +403,8 @@
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
-    const to = i * STEP, from = app.state.t;
+    const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
+    if (presenting) camTo(viewFor(i, on), smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : Opening.on() ? 1 : 700);   // (an opening starts from there)
     const arrive = () => { heading = -1; app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     const t0 = performance.now(), dur = glideFor(from, to);
@@ -322,6 +440,41 @@
       most = Math.max(most, px);
     }
     return Math.min(GLIDE_MAX, Math.max(2200, 2 * most / SCREEN_SPEED * 1000));
+  }
+  // A step's own view (st.view): the camera, kept with SET VIEW. Presenting, stepping on
+  // to it takes the camera there as the units move; a step without one leaves the camera
+  // be, and stepping back or jumping shows the view in force there. Following a squadron,
+  // the camera stays with it
+  function setView() {
+    const m = app.map, c = m.getCenter(), box = m.getContainer();
+    plan.steps[cur()].view = { c: [+c.lng.toFixed(6), +c.lat.toFixed(6)], z: +m.getZoom().toFixed(3), p: +m.getPitch().toFixed(1), b: +m.getBearing().toFixed(1), w: box.clientWidth, h: box.clientHeight };
+    save(); sync(true);
+    app.say('STEP ' + (cur() + 1) + ' OPENS ON THIS VIEW WHEN PRESENTED');
+  }
+  let camJob = 0;
+  function stopCam() { cancelAnimationFrame(camJob); app.state.gliding = false; }
+  function viewFor(i, on) {
+    if (on) return plan.steps[i].view;
+    for (let j = i; j >= 0; j--) if (plan.steps[j].view) return plan.steps[j].view;
+    return null;
+  }
+  function camTo(v, dur) {
+    stopCam();
+    if (!v || app.state.follow) return;
+    const m = app.map, box = m.getContainer(), a = m.getCenter(), z0 = m.getZoom(), p0 = m.getPitch(), b0 = m.getBearing();
+    // on a screen of another size, as much of the map as was seen
+    const z1 = v.z + (v.w && v.h ? Math.log2(Math.min(box.clientWidth / v.w, box.clientHeight / v.h)) : 0), turn = ((v.b - b0 + 540) % 360) - 180;
+    const free = m.getCenterClampedToGround && !m.getCenterClampedToGround(), e0 = free ? m.getCenterElevation() : 0, e1 = app.groundZ(v.c[0], v.c[1]);
+    const scale = Math.pow(2, z1 - z0), base = z1 > z0 ? Math.min(2, scale) : Math.max(0.5, scale), t0 = performance.now();
+    app.state.gliding = true;
+    const go = (now) => {
+      const f = Math.max(0, Math.min(1, (now - t0) / dur)), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2, k = e * Math.pow(base, 1 - e);
+      const to = { center: [a.lng + (v.c[0] - a.lng) * k, a.lat + (v.c[1] - a.lat) * k], zoom: z0 + (z1 - z0) * e, pitch: p0 + (v.p - p0) * e, bearing: b0 + turn * e };
+      if (free) to.elevation = e0 + (e1 - e0) * e;
+      m.jumpTo(to);
+      if (f < 1) camJob = requestAnimationFrame(go); else app.state.gliding = false;
+    };
+    camJob = requestAnimationFrame(go);
   }
   function addStep() {
     const i = cur();
@@ -390,6 +543,45 @@
   // A mission's own title, so the briefing finds its objectives; else the plan's
   function titleFor(p) { return p.mission || p.title; }
 
+  // ---------- who sees what ----------
+  // A unit or drawing can be kept to one side's briefing, or to the planner (it.see: a
+  // faction, or 'none'). It's in the plan while you plan, tagged; presented (or saved as a
+  // picture) it's there only for the side the plan is for. For ALL SIDES, only what
+  // everyone sees
+  const SEES = [['', 'SEEN BY ALL'], ['Boscali', 'BDF ONLY'], ['Primeva', 'PALA ONLY'], ['none', 'PLANNER ONLY']];
+  let audience = false;   // the plan shown as its audience sees it, for a picture
+  const hidden_ = (it) => !!it.see && it.see !== plan.side;   // kept from the briefing as it's set now
+  const hides = (it) => !!plan && (presenting || audience) && hidden_(it);
+  const anyHidden = () => plan.tokens.some(hidden_);
+  async function asSeen(f) {
+    if (!plan || presenting) return f();
+    audience = true;
+    if (anyHidden()) rebuild();
+    try { return await f(); } finally { audience = false; if (plan && anyHidden()) rebuild(); }
+  }
+  function drawTags(env) {
+    const { ctx, P } = env, dim = (env.look.ui && env.look.ui.hi) || '#fff', bg = (env.look.ui && env.look.ui.bg) || '#000';
+    const tag = (see, p, dy) => {
+      if (!p[2]) return;
+      const s = SEES.find((x) => x[0] === see);
+      if (s) { ctx.strokeText(s[1], p[0], p[1] + dy); ctx.fillText(s[1], p[0], p[1] + dy); }
+    };
+    ctx.save();
+    ctx.font = '600 10px ' + ((env.look.ui && env.look.ui.font) || 'monospace'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.fillStyle = dim; ctx.globalAlpha = 0.85;
+    for (const o of app.state.rec.objects) {
+      if (!o.planTok || !o.planTok.see) continue;
+      const s = ACMI.stateAt(o, app.state.t);
+      if (s) tag(o.planTok.see, P(s.lon, s.lat, env.unitZ(o, s)), 20);
+    }
+    for (const L of Tools.lines()) {
+      if (!L.see || !Tools.seen(L)) continue;
+      const n = L.kind === 'zone' && L.shape !== 'circle' ? L.pts.length : 1, lon = L.pts.slice(0, n).reduce((a, q) => a + q[0], 0) / n, lat = L.pts.slice(0, n).reduce((a, q) => a + q[1], 0) / n;
+      tag(L.see, P(lon, lat, app.groundZ(lon, lat)), L.kind === 'axis' ? 32 : 0);
+    }
+    ctx.restore();
+  }
+
   // The plan as a recording: a frame for each step, a minute apart, everything where the
   // plan puts it at that step (so playing it moves the units from step to step)
   function toRecording(p) {
@@ -411,7 +603,7 @@
     };
     p.steps.forEach((st, si) => {
       p.tokens.forEach((tk, i) => {
-        const at = poseAt(tk, si);
+        const at = !hides(tk) && poseAt(tk, si);
         if (!at || si > untilIdx(tk)) return;
         const ty = typeOf(tk.type), id = (i + 1).toString(16), [alt, agl] = altOf(tk, at, si);
         put(si * STEP, id + ',T=' + at.lon.toFixed(7) + '|' + at.lat.toFixed(7) + '|' + alt.toFixed(1) + '|0|0|' + (at.hdg || 0) +
@@ -451,8 +643,10 @@
   async function openPlan(p) {
     if (plan) {   // the one open, kept before changing to another
       stepOf[plan.id] = Math.round(app.state.t / STEP);
-      save(true); cancelAnimationFrame(glide); heading = -1; present(false);
+      save(true); flush(); cancelAnimationFrame(glide); heading = -1; present(false);
     }
+    kept = null;   // (nothing to undo until it's open)
+    app.store.set('lastPlan', { id: p.id, step: 0 }); history.replaceState(null, '', location.pathname);   // (the page opens here next time)
     plan = normalise(p); placing = false; lastSel = undefined;
     if (Array.isArray(p.lines)) { app.store.set(linesKey(p), p.lines); delete p.lines; }   // (an imported plan's drawings)
     else oldLines(p);
@@ -461,30 +655,62 @@
     document.body.classList.toggle('stepped', p.steps.length > 1);
     $('planpick').hidden = true;
     await app.openRec(toRecording(p), 'plan:' + p.id, { plan: true });
+    if (plan !== p) return;   // (something else was opened meanwhile)
     const back = stepOf[p.id];
     if (back > 0 && back < plan.steps.length) { app.seek(back * STEP); sync(true); }
     panel();
+    settle(true);
   }
-  function rebuild() {
+  function rebuild() { redraw(); save(); }
+  function redraw() {
     if (!plan) return;
     document.body.classList.toggle('stepped', plan.steps.length > 1);
     const sel = app.state.selected && app.state.selected.planTok;
     const group = sel ? null : (app.state.group || []).map((o) => o.planTok).filter(Boolean);
     app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, group, t: app.state.t });
-    save();
+  }
+  // The same plan open in another tab, and changed there: taken in here too, so neither
+  // tab saves over the other's work. (Mid-drag, once that's done.) It can be undone
+  let hearing = 0;
+  function heard(e) {
+    if (!plan || !e.key || (e.key !== 'aar.plan.' + plan.id && e.key !== 'aar.' + linesKey(plan))) return;
+    clearTimeout(hearing);
+    if (e.key === 'aar.plan.' + plan.id && e.newValue === null) { leave(false, true); app.say('THAT PLAN WAS DELETED IN ANOTHER TAB'); return; }
+    hearing = setTimeout(takeIn, 50);
+  }
+  function takeIn() {
+    if (!plan) return;
+    if (drag || turning || bendDrag) { hearing = setTimeout(takeIn, 300); return; }
+    if (pend) note();
+    const p = app.store.get('plan.' + plan.id, null);
+    if (!p || !Array.isArray(p.tokens)) return;
+    clearTimeout(saveTimer); saveTimer = 0;
+    pendAt = cur();
+    const ids = new Set(pickedAll().map((t) => t.id));
+    for (const k of Object.keys(plan)) delete plan[k];
+    Object.assign(plan, normalise(p));
+    const still = plan.tokens.filter((t) => ids.has(t.id));
+    app.state.selected = still.length === 1 ? { planTok: still[0] } : null;
+    app.state.group = still.length > 1 ? still.map((t) => ({ planTok: t })) : [];
+    app.seek(Math.min(pendAt, plan.steps.length - 1) * STEP);
+    redraw(); note();
+    if (document.activeElement !== $('pl-title')) $('pl-title').value = plan.title;
+    $('pl-for').value = plan.side || '';
+    lastStep = -1; sync(true);
   }
   // quietly: a recording is being opened instead, so nothing else to show
-  function leave(quietly) {
+  // (drop: it's gone, so it isn't saved)
+  function leave(quietly, drop) {
     if (!plan) return;
-    save(true);
+    if (drop) { clearTimeout(saveTimer); clearTimeout(diskTimer); saveTimer = diskTimer = 0; } else { save(true); flush(); }
     cancelAnimationFrame(glide); heading = -1;
     present(false);
-    plan = null; placing = false;
+    plan = null; placing = false; settle(true);
     document.body.classList.remove('planning', 'stepped');
-    $('planpanel').hidden = true; $('plcaption').hidden = true;
-    if (quietly !== true) app.closePlan();
+    $('planpanel').hidden = true; $('plcaption').hidden = true; $('plcard').hidden = true;
+    if (quietly !== true) { app.store.set('lastPlan', null); app.closePlan(); }
   }
-  function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || flies(t.type))) rebuild(); }
+  function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || flies(t.type))) { if (pend) note(); rebuild(); if (kept !== null) settle(); } }   // (heights worked out from the ground: not a change of yours)
 
   // ---------- the panel ----------
   function panel() {
@@ -500,25 +726,36 @@
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
       '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
-      '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
-      '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
-      '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
-      '<div class="row"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
+      '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
+      '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
+      '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
+      '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button></div>' +
+      '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
+      '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
+      '<span class="gap"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
+      '<div class="row many"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
       '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div></div>' +
       '<div class="panel box" id="pl-unit"><div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
-      '<span class="sides">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
-      '<select id="pl-type" title="The unit\'s type">' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
+      '<span class="sides ed">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
+      '<select id="pl-type" class="ed" title="The unit\'s type (a group: all of them)"><option value="" hidden>MIXED TYPES</option>' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
         opts.filter((o) => groupOf(o) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
-      '<label title="Height above the ground">HGT <input id="pl-agl" type="number" min="0" max="20000" step="100"> M</label>' +
-      '<label title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
-      '<button id="pl-ccw" title="Turn left 15°">⟲</button><button id="pl-cw" title="Turn right 15°">⟳</button>' +
-      '<input id="pl-label" maxlength="24" placeholder="CALLSIGN" title="A name to show on it">' +
-      '<button id="pl-last" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button>' +
-      '<button id="pl-del" title="Remove the picked unit (Delete)">DELETE</button></div>' +
-      '<div class="hint" id="pl-hint"></div></div>';
+      '<label class="ed" title="Height above the ground at this step (a group: all that fly). +600 or -200 raises or lowers each by that much, from its own height; so do the up and down arrows, by 100">HGT <input id="pl-agl" type="text" inputmode="numeric" maxlength="6"> M</label>' +
+      '<label class="ed solo" title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
+      '<button id="pl-ccw" class="ed solo" title="Turn left 15°">⟲</button><button id="pl-cw" class="ed solo" title="Turn right 15°">⟳</button>' +
+      '<input id="pl-label" class="one" maxlength="24" placeholder="CALLSIGN" title="A name to show on it (a group: one name, and each gets a number after it)">' +
+      '<button id="pl-del" class="any" title="Remove the picked unit, or group (Delete)">DELETE</button></div>' +
+      '<div class="row xtra any"><select id="pl-see" title="Who sees the picked unit, group or drawing when the plan is presented: everyone, one side\'s briefing, or only you while planning">' + SEES.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('') + '</select>' +
+      '<button id="pl-card" title="The picked squadron\'s (or unit\'s) flight card: its waypoints, distances, headings and times">FLIGHT CARD</button>' +
+      '<button id="pl-last" class="many" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button></div>' +
+      '<div class="hint" id="pl-hint"></div></div>' +
+      '<div class="panel box" id="pl-guide" hidden></div>';
+    el.classList.toggle('more', !!app.store.get('planMore', false)); $('pl-more').classList.toggle('on', el.classList.contains('more'));
+    $('pl-more').onclick = () => { $('pl-more').blur(); const on = el.classList.toggle('more'); $('pl-more').classList.toggle('on', on); app.store.set('planMore', on); };
+    guideSig = '';
     $('pl-title').value = plan.title;
     $('pl-title').oninput = () => { plan.title = $('pl-title').value; save(); };
     $('pl-export').onclick = exportPlan;
+    $('pl-dup').onclick = () => { $('pl-dup').blur(); duplicate(plan.id); };
     $('pl-exit').onclick = () => leave();
     $('pl-place').onclick = () => {   // placing puts away a drawing tool, so the next click places
       placing = !placing;
@@ -527,13 +764,28 @@
     };
     el.querySelector('.sides').onclick = (e) => { const b = e.target.closest('button'); if (b) edit({ side: b.dataset.side }); };
     $('pl-type').onchange = () => edit({ type: $('pl-type').value });
-    $('pl-agl').onchange = () => edit({ agl: Math.max(0, +$('pl-agl').value || 0) });
+    $('pl-agl').onchange = () => {   // a height, or (+600, -200) how much higher or lower
+      const v = $('pl-agl').value.replace(/[\s,]/g, '').replace(/^[−–]/, '-');
+      if (/^[+-]\d+$/.test(v)) climb(+v);
+      else if (/^\d+(\.\d+)?$/.test(v)) edit({ agl: Math.min(TOP, Math.round(+v)) });
+      else sync(true);   // (not a height: as it was)
+    };
+    $('pl-agl').addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); climb(e.key === 'ArrowUp' ? 100 : -100); } });
     $('pl-hdg').onchange = () => edit({ hdg: ((Math.round(+$('pl-hdg').value || 0) % 360) + 360) % 360 });
     $('pl-ccw').onclick = () => turn(-15);
     $('pl-cw').onclick = () => turn(15);
-    $('pl-label').onchange = () => edit({ label: $('pl-label').value.trim() });
-    $('pl-del').onclick = del;
+    $('pl-label').onchange = () => { const v = $('pl-label').value.trim(); if (!picked() && pickedAll().length) nameAll(v); else edit({ label: v }); };
+    $('pl-del').onclick = () => { if (pickedAll().length) del(); else if (Tools.dropPicked()) app.say('DRAWING DELETED · CTRL+Z BRINGS IT BACK'); };
     $('pl-last').onclick = toggleLast;
+    $('pl-see').onchange = () => {
+      const v = $('pl-see').value || undefined, ls = Tools.picked();
+      $('pl-see').blur();
+      if (ls.length) { for (const L of ls) L.see = v; Tools.saveLines(); }
+      if (pickedAll().length) edit({ see: v });
+    };
+    $('pl-card').onclick = () => { $('pl-card').blur(); cardOpen = !cardOpen; cardSig = ''; card(); };
+    $('pl-view').onclick = () => { $('pl-view').blur(); setView(); };
+    $('pl-noview').onclick = () => { delete plan.steps[cur()].view; save(); sync(true); };
     $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
     $('pl-for').value = plan.side || '';
     $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); sync(true); };
@@ -541,26 +793,72 @@
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
     $('pl-delstep').onclick = delStep;
+    $('pl-undo').onclick = () => { $('pl-undo').blur(); undo(); };
+    $('pl-redo').onclick = () => { $('pl-redo').blur(); undo(true); };
     $('pl-steptitle').oninput = () => { plan.steps[cur()].title = $('pl-steptitle').value; app.state.rec.steps[cur()].title = plan.steps[cur()].title; save(); caption(); };
     // the phase: kept as typed; the timeline's marks are redrawn once it's done
     $('pl-phase').oninput = () => { const v = $('pl-phase').value.trim(); if (v) plan.steps[cur()].phase = v; else delete plan.steps[cur()].phase; save(); caption(); };
     $('pl-phase').onchange = () => { $('pl-phase').blur(); rebuild(); };
     for (const i of el.querySelectorAll('input, select')) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); });
-    lastSel = undefined; lastStep = -1; sync(); mark();
+    lastSel = undefined; lastStep = -1; sync(); mark(); markUndo();
   }
   function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) ? o.planTok : null; }
-  // A change from the panel: to the picked unit, or to what the next one gets
-  function edit(ch) {
+  // the picked unit, or a picked group's: [] with nothing picked
+  function pickedAll() {
     const tk = picked();
+    return tk ? [tk] : (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
+  }
+  // A change from the panel: to the picked unit (or each of a group: a height, only those
+  // that fly), or to what the next one gets
+  function edit(ch) {
+    const toks = pickedAll();
     if (ch.type && !flies(ch.type)) ch.agl = 0;
-    if (!tk) { Object.assign(next, ch); if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500; sync(true); return; }
+    if (!toks.length) { Object.assign(next, ch); if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500; sync(true); return; }
     // where it stands is the step's; what it is, all of them
     const pose = {}, rest = {};
     for (const [k, v] of Object.entries(ch)) (POSE.includes(k) ? pose : rest)[k] = v;
-    Object.assign(tk, rest);
-    if (Object.keys(pose).length) setPose(tk, pose);
-    if (ch.type && flies(ch.type) && !(poseAt(tk, cur()) || {}).agl) setPose(tk, { agl: 1500 });
+    for (const tk of toks) {
+      Object.assign(tk, rest);
+      const to = Object.assign({}, pose);
+      if (to.agl && !flies(tk.type)) delete to.agl;
+      if (Object.keys(to).length) setPose(tk, to);
+      if (ch.type && flies(ch.type) && !(poseAt(tk, cur()) || tk).agl) setPose(tk, { agl: 1500 });
+    }
     rebuild(); sync(true);
+  }
+  // what's picked (or the next one placed) higher or lower by so much, each from its own
+  // height at the step on screen; what doesn't fly stays put
+  const TOP = 20000;
+  function climb(by) {
+    const toks = pickedAll(), to = (h) => Math.max(0, Math.min(TOP, Math.round((h || 0) + by)));
+    if (!toks.length) { if (flies(next.type)) next.agl = to(next.agl); sync(true); return; }
+    const up = toks.filter((t) => flies(t.type));
+    for (const tk of up) {
+      if (tk.msl != null && cur() <= fromIdx(tk)) tk.msl = Math.max(0, tk.msl + by);   // (above the sea until the ground's known)
+      else setPose(tk, { agl: to((poseAt(tk, cur()) || tk).agl) });
+    }
+    rebuild(); sync(true);
+    if (up.length > 1) app.say(up.length + ' UNITS ' + Math.abs(by) + ' M ' + (by < 0 ? 'LOWER' : 'HIGHER'));
+  }
+  // a callsign taken apart: BRAVO 3 is BRAVO and 3 (as app.squadOf does), or null without a number
+  const callsign = (s) => { const m = /^(.*?\D)[\s-]*(\d+)$/.exec(String(s || '').trim()); return m && { name: m[1].replace(/[\s-]+$/, ''), n: +m[2] }; };
+  // One callsign for a group: BRAVO makes them BRAVO 1, BRAVO 2... Each keeps its own
+  // number if it can; or they're numbered in the order they had, from 1 (or from the
+  // number typed), past any BRAVO of theirs outside the group. Cleared, none has one
+  function nameAll(v) {
+    const toks = pickedAll(), typed = callsign(v), name = (typed ? typed.name : v).slice(0, 20);
+    if (!name) { for (const tk of toks) tk.label = ''; rebuild(); sync(true); return; }
+    const sides = new Set(toks.map((t) => t.side)), taken = new Set(), had = new Map(toks.map((t) => [t, callsign(t.label)]));
+    for (const t of plan.tokens) { const c = !toks.includes(t) && sides.has(t.side) && callsign(t.label); if (c && c.name.toUpperCase() === name.toUpperCase()) taken.add(c.n); }
+    const nums = toks.map((t) => had.get(t) && had.get(t).n), order = toks.slice();
+    if (typed || nums.some((n) => n === null || taken.has(n)) || new Set(nums).size < nums.length) {
+      const key = (t) => (had.get(t) ? had.get(t).n : Infinity);
+      order.sort((a, b) => (key(a) === key(b) ? 0 : key(a) - key(b)));
+      let n = typed ? typed.n : 1;
+      for (const t of order) { while (taken.has(n)) n++; t.label = name + ' ' + n++; }
+    } else for (const t of toks) t.label = name + ' ' + had.get(t).n;
+    rebuild(); sync(true);
+    app.say(toks.length + ' UNITS NAMED ' + name.toUpperCase());
   }
   function turn(by) { const tk = picked(); const h = (((tk ? (poseAt(tk, cur()) || tk).hdg : next.hdg) || 0) + by + 360) % 360; edit({ hdg: h }); }
   // ---------- copy and paste ----------
@@ -570,9 +868,8 @@
   // on screen, and are picked after. A callsign ending in a number gets the next one free
   let clip = null, pointerAt = null, pastes = 0;
   function copy() {
-    const i = cur(), tk = picked();
-    const toks = tk ? [tk] : (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
-    const items = toks.map((t) => { const p = poseAt(t, i); return p && { type: t.type, side: t.side, label: t.label || '', lon: p.lon, lat: p.lat, agl: p.agl || 0, hdg: p.hdg || 0 }; }).filter(Boolean);
+    const i = cur();
+    const items = pickedAll().map((t) => { const p = poseAt(t, i); return p && { type: t.type, side: t.side, label: t.label || '', see: t.see, pace: t.pace, lon: p.lon, lat: p.lat, agl: p.agl || 0, hdg: p.hdg || 0 }; }).filter(Boolean);
     if (!items.length) return false;
     clip = items; pastes = 0;
     app.say((items.length > 1 ? items.length + ' UNITS' : 'THE UNIT') + ' COPIED · CTRL+V PUTS ' + (items.length > 1 ? 'THEM' : 'IT') + ' DOWN AT THE POINTER');
@@ -600,6 +897,8 @@
     }
     const made = clip.map((c, k) => {
       const tk = { id: 't' + newId() + k, type: c.type, side: c.side, label: nextLabel(c.label), lon: c.lon - mid[0] + to[0], lat: c.lat - mid[1] + to[1], agl: c.agl, hdg: c.hdg };
+      if (c.see) tk.see = c.see;
+      if (c.pace) tk.pace = Object.assign({}, c.pace);
       if (i > 0) tk.from = plan.steps[i].id;
       plan.tokens.push(tk);
       return tk;
@@ -612,9 +911,11 @@
     app.say((made.length > 1 ? made.length + ' UNITS' : 'UNIT') + ' PASTED');
   }
   function del() {
-    const tk = picked(); if (!tk) return;
-    plan.tokens.splice(plan.tokens.indexOf(tk), 1);
+    const toks = pickedAll(); if (!toks.length) return;
+    plan.tokens = plan.tokens.filter((t) => !toks.includes(t));
+    const d = Tools.dropPicked();   // and the drawings picked with them
     app.select(null); rebuild(); sync(true);
+    app.say((toks.length > 1 ? toks.length + ' UNITS' : 'UNIT') + (d ? ' AND ' + d + (d > 1 ? ' DRAWINGS' : ' DRAWING') : '') + ' DELETED · CTRL+Z BRINGS ' + (toks.length + d > 1 ? 'THEM' : 'IT') + ' BACK');
   }
   // The panel shows the picked unit, or what the next one gets
   let lastStep = -1;
@@ -622,9 +923,17 @@
     if (!plan || $('planpanel').hidden) return;
     const tk = picked(), i = cur();
     // LAST STEP: on what's picked, a unit or a line (picking a line doesn't come through here)
-    const x = lastTarget(), last = $('pl-last'), on = !!x && x.it.until === plan.steps[i].id, off = !x || plan.steps.length < 2;
+    const all = pickedAll().concat(Tools.picked()), last = $('pl-last'), on = !!all.length && all.every((x) => x.until === plan.steps[i].id), off = !all.length || plan.steps.length < 2;
     if (last.disabled !== off) last.disabled = off;
     if (last.classList.contains('on') !== on) last.classList.toggle('on', on);
+    shape(); guide();
+    // who sees it: what's picked, a unit, a group or a drawing
+    const seers = all, see = $('pl-see');
+    if (see.disabled !== !seers.length) see.disabled = !seers.length;
+    const sv = seers.length ? (seers.every((q) => (q.see || '') === (seers[0].see || '')) ? seers[0].see || '' : null) : '';
+    if (document.activeElement !== see && (sv === null ? see.selectedIndex !== -1 : see.value !== sv)) { if (sv === null) see.selectedIndex = -1; else see.value = sv; }
+    $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = !plan.steps[i].view;
+    $('pl-card').classList.toggle('on', cardOpen); card();
     if (i !== lastStep || force) {
       if (i !== lastStep) Tools.stepChanged();
       lastStep = i;
@@ -640,9 +949,13 @@
       $('pl-prev').disabled = i === 0; $('pl-delstep').disabled = plan.steps.length < 2;
       force = true;
     }
-    if (!force && tk === lastSel) return;
-    lastSel = tk;
-    const at = tk && poseAt(tk, i), v = tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
+    const g = tk ? [] : pickedAll(), sel = tk || g.map((t) => t.id).join('|');
+    if (!force && sel === lastSel) return;
+    lastSel = sel;
+    // a group: what they share, blank where they differ
+    const same = (f) => (g.every((t) => f(t) === f(g[0])) ? f(g[0]) : '');
+    const aglOf = (t) => Math.round(t.msl != null && i <= fromIdx(t) ? t.msl : (poseAt(t, i) || t).agl || 0), fly = g.filter((t) => flies(t.type));
+    const at = tk && poseAt(tk, i), v = g.length ? { side: same((t) => t.side), type: same((t) => t.type) } : tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
     // the side buttons in the colours the units are drawn in: blue yours, red theirs
     const rs = app.state.rec, f = rs && rs.friendly;
     for (const b of el.querySelectorAll('.sides button')) {
@@ -651,22 +964,59 @@
       b.style.setProperty('--c', 'var(--' + (!f || sd === 'neutral' ? sd : sd === f ? 'blue' : 'red') + ')');
     }
     $('pl-type').value = v.type;
-    $('pl-agl').value = tk && tk.msl != null && i <= fromIdx(tk) ? Math.round(tk.msl) : Math.round(v.agl || 0);
-    $('pl-agl').disabled = !flies(v.type);
-    $('pl-hdg').value = Math.round(v.hdg || 0);
-    $('pl-label').value = (tk && tk.label) || '';
-    $('pl-label').disabled = $('pl-del').disabled = !tk;
-    $('pl-unit').classList.toggle('editing', !!tk);
+    $('pl-agl').value = g.length ? (fly.length && fly.every((t) => aglOf(t) === aglOf(fly[0])) ? aglOf(fly[0]) : '') : tk ? aglOf(tk) : Math.round(v.agl || 0);
+    $('pl-agl').disabled = g.length ? !fly.length : !flies(v.type);
+    $('pl-hdg').value = g.length ? '' : Math.round(v.hdg || 0);
+    $('pl-hdg').disabled = $('pl-ccw').disabled = $('pl-cw').disabled = !!g.length;   // (a group turns by its knob)
+    const cs = g.map((t) => callsign(t.label));   // (a group: the name they share)
+    $('pl-label').value = tk ? tk.label || '' : cs.length && cs.every((c) => c && c.name.toUpperCase() === (cs[0] || c).name.toUpperCase()) ? cs[0].name : '';
+    $('pl-label').disabled = !tk && !g.length;
+    $('pl-label').placeholder = g.length ? 'CALLSIGN FOR ALL' : 'CALLSIGN';
+    $('pl-agl').placeholder = g.length && fly.length ? 'MIXED' : '';
+    $('pl-unit').classList.toggle('editing', !!tk || !!g.length);
     mark();
+  }
+  // the picked unit has others of its squadron up at this step (so a double-click picks them)
+  function inSquad() {
+    const o = app.state.selected, n = o && app.squadOf(o);
+    return !!n && app.state.rec.objects.some((q) => q !== o && q.side === o.side && app.squadOf(q) === n && ACMI.stateAt(q, app.state.t));
+  }
+  // The unit box shows only what applies: what to place, or what's picked
+  function shape() {
+    const u = $('pl-unit'); if (!u) return;
+    const n = pickedAll().length, d = Tools.picked().length;
+    for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasd', !!d], ['hasany', !!(n || d)]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
+  }
+  // A first plan, a line at a time: each ticked off as it's done. Up until it's presented
+  // once, or shut; SHOW ME HOW in the help brings it back
+  let guideSig = '', shownOff = false;
+  function guide() {
+    const el = $('pl-guide'); if (!el) return;
+    const off = app.store.get('planGuided', false);
+    if (off) { if (!el.hidden) el.hidden = true; guideSig = ''; return; }
+    const did = [plan.tokens.length > 0, plan.steps.length > 1, plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), shownOff], at = did.indexOf(false), sig = did.join() + placing;
+    if (sig === guideSig) return;
+    guideSig = sig; el.hidden = false;
+    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends'];
+    el.innerHTML = '<div class="row"><b>YOUR FIRST PLAN</b><span class="gap"></span><button id="pl-noguide" title="Shut this (? then PLAN brings it back)">×</button></div><ol>' +
+      ['Place a unit', 'Add a step', 'Move it', 'Show it'].map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
+    $('pl-noguide').onclick = () => { app.store.set('planGuided', true); guide(); };
+  }
+  function showGuide() {   // from the help
+    app.store.set('planGuided', false); shownOff = false; guideSig = '';
+    if (plan) sync(true); else open();
   }
   function mark() {
     if (!plan || !$('pl-place')) return;
+    shape(); guide();
     $('pl-place').classList.toggle('on', placing);
-    const tk = picked();
+    const tk = picked(), n = tk ? 1 : pickedAll().length;
     $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · ESC TO STOP' :
-      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + ' · DELETE REMOVES IT · ESC LETS GO' :
-      'PICK A UNIT TO EDIT IT, DRAG ONE TO MOVE IT, OR + PLACE · + STEP, THEN DRAG UNITS TO WHERE THEY GO NEXT · ▶ OR SPACE PLAYS IT';
-    $('pl-saved').textContent = plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
+      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · DELETE REMOVES IT · ESC LETS GO' :
+      n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · ESC LETS GO' :
+      !plan.tokens.length ? '' : 'CLICK A UNIT TO EDIT IT · DRAG ONE TO MOVE IT' + (plan.steps.length > 1 ? ' · SPACE PLAYS THE NEXT STEP' : '');
+    $('pl-saved').classList.toggle('bad', diskBad);
+    $('pl-saved').textContent = diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }
 
   // ---------- the mouse ----------
@@ -691,7 +1041,7 @@
       sync(true);
       return true;
     }
-    if (unit) { app.select(unit, false); sync(); return true; }
+    if (unit) { Tools.letGo(); app.select(unit, false); sync(); return true; }
     return false;
   }
   function listen() {
@@ -701,7 +1051,7 @@
     // from moving, so it wouldn't otherwise
     addEventListener('pointerdown', (e) => {
       const a = document.activeElement;
-      if (plan && a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && a.closest('#planpanel') && !e.target.closest('#planpanel')) a.blur();
+      if (plan && a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && a.closest('#planpanel, #plcard') && a.closest('#planpanel, #plcard') !== e.target.closest('#planpanel, #plcard')) a.blur();
     }, true);
     // right-dragging a unit: no menu after it
     c.addEventListener('contextmenu', (e) => { if (plan && !presenting && (turning || app.unitAt(e))) e.preventDefault(); }, true);
@@ -827,10 +1177,372 @@
     const za = env.gh(r.A.lon, r.A.lat) + a, zb = env.gh(r.B.lon, r.B.lat) + b;
     return (p, f) => (up ? za + (zb - za) * f : env.gh(p[0], p[1])) * E;
   }
+  // ---------- the picked squadron's waypoints ----------
+  // Its whole way through the plan: a waypoint where the middle of the squadron stands at
+  // each step, numbered as the step, and the path the middle takes between them (what the
+  // camera follows: the average of the units there at the time, round their bends too)
+  function squadPath(env, tks) {
+    const up = tks.some((tk) => flies(tk.type)), N = 24;
+    const mid = (list) => {   // [lon, lat, z as drawn]; on the ground, the ground's under the middle
+      const n = list.length, m = [0, 1, 2].map((k) => list.reduce((a, q) => a + q[k], 0) / n);
+      if (!up) m[2] = env.raised ? env.gh(m[0], m[1]) * env.E : 0;
+      return m;
+    };
+    const stops = plan.steps.map((st, i) => {
+      const here = tks.filter((tk) => i >= fromIdx(tk) && i <= untilIdx(tk)).map((tk) => {
+        const A = poseAt(tk, i); return [A.lon, A.lat, routeZ(env, tk, { A, B: A })([A.lon, A.lat], 0)];
+      });
+      return here.length ? mid(here) : null;
+    });
+    const legs = [];   // legs[i]: the way into step i
+    for (let i = 1; i < plan.steps.length; i++) {
+      const ways = tks.filter((tk) => i > fromIdx(tk) && i <= untilIdx(tk)).map((tk) => {
+        const r = routeOf(tk, i), A = poseAt(tk, i - 1), B = poseAt(tk, i), z = routeZ(env, tk, { A, B });
+        return (f) => {
+          const q = r ? along(r, f) : { lon: A.lon + (B.lon - A.lon) * f, lat: A.lat + (B.lat - A.lat) * f };
+          return [q.lon, q.lat, z([q.lon, q.lat], f)];
+        };
+      });
+      if (!ways.length || !stops[i - 1] || !stops[i]) continue;
+      const pts = [stops[i - 1]];
+      for (let k = 0; k <= N; k++) pts.push(mid(ways.map((w) => w(k / N))));
+      pts.push(stops[i]);   // (units that join or leave at a step shift the middle there)
+      legs[i] = pts;
+    }
+    // steps it stands at the same spot share a waypoint
+    const points = [];
+    stops.forEach((s, i) => {
+      if (!s) return;
+      const w = points.find((x) => Math.hypot(x.at[0] - s[0], x.at[1] - s[1]) * DEG < 200);
+      if (w) w.steps.push(i); else points.push({ at: s, steps: [i] });
+    });
+    return { legs, points, stops };
+  }
+  // steps as a waypoint's number: 1 or 2-4, or 1, 6 where it comes back
+  function stepNumbers(list) {
+    const out = [];
+    for (const i of list) { const l = out[out.length - 1]; if (l && l[1] === i - 1) l[1] = i; else out.push([i, i]); }
+    return out.map(([a, b]) => (a === b ? a + 1 : (a + 1) + '-' + (b + 1))).join(', ');
+  }
+  // Under the units, presenting too: what's flown already fainter, the step on screen's filled
+  function drawUnder(env) {
+    if (!plan) { drawOver(env); return; }
+    if (plan.steps.length < 2) return;
+    const tks = app.squadUnits().map((o) => o.planTok).filter((tk) => tk && plan.tokens.includes(tk));
+    const way = tks.length > 1 && squadPath(env, tks);
+    if (!way || way.points.length < 2) return;
+    const times = timesOf(tks, way), { ctx, P } = env, col = app.squadColour(), bg = (env.look.ui && env.look.ui.bg) || '#000', i = cur(), now = app.state.t / STEP;
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    way.legs.forEach((pts, k) => {
+      const past = k <= now + 1e-6;
+      ctx.beginPath();
+      let on = false;
+      for (const q of pts) { const p = P(q[0], q[1], q[2]); if (!p[2]) { on = false; continue; } if (on) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); on = true; }
+      ctx.globalAlpha = past ? 0.25 : 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 5; ctx.stroke();
+      ctx.globalAlpha = past ? 0.4 : 0.95; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
+    });
+    ctx.font = '600 12px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const w of way.points) {
+      const p = P(w.at[0], w.at[1], w.at[2]);
+      if (!p[2]) continue;
+      const here = w.steps.includes(i), past = !here && w.steps[w.steps.length - 1] < i, d = here ? 8 : 6.5;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1] - d); ctx.lineTo(p[0] + d, p[1]); ctx.lineTo(p[0], p[1] + d); ctx.lineTo(p[0] - d, p[1]); ctx.closePath();
+      ctx.globalAlpha = 1; ctx.fillStyle = here ? col : bg; ctx.fill();
+      ctx.globalAlpha = past ? 0.55 : 1; ctx.strokeStyle = here ? bg : col; ctx.lineWidth = here ? 1.5 : 2; ctx.stroke();
+      const s = 'WP ' + stepNumbers(w.steps), x = p[0] - d - 5, y = p[1] - d - 3;   // (left: the units' labels are on the right)
+      ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y);
+      // under it, when it's there (with a speed on its flight card), and how it came
+      const own = w.steps.filter((k) => times[k] && (k === w.steps[0] || times[k].dist > 200));
+      const more = [times.set && own.map((k) => clock(times[k].t)).join(', '), own.length === 1 && times[own[0]].dist > 200 && Tools.fmtLen(times[own[0]].dist) + ' · ' + Tools.fmtBrg(times[own[0]].hdg)].filter(Boolean);
+      ctx.save(); ctx.font = '600 10px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+      more.forEach((m, k) => { ctx.strokeText(m, x, y + 13 + k * 12); ctx.fillText(m, x, y + 13 + k * 12); });
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  // ---------- times, and the flight card ----------
+  // Each unit of a squadron keeps its pace (tk.pace: spd in m/s; at, seconds into the day,
+  // when it's at step wp): the times at the rest follow from the way between them. Time
+  // spent waiting at a waypoint isn't known, so none is counted
+  function paceOf(tks) { const tk = tks.find((t) => t.pace); return (tk && tk.pace) || {}; }
+  function timesOf(tks, way) {
+    const out = [], pace = paceOf(tks);
+    let d = 0, last = null;
+    way.stops.forEach((s, i) => {
+      if (!s) return;
+      const leg = way.legs[i], dist = leg ? leg.reduce((a, q, k) => a + (k ? Math.hypot(q[0] - leg[k - 1][0], q[1] - leg[k - 1][1]) * DEG : 0), 0) : 0;
+      d += dist;
+      out[i] = { dist, d, hdg: last ? (Math.atan2(s[0] - last[0], s[1] - last[1]) * 180 / Math.PI + 360) % 360 : null };
+      last = s;
+    });
+    out.set = pace.spd > 0;
+    let w = plan.steps.findIndex((x) => x.id === pace.wp);
+    if (w < 0 || !out[w]) w = out.findIndex(Boolean);
+    out.wp = w;
+    if (out.set) for (const r of out) if (r) r.t = (pace.at || 0) + (r.d - out[w].d) / pace.spd;
+    return out;
+  }
+  function clock(t) { t = ((Math.round(t) % 86400) + 86400) % 86400; return [t / 3600, t / 60 % 60, t % 60].map((v) => String(Math.floor(v)).padStart(2, '0')).join(':'); }
+  const flat = { raised: false, E: 0, gh: () => 0 };   // (a path's lengths don't need its heights)
+  let cardOpen = false, cardSig = '';
+  function flight() {   // whose card: the picked unit's, or the picked squadron's
+    const tk = picked();
+    if (tk) return { name: tk.label || typeOf(tk.type).name, tks: [tk] };
+    const os = app.squadUnits(), tks = os.map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
+    return tks.length > 1 ? { name: tks[0].label.replace(/[\s-]*\d+$/, ''), tks } : null;
+  }
+  function cardRows(fl) {
+    const way = squadPath(flat, fl.tks), times = timesOf(fl.tks, way), up = fl.tks.filter((t) => flies(t.type));
+    const rows = [];
+    way.stops.forEach((s, i) => {
+      if (!s) return;
+      const r = times[i], here = up.map((t) => (i >= fromIdx(t) && i <= untilIdx(t) ? poseAt(t, i) : null)).filter(Boolean);
+      rows.push({ i, title: plan.steps[i].title || '', grid: app.gridRef(s), dist: r.dist > 200 ? Tools.fmtLen(r.dist) : '', hdg: r.dist > 200 ? Tools.fmtBrg(r.hdg) : '', agl: here.length ? app.fmtAlt(here.reduce((a, q) => a + (q.agl || 0), 0) / here.length).toUpperCase() : '', t: times.set ? clock(r.t) : '' });
+    });
+    return { rows, times, total: Tools.fmtLen(rows.length ? times[rows[rows.length - 1].i].d : 0) };
+  }
+  const HEADS = ['WP', 'GRID', 'DISTANCE', 'HEADING', 'HEIGHT AGL', 'TIME', 'STEP'];
+  const cells = (r) => [r.i + 1, r.grid, r.dist, r.hdg, r.agl, r.t, r.title];
+  function card() {
+    const el = $('plcard'), fl = plan && cardOpen && !presenting && flight();
+    if (!plan || !cardOpen || presenting) { el.hidden = true; return; }
+    if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // (being filled in)
+    const c = fl && cardRows(fl), pace = fl ? paceOf(fl.tks) : {}, kt = app.state.imperial, U = kt ? 1.94384 : 3.6;
+    // when every squadron with a speed is at the step on screen, to see who's together
+    const all = new Map();
+    for (const o of app.state.rec.objects) { const n = app.squadOf(o); if (n && o.planTok) { const k = o.side + '|' + n; if (!all.has(k)) all.set(k, []); all.get(k).push(o.planTok); } }
+    const meet = [...all].map(([k, tks]) => { const t = tks.length > 1 && paceOf(tks).spd ? timesOf(tks, squadPath(flat, tks))[cur()] : null; return t && [k.split('|')[1], t.t]; }).filter(Boolean).sort((a, b) => a[1] - b[1]);
+    const sig = JSON.stringify([fl && fl.name, c && c.rows, c && c.total, pace, kt, cur(), meet]);
+    if (sig === cardSig && !el.hidden) return;
+    cardSig = sig; el.hidden = false;
+    if (!fl) { el.innerHTML = '<h2>FLIGHT CARD</h2><p class="hint">Pick a squadron, or a unit, to see its card.</p>'; return; }
+    el.innerHTML = '<h2>FLIGHT CARD · ' + esc(fl.name.toUpperCase()) + '</h2><div class="row"><label>SPEED <input id="pc-spd" type="number" min="0" step="10" value="' + (pace.spd ? Math.round(pace.spd * U) : '') + '"> ' + (kt ? 'KT' : 'KM/H') + '</label>' +
+      '<label>AT WP <select id="pc-wp">' + c.rows.map((r) => '<option value="' + r.i + '"' + (r.i === c.times.wp ? ' selected' : '') + '>' + (r.i + 1) + '</option>').join('') + '</select> AT <input id="pc-at" type="time" step="1" value="' + clock(pace.at || 0) + '"></label>' +
+      '<button id="pc-print" title="The card on a page of its own, to print or keep on another screen">PRINT…</button></div>' +
+      '<table><tr>' + HEADS.map((h) => '<th>' + h + '</th>').join('') + '</tr>' + c.rows.map((r) => '<tr' + (r.i === cur() ? ' class="on"' : '') + '>' + cells(r).map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</table>' +
+      '<p class="hint">' + c.total + ' IN ALL' + (c.times.set ? ' · NO TIME COUNTED FOR WAITING AT A WAYPOINT' : ' · SET A SPEED FOR THE TIMES') + '</p>' +
+      (meet.length > 1 ? '<p class="hint">AT STEP ' + (cur() + 1) + ': ' + meet.map(([n, t]) => esc(n) + ' ' + clock(t)).join(' · ') + '</p>' : '');
+    const put = (ch) => {
+      document.activeElement.blur();
+      const p = Object.assign({}, pace, ch);
+      for (const t of fl.tks) t.pace = Object.assign({}, p);
+      save(); cardSig = ''; card();
+    };
+    $('pc-spd').onchange = () => put({ spd: Math.max(0, +$('pc-spd').value || 0) / U });
+    $('pc-wp').onchange = () => { const i = +$('pc-wp').value; put({ wp: plan.steps[i].id }); };
+    $('pc-at').onblur = () => { if ($('pc-at').value === clock(pace.at || 0).replace(/:00$/, '') || $('pc-at').value === clock(pace.at || 0)) return; const v = $('pc-at').value.split(':').map(Number); put({ at: (v[0] || 0) * 3600 + (v[1] || 0) * 60 + (v[2] || 0), wp: plan.steps[c.times.wp].id }); };
+    $('pc-print').onclick = () => printCard(fl, c, pace.spd ? Math.round(pace.spd * U) + (kt ? ' KT' : ' KM/H') : '');
+  }
+  function printCard(fl, c, spd) {
+    const w = window.open('', '_blank');
+    if (!w) { app.say('THE BROWSER BLOCKED THE CARD\'S PAGE: ALLOW POP-UPS HERE'); return; }
+    w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>' + esc(fl.name) + ' flight card</title><style>body{font:14px system-ui,sans-serif;margin:24px;color:#111;background:#fff}h1{font-size:22px;margin:0}p{margin:4px 0 12px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:6px 8px;text-align:left}th{background:#eee;font-size:12px}button{margin-top:14px;padding:6px 14px}@media print{button{display:none}}</style>' +
+      '<h1>' + esc(fl.name.toUpperCase()) + '</h1><p>' + esc(plan.title) + ' · ' + fl.tks.length + ' × ' + esc([...new Set(fl.tks.map((t) => typeOf(t.type).name))].join(', ')) + (spd ? ' · ' + spd : '') + ' · ' + c.total + '</p>' +
+      '<table><tr>' + HEADS.map((h) => '<th>' + h + '</th>').join('') + '</tr>' + c.rows.map((r) => '<tr>' + cells(r).map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</table><button onclick="print()">Print</button>');
+    w.document.close();
+  }
+  // ---------- a page for each squadron, to print ----------
+  // Made only from what's in the plan: the squadron's way on a plain map, its waypoints
+  // under their phases, and who else is flying. For the side the plan is for (every side's,
+  // for ALL SIDES), without what's kept from it, as presented
+  function squadPages() {
+    const by = new Map(), done = new Set();
+    if (!plan || !app.state.rec) return [];
+    for (const o of app.state.rec.objects) {
+      const tk = o.planTok, n = tk && app.squadOf(o);
+      if (!n || done.has(tk) || hidden_(tk) || !plan.tokens.includes(tk) || (FACTION[plan.side] && tk.side !== FACTION[plan.side])) continue;
+      done.add(tk);
+      const k = tk.side + '|' + n;
+      if (!by.has(k)) by.set(k, { name: n, side: tk.side, tks: [] });
+      by.get(k).tks.push(tk);
+    }
+    return [...by.values()].filter((q) => q.tks.length > 1).sort((a, b) => a.side.localeCompare(b.side) || a.name.localeCompare(b.name));
+  }
+  const typesOf = (tks) => { const n = new Map(); for (const t of tks) { const k = typeOf(t.type).name; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, c]) => c + ' × ' + k).join(', '); };
+  const PW = 720, PH = 470;   // the map on the page
+  // A side's pages in a shade of its own look, dark enough to read on white paper:
+  // Boscali's grey-green, Kramenka's orange. [the ink, a tint of it to go behind text]
+  const PAPER = { Violet: ['#2c5e4c', '#e8f0ec'], Orange: ['#a84f08', '#fbefe0'] };
+  // The ground all the pages share: everything in the plan, and a margin round it
+  function pageMap(lines) {
+    const at = [];
+    for (const t of plan.tokens) if (!hidden_(t)) plan.steps.forEach((s, i) => { const q = i <= untilIdx(t) && poseAt(t, i); if (q) at.push([q.lon, q.lat]); });
+    for (const L of lines) for (const p of L.pts) at.push(p);
+    let [w, e, s, n] = [0, 0, 1, 1].map((k, i) => at.reduce((a, p) => (i % 2 ? Math.max(a, p[k]) : Math.min(a, p[k])), i % 2 ? -Infinity : Infinity));
+    const cx = (w + e) / 2, cy = (s + n) / 2, deg = Math.max((e - w) * 1.16 / PW, (n - s) * 1.16 / PH, 20000 / DEG / PW);   // (degrees to a pixel; 20 km across at least)
+    const X = (lon) => (lon - cx) / deg + PW / 2, Y = (lat) => PH / 2 - (lat - cy) / deg;
+    const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+    const g = c.getContext('2d'), im = g.createImageData(PW, PH), H = new Float32Array(PW * PH);
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) H[y * PW + x] = app.groundAt(cx + (x - PW / 2) * deg, cy + (PH / 2 - y) * deg) || 0;
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+      const i = y * PW + x, h = H[i], r = x < PW - 1 ? H[i + 1] : h, d = y < PH - 1 ? H[i + PW] : h;
+      const shore = (h > 0) !== (r > 0) || (h > 0) !== (d > 0), hill = Math.max(-1, Math.min(1, (h - d + h - r) / (deg * DEG) * 1.5));
+      const v = shore ? 90 : h > 0 ? 246 - Math.round(16 * Math.max(0, -hill)) - Math.min(26, Math.round(h / 60)) : 222;
+      im.data[i * 4] = v; im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = h > 0 || shore ? v : v + 8; im.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return { X, Y, deg, west: cx - PW / 2 * deg, north: cy + PH / 2 * deg, src: c.toDataURL('image/png') };
+  }
+  function pageSvg(m, q, all, lines) {
+    const { X, Y } = m, f = (v) => v.toFixed(1), xy = (p) => f(X(p[0])) + ',' + f(Y(p[1]));
+    const text = (x, y, s, o = '') => '<text x="' + f(x) + '" y="' + f(y) + '" ' + o + '>' + esc(s) + '</text>';
+    let s = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" role="img" aria-label="' + esc(q.name) + ' on the map"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#777"/></marker></defs><image href="' + m.src + '" width="' + PW + '" height="' + PH + '"/><rect class="tint" width="' + PW + '" height="' + PH + '"/>';
+    // names go on last, the squadron's own first; one that would land on another is left out
+    let marks = '';   // (the units' and waypoints' marks go over the names)
+    const names = [], put = (rank, x, y, str, cls, at = 0) => names.push({ rank, x, y, str, cls, at, w: str.length * (cls === 'wl' ? 7.5 : 5) });   // (at: -1 it ends at x, 0 its middle's there, 1 it starts there)
+    // the game's grid, every 10 km, its squares named along the top and left
+    const K = 10000 / DEG;
+    for (let a = Math.ceil(m.west / K); X(a * K) < PW; a++) { const x = X(a * K); s += '<path class="g" d="M' + f(x) + ' 0V' + PH + '"/>' + text(x + X(K / 2) - X(0), 11, app.gridRef([(a + 0.5) * K, 0]).replace(/^\D+/, '').slice(0, -1), 'class="gl"'); }
+    for (let a = Math.floor(m.north / K); Y(a * K) < PH; a--) { const y = Y(a * K); s += '<path class="g" d="M0 ' + f(y) + 'H' + PW + '"/>' + text(9, y + Y(0) - Y(K / 2) + 4, app.gridRef([0, (a - 0.5) * K]).slice(0, 1), 'class="gl"'); }
+    for (const b of app.bases()) { const x = X(b.x / DEG), y = Y(b.z / DEG); if (x > 0 && x < PW && y > 0 && y < PH) s += '<path class="b" d="M' + f(x - 3) + ' ' + f(y) + 'h6m-3 -3v6"/>'; put(3, x, y + 13, b.name, 'bl'); }
+    for (const L of lines) {
+      if (L.kind === 'zone' && L.shape === 'circle') s += '<circle class="d" cx="' + f(X(L.pts[0][0])) + '" cy="' + f(Y(L.pts[0][1])) + '" r="' + f(Math.hypot(X(L.pts[1][0]) - X(L.pts[0][0]), Y(L.pts[1][1]) - Y(L.pts[0][1]))) + '"/>';
+      else if (L.kind === 'zone') s += '<polygon class="d" points="' + L.pts.map(xy).join(' ') + '"/>';
+      else s += '<polyline class="d ' + (L.kind === 'axis' ? 'a" marker-end="url(#ah)' : '') + '" points="' + L.pts.map(xy).join(' ') + '"/>';
+      if (L.name) { const n = L.shape === 'circle' ? 1 : L.pts.length; put(2, L.pts.slice(0, n).reduce((a, p) => a + X(p[0]), 0) / n, L.shape === 'circle' ? Y(L.pts[0][1]) : Math.min(...L.pts.map((p) => Y(p[1]))) - 4, L.name, 'dl'); }
+    }
+    // the other side where it starts, or first shows: a diamond
+    for (const t of plan.tokens) if (!hidden_(t) && t.side !== q.side) { const p = poseAt(t, fromIdx(t)); if (p) { const x = X(p.lon), y = Y(p.lat); marks += '<path class="e" d="M' + f(x) + ' ' + f(y - 4.5) + 'l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>'; } }
+    const way = (sq, cls) => { const w = squadPath(flat, sq.tks); return [w, w.legs.filter(Boolean).map((pts) => '<polyline class="' + cls + '" points="' + pts.map(xy).join(' ') + '"/>').join('')]; };
+    for (const o of all) if (o !== q && o.side === q.side) { const [w, p] = way(o, 'o'), a = w.points[0]; s += p; if (a) put(1, X(a.at[0]) + 5, Y(a.at[1]) - 4, o.name, 'ol', 1); }
+    const [w, p] = way(q, 'r');
+    s += p; marks += w.points.map((o) => { const x = X(o.at[0]), y = Y(o.at[1]); return '<circle class="w" cx="' + f(x) + '" cy="' + f(y) + '" r="4.5"/>'; }).join('');
+    for (const o of w.points) { const x = X(o.at[0]), left = x > PW - 60; put(0, x + (left ? -8 : 8), Y(o.at[1]) - 6, stepNumbers(o.steps), 'wl', left ? -1 : 1); }
+    const taken = [];
+    for (const n of names.sort((a, b) => a.rank - b.rank)) {
+      const x0 = n.x + (n.at === 1 ? 0 : n.at ? -n.w : -n.w / 2);
+      if (n.rank && taken.some((r) => x0 < r[1] && r[0] < x0 + n.w && Math.abs(r[2] - n.y) < 10)) continue;
+      taken.push([x0, x0 + n.w, n.y]);
+      s += text(n.x, n.y, n.str, 'class="' + n.cls + '" text-anchor="' + (n.at === 1 ? 'start' : n.at ? 'end' : 'middle') + '"');
+    }
+    return s + marks + '</svg>';
+  }
+  function printSquads() {
+    const all = squadPages();
+    if (!all.length) { app.say('NO SQUADRONS TO PRINT: GIVE UNITS CALLSIGNS LIKE VIPER 1, VIPER 2'); return; }
+    const w = window.open('', '_blank');
+    if (!w) { app.say('THE BROWSER BLOCKED THE PAGES: ALLOW POP-UPS HERE'); return; }
+    const lines = Tools.lines().filter((L) => !hidden_(L) && Array.isArray(L.pts) && L.pts.length > 1), m = pageMap(lines), kt = app.state.imperial;
+    const page = (q) => {
+      const c = cardRows(q), pace = paceOf(q.tks), H = HEADS.map((h, i) => i).filter((i) => (i !== 5 || c.times.set) && (i !== 4 || c.rows.some((r) => r.agl)));   // (no times without a speed, no heights on the ground)
+      let last = null;
+      const rows = c.rows.map((r) => {
+        const ph = phaseAt(r.i), head = ph && ph.at !== last ? '<tr class="ph"><td colspan="' + H.length + '">PHASE ' + ph.n + ' · ' + esc(ph.name.toUpperCase()) + '</td></tr>' : '';
+        if (ph) last = ph.at;
+        const v = cells(r); return head + '<tr>' + H.map((i) => '<td>' + esc(v[i]) + '</td>').join('') + '</tr>';
+      }).join('');
+      const own = new Set(all.flatMap((o) => o.tks)), rest = plan.tokens.filter((t) => t.side === q.side && !hidden_(t) && !own.has(t));
+      const others = all.filter((o) => o !== q && o.side === q.side).map((o) => '<b>' + esc(o.name) + '</b> ' + esc(typesOf(o.tks))).concat(rest.length ? [esc(rest.map((t) => (t.label ? t.label + ' (' + typeOf(t.type).name + ')' : typeOf(t.type).name)).join(', '))] : []);
+      const ink = PAPER[q.side], k = ink && Emblems.ofSide(q.side.toLowerCase());
+      return '<section' + (ink ? ' style="--c:' + ink[0] + ';--t:' + ink[1] + '"' : '') + '><header>' + (k ? Emblems.html(k) : '') + '<h1>' + esc(q.name) + '</h1>' + (k ? '<b>' + esc(Emblems.short(k)) + '</b>' : '') + '</header><p>' + esc(plan.title) + ' · ' + esc(typesOf(q.tks)) + (pace.spd ? ' · ' + Math.round(pace.spd * (kt ? 1.94384 : 3.6)) + (kt ? ' KT' : ' KM/H') : '') + ' · ' + c.total + ' in all</p>' + pageSvg(m, q, all, lines) +
+        '<table><tr>' + H.map((i) => '<th>' + HEADS[i] + '</th>').join('') + '</tr>' + rows + '</table>' + (others.length ? '<p class="with">With you: ' + others.join(' · ') + '</p>' : '') + (plan.tokens.some((t) => t.side !== q.side && !hidden_(t)) ? '<p class="with"><span style="color:#c33">◆</span> Enemy and unknown units, where they start</p>' : '') + '</section>';
+    };
+    w.document.write('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>' + esc(plan.title) + ' squadrons</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:24px auto;max-width:720px;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}section{--c:#111;--t:#eee;break-after:page;margin-bottom:48px}section:last-of-type{break-after:auto}header{display:flex;align-items:center;gap:10px;color:var(--c);border-bottom:3px solid var(--c);padding-bottom:6px;margin-bottom:6px}header b{margin-left:auto;letter-spacing:.12em}.emb{width:30px;height:30px;fill:currentColor}h1{font-size:24px;margin:0}p{margin:4px 0 10px}section>svg{display:block;width:100%;border:1px solid var(--c)}.tint{fill:var(--c);opacity:.07}' +
+      'text{font:600 10px system-ui,sans-serif;fill:#111;stroke:#fff;stroke-width:3px;paint-order:stroke}.g{stroke:#999;stroke-width:.4;fill:none}.gl{font-size:9px;fill:#666;text-anchor:middle}.b{stroke:#555;fill:none}.bl{font-size:8px;font-weight:400;fill:#555}.d{fill:none;stroke:#777;stroke-width:1.2;stroke-dasharray:5 3}.d.a{stroke-width:3;stroke-dasharray:none}.dl{font-size:9px;fill:#555}.e{fill:#c33;stroke:#fff;stroke-width:.8}.o{fill:none;stroke:#888;stroke-width:1.4}.ol{font-size:9px;fill:#666}.r{fill:none;stroke:var(--c);stroke-width:2.8;stroke-linejoin:round}.w{fill:#fff;stroke:var(--c);stroke-width:2}.wl{font-size:12px;font-weight:700;fill:var(--c)}' +
+      'table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:var(--c);border-color:var(--c);color:#fff;font-size:11px}.ph td{font-weight:700;font-size:11px;color:var(--c);background:var(--t)}tr{break-inside:avoid}.with{margin-top:10px;color:#333}button{padding:7px 16px;margin-bottom:18px}@media print{body{margin:0}button{display:none}}</style><body><button onclick="print()">Print, or save as a PDF</button>' + all.map(page).join('') + '</body></html>');
+    w.document.close();
+  }
+  // ---------- a plan over a recording ----------
+  // One of your plans' routes and waypoints under the replay, to see what was flown
+  // against what was planned: OVER REPLAY beside a plan in the list, kept per recording
+  let over = null, overKey = '', overWays = [];
+  function setOver(p) {
+    const rec = app.state.rec; if (!rec) return;
+    over = p; overKey = '';
+    app.store.set('over.' + rec.key, p ? p.id : null);
+    app.say(p ? 'OVER THE REPLAY: ' + p.title.toUpperCase() : 'THE PLAN IS OFF THE REPLAY');
+  }
+  async function overlay(id) {
+    const rec = app.state.rec, p = await readSaved(id);
+    if (!p || !rec || app.state.rec !== rec) return;
+    const a = Game.maps()[p.map], b = Game.mapFor(rec.meta.Theater);
+    if (!a || !b || a.key !== b.key) { app.say('THAT PLAN IS ON ANOTHER MAP'); return; }
+    $('planpick').hidden = true;
+    setOver(normalise(p));
+  }
+  async function recOpened(rec) {   // a recording opened: the plan it had over it
+    over = null; overKey = '';
+    const id = app.store.get('over.' + rec.key, null), p = id && await readSaved(id);
+    if (p && app.state.rec === rec && !plan) { over = normalise(p); overKey = ''; }
+  }
+  function overPaths(env) {
+    const key = [env.raised, env.E, app.groundAt(0, 0) !== null].join();
+    if (key === overKey) return overWays;
+    overKey = key; overWays = [];
+    const was = plan;
+    plan = over;   // (the paths are worked out from the open plan)
+    try {
+      const by = new Map();
+      for (const tk of over.tokens) {
+        const m = /^(.*?\D)[\s-]*\d+$/.exec(String(tk.label || '').trim()), k = m ? tk.side + '|' + m[1].replace(/[\s-]+$/, '').toUpperCase() : tk.side + '|' + (tk.label || typeOf(tk.type).name).toUpperCase() + '|' + tk.id;
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(tk);
+      }
+      for (const [k, tks] of by) { const w = squadPath(env, tks); if (w.points.length > 1) overWays.push(Object.assign(w, { name: k.split('|')[1], side: tks[0].side.toLowerCase() })); }
+    } finally { plan = was; }
+    return overWays;
+  }
+  function drawOver(env) {
+    if (!over) return;
+    const { ctx, P } = env, bg = (env.look.ui && env.look.ui.bg) || '#000';
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.font = '600 11px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+    for (const w of overPaths(env)) {
+      const col = app.sideColour(w.side);
+      for (const pts of w.legs) {
+        if (!pts) continue;
+        ctx.beginPath();
+        let on = false;
+        for (const q of pts) { const p = P(q[0], q[1], q[2]); if (!p[2]) { on = false; continue; } if (on) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); on = true; }
+        ctx.globalAlpha = 0.45; ctx.setLineDash([]); ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.stroke();
+        ctx.globalAlpha = 0.75; ctx.setLineDash([8, 6]); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      w.points.forEach((pt, k) => {
+        const p = P(pt.at[0], pt.at[1], pt.at[2]); if (!p[2]) return;
+        ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 5); ctx.lineTo(p[0] + 5, p[1]); ctx.lineTo(p[0], p[1] + 5); ctx.lineTo(p[0] - 5, p[1]); ctx.closePath();
+        ctx.fillStyle = bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+        const s = (k ? '' : w.name + ' ') + 'WP ' + stepNumbers(pt.steps);
+        ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.strokeText(s, p[0] - 9, p[1] - 8); ctx.fillStyle = col; ctx.fillText(s, p[0] - 9, p[1] - 8);
+      });
+    }
+    ctx.restore();
+  }
+  // how far a spot is from the nearest route its side was planned to fly: { name, m }
+  function offPlan(lon, lat, side) {
+    let best = null;
+    if (!plan && over) for (const w of overWays) if (w.side === side) for (const pts of w.legs) for (let k = 1; pts && k < pts.length; k++) {
+      const a = pts[k - 1], dx = pts[k][0] - a[0], dy = pts[k][1] - a[1], l = dx * dx + dy * dy, f = l ? Math.max(0, Math.min(1, ((lon - a[0]) * dx + (lat - a[1]) * dy) / l)) : 0;
+      const m = Math.hypot(a[0] + dx * f - lon, a[1] + dy * f - lat) * DEG;
+      if (!best || m < best.m) best = { name: w.name, m };
+    }
+    return best;
+  }
+  // ---------- the plan as a video: presented by itself ----------
+  // Each step held long enough to read, until the last; Esc ends it early
+  async function playThrough(cut) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    present(true, true); $('plkeys').hidden = true;
+    while (presenting && Opening.on() && !cut()) await wait(50);
+    if (cut()) { present(false); return; }
+    for (;;) {
+      const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length;
+      while (presenting && performance.now() < until && !cut()) await wait(50);
+      if (!presenting || cut() || i >= plan.steps.length - 1) break;
+      goStep(i + 1, true);
+      while (presenting && heading >= 0 && !cut()) await wait(50);
+    }
+    present(false);
+  }
   let lastEnv = null;   // (how units are drawn: for a paste)
   function draw(env) {
     handle = null; handles = []; knob = null; lastEnv = env;
-    if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
+    if (!plan || presenting || audience) return;
+    drawTags(env);
+    if (Tools.active() && Tools.tool() !== 'select') return;
     drawRoute(env); drawKnob(env);
   }
   // The picked unit's turning knob: just ahead of its nose, on a short stalk. Drag it and
@@ -1056,22 +1768,34 @@
   // Only the map, the title, the caption and where the briefing has got to; the keys
   // (or a presentation clicker's) step it, Esc ends it
   let presenting = false, endTimer = 0;
-  function present(on) {
+  function present(on, film) {
     if (on === presenting || !plan) return;
     presenting = on;
     document.body.classList.toggle('presenting', on);
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
+      shownOff = true;
       cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
-      goStep(0, false);
-      // how to drive it, for a few seconds
-      const h = $('plkeys'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+      if (anyHidden()) rebuild();   // (without what this side isn't to see)
+      openUp(film);
     } else {
-      $('plkeys').hidden = true; clearTimeout(endTimer);
+      Opening.stop();
+      $('plkeys').hidden = true; clearTimeout(endTimer); stopCam();
+      if (plan.tokens.length && plan.steps.length > 1 && plan.tokens.some((t) => t.keys && Object.keys(t.keys).length)) app.store.set('planGuided', true);   // (the guide's done)
+      if (anyHidden()) rebuild();
       sync(true);
     }
     counter(); mark();
+  }
+  // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
+  function openUp(film) {
+    const done = () => {
+      if (!presenting || film) return;
+      const h = $('plkeys'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+    };
+    Opening.start({ title: plan.title, steps: plan.steps.length, film, done });
+    goStep(0, false);
   }
   // STEP 2 / 5, with a pip for each step, the phases' first ones taller
   function counter() {
@@ -1086,22 +1810,28 @@
   function key(e) {
     if (!plan) return false;
     if (e.key === 'Escape' && !$('planpick').hidden) { $('planpick').hidden = true; e.preventDefault(); return true; }   // the list of plans, shut
+    const held = e.ctrlKey || e.metaKey || e.altKey;   // (Alt+←, Ctrl+Home and the like are the browser's)
     if (presenting) {
+      if (held) return true;
       const k = e.key;
+      if (Opening.on() && k !== 'Escape') { if (!/^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k)) { Opening.stop(); e.preventDefault(); } return true; }   // (on to the first step)
       if (k === 'Escape') present(false);
       else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') goStep(aim() + 1, !e.shiftKey);
       else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') goStep(aim() - 1, false);
       else if (k === 'Home') goStep(0, false);
+      else if (k === 'o' || k === 'O') openUp();
       else if (k === 'End') goStep(plan.steps.length - 1, false);
       else return true;   // nothing else while presenting: the tools' and the app's keys wait
       e.preventDefault();
       return true;
     }
     if (e.key === 'Escape' && placing) { placing = false; mark(); return true; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && picked()) { del(); e.preventDefault(); return true; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && pickedAll().length) { del(); e.preventDefault(); return true; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) { undo(/y/i.test(e.key) || e.shiftKey); e.preventDefault(); return true; }
     // Ctrl+C / Ctrl+V: the picked unit or group, copied, and put down at the pointer
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'c' || e.key === 'C') && !String(getSelection() || '') && copy()) { e.preventDefault(); return true; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'v' || e.key === 'V') && clip) { paste(); e.preventDefault(); return true; }
+    if (held) return false;
     // the steps: on, with the units moving to it, or back
     if (e.key === '.' || e.key === ' ' || e.key === 'ArrowRight') { goStep(aim() + 1, !e.shiftKey); e.preventDefault(); return true; }
     if (e.key === ',' || e.key === 'ArrowLeft') { goStep(aim() - 1, false); e.preventDefault(); return true; }
@@ -1111,11 +1841,34 @@
   // ---------- the picker: missions, blank maps, your plans ----------
   // PLAN (J): the list of plans, to start one or to change to another (from inside a
   // plan too: EXIT in the panel is what leaves)
+  let waiting = false;   // PLAN was pressed before the game's files were read
+  function gameReady() {   // they have been, or can't be found: true if the list took over
+    if (!waiting || $('planpick').hidden) { waiting = false; return false; }
+    waiting = false; open(); return true;
+  }
+  // The plan that was open when the page was last closed, at its step: false if there wasn't one
+  async function resume() {
+    const l = app.store.get('lastPlan', null);
+    if (!l || !l.id || !Game.ready()) return false;
+    await readDisk();
+    if (disk && !disk.files[l.id] && hadFile().has(l.id)) { app.store.set('lastPlan', null); open(); return true; }   // (its file's gone: the list, where it can be put back)
+    if (l.step > 0) stepOf[l.id] = l.step;
+    await openSaved(l.id);
+    if (plan) return true;
+    app.store.set('lastPlan', null); open(); return true;   // (gone since: the list, to choose another)
+  }
   function open() {
     app.closeMenus();
     if (plan && !$('planpick').hidden) { $('planpick').hidden = true; return; }   // pressed again: shut the list
     const el = $('planpick');
-    if (!Game.ready()) { el.hidden = false; el.querySelector('.inner').innerHTML = '<h2>PLAN</h2><p class="hint">Planning needs the game\'s files: OPEN, then CHOOSE GAME FOLDER… first.</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>'; $('pp-close').onclick = () => { el.hidden = true; }; return; }
+    if (!Game.ready()) {
+      waiting = true; el.hidden = false; el.onclick = null;
+      el.querySelector('.inner').innerHTML = '<h2>PLAN</h2>' + (app.loading() ? '<p class="hint">Reading the game\'s maps and missions. This opens by itself when they\'re in: a few seconds, longer the first time.</p><div class="row">' :
+        '<p class="hint">Planning draws on the game\'s own maps, and they weren\'t found. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). It\'s read here, in this browser.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
+        '<button class="btn" id="pp-close">CLOSE</button></div>';
+      $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (!app.state.rec && !app.loading()) app.showPicker(); };
+      return;
+    }
     const maps = Object.fromEntries(Object.entries(Game.maps()).filter(([, m]) => !/encyclopedia/i.test(m.name || '')));   // (not the game's unit viewer)
     const missions = Object.values(Game.missions()).filter((m) => !m.custom);
     const mapName = (k) => (maps[k] && maps[k].name) || k;
@@ -1124,17 +1877,19 @@
     const saved = index();   // (the browser's list at once; the folder's when the server answers)
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
-      '<h2>PLAN</h2><p class="hint">Start from one of the game\'s missions (its units where they start, its objectives and airbases), a custom mission, or a blank map. EXPORT saves a plan to a file to share.</p>' +
+      '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
       '<div id="pp-yours">' + yours(saved, null, mapName) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
-      '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => '<div class="mgroup"><b>' + esc(mapName(k)).toUpperCase() + '</b>' +
-        list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((m) => '<button data-mission="' + esc(m.name) + '">' + esc(m.name) + '</button>').join('') + '</div>').join('') +
+      '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
       '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
       '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button></div>';
     el.hidden = false;
+    $('pp-find').oninput = findIn;
+    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
     el.onclick = (e) => {
-      const b = e.target.closest('[data-del],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom]');
+      const b = e.target.closest('[data-back],[data-del],[data-dup],[data-over],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom]');
       if (!b) return;
+      if (b.dataset.back) { putBack(b.dataset.back === '*' ? lost().map((x) => x.id) : [b.dataset.back]).then(relist); return; }
       if (b.dataset.del) {
         e.stopPropagation();
         // the list stays open, the row gone, so several can go one after another. A plan with
@@ -1152,6 +1907,8 @@
         app.say(f ? t.toUpperCase() + ' DELETED · ITS FILE IS IN plans/deleted/' : t.toUpperCase() + ' DELETED');
         return;
       }
+      if (b.dataset.over) { overlay(b.dataset.over); return; }
+      if (b.dataset.dup) { duplicate(b.dataset.dup); return; }
       if (b.dataset.plan) {
         if (plan && plan.id === b.dataset.plan) { el.hidden = true; return; }   // the one that's open
         openSaved(b.dataset.plan); return;
@@ -1162,13 +1919,35 @@
       if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);
     };
     customList();
-    readDisk().then(async (d) => {   // the plans/ folder: your plans as files, and the demos
-      if (d) { await moveToDisk(); await readDisk(); }
+    const relist = async () => {   // the plans/ folder: your plans as files, and the demos
+      if (await readDisk()) { await moveToDisk(); await readDisk(); }
       const box = $('pp-yours');
       if (box && box.isConnected) box.innerHTML = yours(index(), disk, mapName);
-    });
+      findIn();
+    };
+    relist();
     $('pp-close').onclick = () => { el.hidden = true; };
     $('pp-file').onchange = (e) => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; };
+  }
+
+  // A map's missions: the co-op versions of one beside it, the tutorials and free flight folded away
+  function missionGroup(esc, title, list) {
+    const names = list.map((m) => m.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const but = (n, t) => '<button data-mission="' + esc(n) + '"' + (t ? ' class="co" title="' + esc(n) + '"' : '') + '>' + esc(t || n) + '</button>';
+    const coop = (n) => { const m = /^(.*) Co-op as (BDF|PALA)$/.exec(n); return m && names.includes(m[1]) ? m : null; };
+    const plain = names.filter((n) => !coop(n)), side = (n) => /^(Tutorial|Free Flight)/i.test(n);
+    const one = (n) => { const c = names.filter((x) => { const m = coop(x); return m && m[1] === n; }); return c.length ? '<span class="mset">' + but(n) + c.map((x) => but(x, 'CO-OP ' + coop(x)[2])).join('') + '</span>' : but(n); };
+    const more = plain.filter(side);
+    return '<div class="mgroup"><b>' + esc(title).toUpperCase() + '</b>' + plain.filter((n) => !side(n)).map(one).join('') +
+      (more.length ? '<details><summary>TUTORIALS AND FREE FLIGHT</summary>' + more.map(one).join('') + '</details>' : '') + '</div>';
+  }
+  // FIND: only what has the words in it, and no headings over nothing
+  function findIn() {
+    const box = $('planpick').querySelector('.inner'), f = $('pp-find'); if (!f) return;
+    const q = f.value.trim().toLowerCase(), hit = (x) => !q || (x.textContent + ' ' + (x.dataset.mission || '')).toLowerCase().includes(q);
+    for (const x of box.querySelectorAll('li[data-plan], li[data-demo], button[data-blank], button[data-mission], button[data-custom]')) x.hidden = !hit(x);
+    for (const d of box.querySelectorAll('.mgroup details')) { d.hidden = !d.querySelector('button:not([hidden])'); d.open = !!q && !d.hidden; }
+    for (const g of box.querySelectorAll('.mgroup')) g.hidden = !!q && !g.querySelector('button:not([hidden])');
   }
 
   // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
@@ -1179,12 +1958,15 @@
     const side = { Boscali: 'FOR BDF · ', Primeva: 'FOR PALA · ' };
     const byId = new Map(local.map((x) => [x.id, x]));
     if (d) for (const f of d.list) if (f.id) byId.set(f.id, Object.assign({}, byId.get(f.id), f));
-    const list = [...byId.values()].sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
+    const gone = d ? lost() : [], away = new Set(gone.map((x) => x.id));
+    const list = [...byId.values()].filter((x) => !away.has(x.id)).sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
     const when = (m) => { const t = new Date(m); return isNaN(t) ? '' : ' · ' + t.toLocaleString(); };
     return (list.length ? '<h2 class="sub">YOUR PLANS</h2>' +
       '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
       '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
-        (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
+        (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small>' + (app.state.rec && !plan ? '<button class="over" data-over="' + esc(p.id) + '" title="Its routes and waypoints over the recording that\'s open">OVER REPLAY</button>' : '') + '<button class="dup" data-dup="' + esc(p.id) + '" title="Duplicate this plan, and open the copy">COPY</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
+      (gone.length ? '<h2 class="sub">NOT IN plans/</h2><p class="hint">Their files have gone from the plans/ folder: deleted or moved there, or this is a new copy of After Action. This browser still has them. <button class="btn" data-back="*">PUT ' + (gone.length > 1 ? 'ALL ' + gone.length : 'IT') + ' BACK</button></p>' +
+        '<ul class="plist">' + gone.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + '</small><button class="over" data-back="' + esc(p.id) + '" title="Save it to plans/ again">PUT BACK</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this browser\'s copy too">×</button></li>').join('') + '</ul>' : '') +
       (d && d.demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + d.demos.map((p) => '<li data-demo="' + esc(p.file) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS</small></li>').join('') + '</ul>' : '');
   }
@@ -1199,8 +1981,9 @@
     if (!el || !el.isConnected) return;
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.innerHTML = list.length
-      ? ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<button data-custom="' + m.id + '">' + esc(m.name) + '</button>').join('') : ''; }).join('')
+      ? ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<button data-custom="' + esc(m.id) + '">' + esc(m.name) + '</button>').join('') : ''; }).join('')
       : '<b>NONE FOUND: MISSIONS YOU MAKE IN THE GAME\'S EDITOR, OR GET FROM THE WORKSHOP, SHOW HERE. OR OPEN ONE\'S FILE BELOW.</b>';
+    findIn();
   }
   async function openCustom(id, name) {
     try {
@@ -1223,10 +2006,15 @@
     if (!plan) return;
     save(true);
     const out = Object.assign({ app: 'After Action plan' }, plan, { lines: app.store.get(linesKey(plan), []) });
+    const n = plan.tokens.filter(hidden_).length + out.lines.filter(hidden_).length;
+    if (n && confirm(n + ' unit(s) or drawing(s) are hidden from the briefing as it\'s set now, but whoever opens the file could see them.\n\nOK leaves them out, for sharing. Cancel keeps everything, for a copy of your own.')) {
+      out.tokens = out.tokens.filter((t) => !hidden_(t)); out.lines = out.lines.filter((L) => !hidden_(L));
+      out.id = newId();   // (a plan of its own: opened here, it mustn't replace the whole one)
+    }
     const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (plan.title || 'plan').replace(/[^\w\- .]+/g, '_').slice(0, 60) + '.plan.json';
+    a.download = fileName(plan.title) + '.plan.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     app.say('PLAN SAVED TO ' + a.download.toUpperCase());
@@ -1234,9 +2022,12 @@
   async function importFile(f) {
     let p;
     try { p = JSON.parse(await f.text()); } catch (e) { app.say('NOT A PLAN FILE: ' + f.name); return; }
-    await importPlan(p, f.name);
+    await importPlan(p, f.name, false, true);
   }
-  async function importPlan(p, name, quiet) {
+  // two plans the same but for when they were saved?
+  const sameAs = (a, b) => { const s = (p) => JSON.stringify([p.title, p.map, p.mission || '', p.side || '', p.tokens, p.steps, p.lines || []]); return s(a) === s(b); };
+  // file: from a file, which may be another version of a plan you have
+  async function importPlan(p, name, quiet, file) {
     const f = { name };
     if (p && p.JsonVersion !== undefined) {   // a mission from the game's editor, not a plan
       if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
@@ -1246,32 +2037,51 @@
     if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
     p.id = String(p.id || newId()); p.created = p.created || new Date().toISOString(); p.title = String(p.title || f.name);
     p.tokens = p.tokens.filter((t) => t && isFinite(t.lon) && isFinite(t.lat) && t.type);
+    for (const t of p.tokens) { t.type = String(t.type); if (t.label != null) t.label = String(t.label).replace(/[\x00-\x1f]+/g, ' '); }
+    if (Array.isArray(p.steps)) { p.steps = p.steps.filter((s) => s && s.id); for (const s of p.steps) for (const k of ['title', 'phase']) if (s[k] != null) s[k] = String(s[k]); }
     normalise(p);
     delete p.app;
+    let apart = false;
+    if (file) {
+      // The one you have isn't written over by the one in the file: that opens as a plan of
+      // its own, beside it (or if they're the same, it's just opened)
+      if (plan && plan.id === p.id) save(true);
+      const mine = plan && plan.id === p.id ? plan : await readSaved(p.id);
+      if (mine && !sameAs(Object.assign({}, mine, { lines: Array.isArray(mine.lines) ? mine.lines : app.store.get(linesKey(mine), []) }), p)) { p.id = newId(); p.title = copyTitle(p.title); apart = true; }
+    }
     await openPlan(p);   // (from another plan: it's saved first)
-    if (!quiet) app.say('PLAN OPENED: ' + p.title.toUpperCase());
+    if (apart) app.say('YOU HAVE ANOTHER VERSION OF THAT PLAN: THIS ONE IS NOW ' + p.title.toUpperCase());
+    else if (!quiet) app.say('PLAN OPENED: ' + p.title.toUpperCase());
   }
 
   function init(a) {
     app = a;
     // a drawing changed (the tools keep them under the plan's lines key): its file too
     const set = app.store.set;
-    app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) toDisk(); };
+    app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) { changed(); toDisk(); } };
     readDisk();
+    addEventListener('storage', heard);
+    for (const k of app.store.names()) if (k.startsWith('lines.plan:') && !app.store.get('plan.' + k.slice(11), null)) app.store.del(k);   // (the drawings of plans long deleted)
+    if (index().length > 1 && app.store.get('planGuided', null) === null) app.store.set('planGuided', true);   // (planned before: no need of the guide)
+    addEventListener('pagehide', () => { if (plan) flush(true); if (plan) app.store.set('lastPlan', { id: plan.id, step: cur() }); });
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
     const pan = document.createElement('div'); pan.id = 'planpanel'; pan.hidden = true;
     document.body.appendChild(pan);
+    const crd = document.createElement('div'); crd.id = 'plcard'; crd.className = 'panel'; crd.hidden = true;
+    crd.addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(e.target.tagName)) { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); } });
+    document.body.appendChild(crd);
+    for (const n of ['mousedown', 'wheel']) app.map.getCanvasContainer().addEventListener(n, () => stopCam(), true);   // (your own hand on the map wins)
     const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
     document.body.appendChild(cap);
     const cnt = document.createElement('div'); cnt.id = 'plcount'; cnt.hidden = true;
     document.body.appendChild(cnt);
     const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
-    keys.textContent = 'SPACE OR → NEXT · ← BACK · F11 FULL SCREEN · ESC ENDS';
+    keys.textContent = 'SPACE OR → NEXT · ← BACK · O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS';
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { init, open, draw, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

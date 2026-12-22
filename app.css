@@ -24,6 +24,11 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
   transition: color .8s, background-color .8s, border-color .8s, box-shadow .8s, text-shadow .8s;
 }
 #groundcv { pointer-events: none; z-index: 1; }
+/* a briefing's opening (opening.js), over the units and under the title, which comes after it */
+#opening { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+#head, #squads, #plcount, #plcaption, #ckey { transition: opacity .6s; }
+body.opening #head, body.opening #squads, body.opening #plcount, body.opening #plcaption, body.opening #ckey, body.opening #plkeys { opacity: 0; transition: none; pointer-events: none; }
+body.opening #plcaption.in { animation: none; }
 .maplibregl-canvas { outline: 0; }
 .maplibregl-ctrl-attrib { display: none; }
 
@@ -125,7 +130,7 @@ body.bare #gridref { display: none; }
 #roster div.u.more.lost:hover { background: var(--wash); color: var(--ui-hi); }
 #roster div.u.dead { opacity: .45; text-decoration: line-through; }
 
-#card { position: absolute; left: 22px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
+#card { position: absolute; left: 76px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
 #card { box-shadow: inset 3px 0 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
 #card .n { font: 700 18px var(--head); color: var(--sel); letter-spacing: .1em; }
 #card .k { color: var(--dim); display: inline-block; width: 52px; }
@@ -158,6 +163,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #scrub::-moz-range-thumb { width: 3px; height: 24px; border: 0; border-radius: 0; background: var(--ui-hi); }
 #ticks { position: absolute; inset: 0; pointer-events: none; }
 #ticks i { position: absolute; top: 4px; width: 2px; height: 8px; background: var(--red); opacity: .8; }
+#ticks i.book { top: -6px; width: 9px; height: 11px; margin-left: -4px; background: var(--ui-hi); opacity: 1; z-index: 2; pointer-events: auto; cursor: pointer; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 65%, 0 100%); }
 #ticks i.blue { background: var(--blue); }
 #ticks i.step { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: .9; }
 #ticks i.phase { top: -8px; height: 24px; background: var(--sel); opacity: 1; }
@@ -203,6 +209,7 @@ body.presenting #plcaption span { font-size: 15px; }
 #ticks i.you { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: 1; }
 /* a unit picked: its kills and losses stand out, the rest step back */
 #ticks.picking i { opacity: .22; }
+#ticks.picking i.book { opacity: 1; }
 #ticks.picking i.pick { opacity: 1; top: -2px; height: 18px; width: 3px; background: var(--sel); }
 #ticks.picking i.picklost { opacity: 1; top: -2px; height: 18px; width: 3px; background: var(--ui-hi); box-shadow: 0 0 0 1px var(--sel); }
 #speed { width: 70px; padding: 6px 0; text-align: center; white-space: nowrap; }   /* fits 0.25×, the widest */
@@ -267,7 +274,13 @@ body.presenting #plcaption span { font-size: 15px; }
 #debrief th { color: var(--dim); font-weight: normal; text-align: right; padding: 2px 0 6px 18px; }
 #debrief th:first-child, #debrief td:first-child { text-align: left; padding-left: 0; }
 #debrief td { text-align: right; padding: 3px 0 3px 18px; font-variant-numeric: tabular-nums; }
-#debrief tr.p { cursor: pointer; }
+#debrief tr.p, #debrief tr.b { cursor: pointer; }
+#debrief .books { margin-top: 14px; width: 100%; }
+#debrief .books th, #debrief .books td:nth-child(2) { text-align: left; }
+#debrief .books button { padding: 0 8px; }
+#bookcap { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); z-index: 6; max-width: 60vw; text-align: center; font: 600 20px var(--head); letter-spacing: .08em; color: var(--ui-hi); text-shadow: 0 0 10px var(--bg), 0 0 3px var(--bg); pointer-events: none; }
+#bookcap[hidden], #filming[hidden], #plcard[hidden] { display: none; }
+#filming { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 12; padding: 4px 12px; color: var(--red); border-color: var(--red); background: var(--panel); font-size: 13px; }
 #debrief tr.p:hover td { background: var(--wash-hi); }
 #debrief tr.side td { color: var(--ui-hi); padding-top: 10px; }
 #debrief tr.you td:first-child::after { content: ' ◀'; }
@@ -339,10 +352,12 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpick .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 #planpick .plist { list-style: none; padding: 0; margin: 8px 0; }
 /* a plan: its title, its details under it (cut short if they're long), delete on the right */
-#planpick .plist li { padding: 7px 10px; border: 1px solid var(--line); margin-bottom: 5px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+#planpick .plist li { padding: 7px 10px; border: 1px solid var(--line); margin-bottom: 5px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; row-gap: 2px; align-items: center; }
 #planpick .plist li span { grid-column: 1; overflow-wrap: anywhere; }
 #planpick .plist li small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; }
-#planpick .plist li .del { grid-column: 2; grid-row: 1 / span 2; }
+#planpick .plist li .over { grid-column: 2; grid-row: 1 / span 2; font-size: 12px; padding: 2px 8px; }
+#planpick .plist li .dup { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; padding: 2px 8px; }
+#planpick .plist li .del { grid-column: 4; grid-row: 1 / span 2; }
 #planpick .plist li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #planpick .plist small { color: var(--dim); white-space: nowrap; }
 #planpick .plist li.open { border-color: var(--ui); color: var(--ui-hi); background: var(--wash); }
@@ -352,7 +367,7 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpick .mgroup b { width: 100%; color: var(--dim); font-weight: 400; font-size: 12px; letter-spacing: .1em; }
 #planpick .mgroup button { font-size: 13px; padding: 4px 9px; }
 /* the planner: the plan's box (name, steps, phase), and under it the unit's */
-#planpanel { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 640px); min-width: 560px; }
+#planpanel { position: absolute; top: 12px; left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 7; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 640px); min-width: 560px; }
 #planpanel .box { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 #planpanel .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #planpanel button { padding: 4px 9px; font-size: 13px; }
@@ -363,17 +378,58 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpanel input:disabled, #planpanel button:disabled { opacity: .35; }
 #planpanel #pl-title { flex: 1; font: 600 15px var(--head); letter-spacing: .06em; }
 #planpanel #pl-saved { color: var(--dim); font-size: 12px; }
+#planpanel #pl-saved.bad { color: var(--red); }
 #planpanel #pl-step { font: 600 13px var(--head); letter-spacing: .12em; color: var(--ui-hi); min-width: 78px; text-align: center; }
 #planpanel #pl-steptitle { flex: 1; min-width: 140px; }
 #planpanel #pl-phase { flex: 1; min-width: 160px; }
 #planpanel label { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 4px; }
-#planpanel #pl-agl { width: 72px; } #planpanel #pl-hdg { width: 54px; } #planpanel #pl-label { width: 110px; }
+#planpanel #pl-agl { width: 72px; } #planpanel #pl-hdg { width: 54px; } #planpanel #pl-label { width: 110px; } #planpanel .hasn #pl-label { width: 150px; }
 #planpanel .sides { display: flex; gap: 3px; }
 #planpanel .sides button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
 #planpanel .sides button i { width: 12px; height: 12px; background: var(--c); }
 #planpanel .sides button.on { background: var(--wash-hi); border-color: var(--ui-hi); }
 #planpanel #pl-unit.editing { box-shadow: inset 0 3px 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
-#planpanel .hint { font-size: 12px; letter-spacing: .04em; }
+#plcard { position: absolute; left: 76px; bottom: 84px; z-index: 8; padding: 10px 14px; max-width: calc(100vw - 360px); max-height: 45vh; overflow: auto; }
+#plcard h2 { margin: 0 0 6px; font-size: 16px; color: var(--ui-hi); }
+#plcard .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#plcard label { color: var(--dim); font-size: 12px; }
+#plcard input, #plcard select { background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 13px var(--font); padding: 3px 5px; }
+#plcard option { background: var(--bg); }
+#plcard #pc-spd { width: 70px; }
+#plcard button { padding: 3px 9px; font-size: 13px; }
+#plcard table { border-collapse: collapse; margin-top: 8px; }
+#plcard th { color: var(--dim); font-weight: normal; font-size: 12px; text-align: left; padding: 2px 14px 4px 0; }
+#plcard td { padding: 2px 14px 2px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#plcard tr.on td { color: var(--squad); }
+#plcard .hint { margin: 6px 0 0; font-size: 12px; }
+#planpanel .hint { font-size: 13px; letter-spacing: .04em; width: 0; min-width: 100%; }   /* (wraps, rather than widening the panel) */
+#planpanel .hint:empty { display: none; }
+/* the panels' own scrollbars, in the look's colours */
+.panel, #picker .inner, #planpick .inner { scrollbar-color: var(--dim) transparent; scrollbar-width: thin; }
+#planpanel .gap, #picker .gap { flex: 1; }
+/* only what applies: .many needs a second step; .ed a unit picked or being placed, .solo
+   not a group, .one a unit or a group picked, .any anything picked; .xtra the MORE button */
+body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none; }
+#pl-unit:not(.placing):not(.has1):not(.hasn) .ed, #pl-unit.hasn .solo, #pl-unit:not(.has1):not(.hasn) .one, #pl-unit:not(.hasany) .any { display: none; }
+#planpanel [hidden] { display: none; }
+#planpanel #pl-guide b { font: 600 13px var(--head); letter-spacing: .12em; color: var(--ui-hi); }
+#planpanel #pl-guide { position: fixed; left: 76px; bottom: 84px; width: 270px; box-sizing: border-box; }
+body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
+#planpanel #pl-guide ol { margin: 0; padding: 0; list-style: none; counter-reset: g; }
+#planpanel #pl-guide li { counter-increment: g; padding: 4px 8px; border-left: 3px solid var(--line); color: var(--dim); font-size: 14px; line-height: 1.35; }
+#planpanel #pl-guide li::before { content: counter(g) '. '; }
+#planpanel #pl-guide li.done::before { content: '✓ '; }
+#planpanel #pl-guide li.now { border-color: var(--sel); color: var(--ui-hi); }
+#planpanel #pl-guide li small { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ui); }
+#pp-find, #recfind { width: 100%; box-sizing: border-box; margin: 10px 0 0; background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 14px var(--font); padding: 7px 10px; }
+#recfind[hidden], #files li[hidden], #planpick [hidden] { display: none; }
+#planpick .mset { display: inline-flex; }
+#planpick .mset button + button { border-left: 0; }
+#planpick .mgroup button.co { color: var(--dim); font-size: 12px; padding: 4px 7px; }
+#planpick .mgroup button.co:hover { color: var(--ui-hi); }
+#planpick .mgroup details { width: 100%; }
+#planpick .mgroup details button { margin: 5px 5px 0 0; }
+#planpick .mgroup summary { cursor: pointer; color: var(--dim); font-size: 12px; letter-spacing: .1em; }
 
 /* ---------- the tour (tour.js) ---------- */
 #tourbox { position: fixed; z-index: 40; pointer-events: none; border: 2px solid var(--sel); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 18px var(--sel); transition: all .25s ease; }
@@ -385,11 +441,24 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #tourtip .row { display: flex; gap: 6px; } #tourtip .row span { flex: 1; }
 #tourtip button { padding: 4px 10px; font-size: 13px; }
 #tourtip button.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
-#help #tourbtn { float: right; }
+#help { width: min(640px, calc(100vw - 40px)); box-sizing: border-box; }
+#helptabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+#helptabs button.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
+#help section[hidden] { display: none; }
+#help td { vertical-align: top; } #help td:first-child { white-space: nowrap; }
+#help a { color: var(--ui-hi); }
+#help .foot { margin: 10px 0 0; font-size: 12px; }
+#looks { max-height: calc(100vh - 110px); overflow-y: auto; }
+#bar:has(.menu:not([hidden])) { z-index: 9; }   /* over the plan's panel */
+#shares button { color: var(--ui); }
+#lookx { display: flex; flex-direction: column; gap: 2px; }
+#lookx button { display: grid; grid-template-columns: 1fr auto 14px; gap: 10px; align-items: center; text-align: left; font-size: 12px; padding: 4px 8px; color: var(--dim); background: transparent; border-color: transparent; }
+#lookx button.on, #lookx button.val, #lookx button:hover { color: var(--ui-hi); }
+#lookx b { font-weight: 400; } #lookx kbd { font: 11px var(--font); }
 /* narrower screens: the panel sits between the title and card on the left and the
    status lines on the right, rather than centred over both */
 @media (max-width: 1600px) {
-  #planpanel { left: 300px; right: 440px; transform: none; min-width: 0; max-width: none; }
+  #planpanel { left: 300px; right: 440px; width: auto; min-width: 0; max-width: none; }
 }
 /* too narrow for that gap: beside the tool rail, over the title and the unit list */
 @media (max-width: 1180px) {

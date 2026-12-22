@@ -1,0 +1,133 @@
+/* How plans are kept, opened and shared (plan.js, store.js), with a stand-in for the page,
+ * the server and the map. Run: node --test tests/plans.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const ROOT = path.join(__dirname, '..');
+
+// an element that takes whatever is done to it
+function element() {
+  const kept = { value: '', textContent: '', innerHTML: '', hidden: true, children: [], dataset: {}, tagName: 'DIV', style: { setProperty() {}, removeProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, options: [], isConnected: true,
+    querySelectorAll: () => [], contains: () => false, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) };
+  return new Proxy(kept, { get: (t, k) => (k in t ? t[k] : k === 'querySelector' || k === 'closest' ? () => element() : () => element()), set: (t, k, v) => { t[k] = v; return true; } });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// a browser (its storage) and a server (its files), either of which can be carried over to the next page
+function page({ kept = new Map(), files = new Map(), room = Infinity, others = [] } = {}) {
+  const said = [], els = new Map(), on = {};
+  const w = { console, setTimeout, clearTimeout, performance, URL, TextEncoder, TextDecoder, Blob, Map, Set, encodeURIComponent, decodeURIComponent,
+    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, confirm: () => true, prompt: () => null, getSelection: () => '', innerWidth: 1000, innerHeight: 800,
+    location: { pathname: '/' }, history: { replaceState() {} } };
+  w.window = w;
+  w.addEventListener = (n, f) => { (on[n] = on[n] || []).push(f); };
+  w.document = { getElementById: (id) => { if (!els.has(id)) els.set(id, element()); return els.get(id); }, createElement: element, body: element(), activeElement: null, querySelector: () => element(), addEventListener() {} };
+  w.localStorage = {
+    getItem: (k) => (kept.has(k) ? kept.get(k) : null), removeItem: (k) => { kept.delete(k); tell(k, null); }, key: (i) => [...kept.keys()][i], get length() { return kept.size; },
+    setItem: (k, v) => { if (v.length > w.room) throw new Error('QuotaExceededError'); kept.set(k, String(v)); tell(k, String(v)); },
+  };
+  w.room = room;
+  const tell = (key, newValue) => { for (const o of others) if (o !== w) for (const f of o.heard()) f({ key, newValue }); };   // (as a browser does: the other tabs)
+  w.heard = () => on.storage || [];
+  others.push(w);
+  w.up = true;
+  w.fetch = async (url, o = {}) => {
+    if (!w.up) throw new Error('no server');
+    const u = new URL(url, 'http://x/'), q = (k) => u.searchParams.get(k), ok = (status, v) => ({ ok: status === 200, status, json: async () => v });
+    if (u.pathname === '/api/plans') return ok(200, { plans: [...files].map(([file, t]) => { const p = JSON.parse(t); return { file, id: p.id, title: p.title, map: p.map, n: p.tokens.length, modified: p.modified }; }), demos: [] });
+    if (u.pathname === '/api/plan') { const p = JSON.parse(o.body), was = files.get(q('file')); if (was && JSON.parse(was).id !== p.id) return ok(409, {}); files.set(q('file'), o.body); if (q('was')) files.delete(q('was')); return ok(200, {}); }
+    if (u.pathname === '/api/plan/delete') { files.delete(q('file')); return ok(200, {}); }
+    const f = files.get(decodeURIComponent(u.pathname.slice(7)));
+    return f ? ok(200, JSON.parse(f)) : ok(404, {});
+  };
+  w.Game = { ready: () => true, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
+  let lines = [];
+  vm.createContext(w);
+  for (const f of ['store.js', 'acmi.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
+  w.Opening = { on: () => false, start() {}, stop() {} };
+  w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
+  const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
+  const app = new Proxy({ state, store, openRec, map: element(), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
+    { get: (t, k) => (k in t ? t[k] : () => null) });
+  w.Plan.init(app);
+  return Object.assign(w, { said, files, kept, store, element: (id) => w.document.getElementById(id), others,
+    open: (p) => w.Plan.importFile({ name: 'x.plan.json', text: async () => JSON.stringify(p) }),
+    draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
+    fire: (n) => { for (const f of on[n] || []) f({}); } });
+}
+const plan = (o = {}) => Object.assign({ id: 'p1', title: 'Strike', map: 'terrain1', created: '2026-12-22T00:00:00Z', steps: [{ id: 's1', title: '' }, { id: 's2', title: '' }],
+  tokens: [{ id: 'a', type: 'jet', side: 'Violet', label: 'VIPER 1', lon: 0, lat: 0, agl: 1000, hdg: 0 }] }, o);
+const onFile = (w, name) => JSON.parse(w.files.get(name + '.plan.json'));
+
+test('another version of a plan you have opens beside it', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan()); await wait(5);
+  await w.open(plan({ tokens: [] })); w.Plan.leave(true); await wait(20);
+  assert.strictEqual(onFile(w, 'Strike').tokens.length, 1);
+  assert.strictEqual(onFile(w, 'Strike copy').tokens.length, 0);
+  await w.open(onFile(w, 'Strike')); w.Plan.leave(true); await wait(20);   // the same one again: no third
+  assert.strictEqual(w.files.size, 2);
+});
+
+test('an edit just before leaving reaches the file', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan()); await wait(5);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);
+  assert.deepStrictEqual(onFile(w, 'Strike').steps[0].show, { radar: true });
+});
+
+test('and so does one just before the page closes', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan()); await wait(5);
+  w.Plan.setFlag('radar', true); w.fire('pagehide'); await wait(20);
+  assert.deepStrictEqual(onFile(w, 'Strike').steps[0].show, { radar: true });
+});
+
+test('two tabs with one plan keep both their edits', async () => {
+  const kept = new Map(), files = new Map(), others = [];
+  const a = page({ kept, files, others }), b = page({ kept, files, others }); await wait(5);
+  await a.open(plan()); await wait(5); await b.open(plan()); await wait(900);
+  a.Plan.setFlag('radar', true); await wait(900);
+  b.Plan.setFlag('routes', true); await wait(1300);
+  assert.deepStrictEqual(onFile(a, 'Strike').steps[0].show, { radar: true, routes: true });
+  assert.strictEqual(a.Plan.steps().flag('routes'), true);
+});
+
+test('drawings outlast full storage, on screen and in the file', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan()); await wait(5);
+  let told = 0; w.Store.full = () => { told++; }; w.room = 10;
+  w.draw({ pts: [[0, 0], [1, 1]] });
+  assert.strictEqual(w.store.get('lines.plan:p1', []).length, 1);
+  w.Plan.leave(true); await wait(20);
+  assert.strictEqual(onFile(w, 'Strike').lines.length, 1);
+  assert.ok(told > 0);
+});
+
+test('plans whose files are gone are offered back, not dropped or written back unasked', async () => {
+  const one = page(); await wait(5);
+  await one.open(plan()); one.Plan.leave(true); await wait(20);
+  const w = page({ kept: one.kept }); await wait(5);   // the same browser, a new copy's empty plans/
+  w.Plan.open(); await wait(30);
+  const box = w.element('pp-yours');
+  assert.match(box.innerHTML, /NOT IN plans\/.*Strike/s);
+  assert.strictEqual(w.files.size, 0);
+  w.element('planpick').onclick({ target: { closest: () => ({ dataset: { back: '*' } }) }, stopPropagation() {} }); await wait(30);
+  assert.ok(w.files.has('Strike.plan.json'));
+  assert.doesNotMatch(box.innerHTML, /NOT IN plans\//);
+});
+
+test('titles in any alphabet name their files', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan({ title: 'Операция Буря' })); w.Plan.leave(true); await wait(20);
+  assert.ok(w.files.has('Операция Буря.plan.json'));
+});
+
+test('a file that failed to save is written once it can be', async () => {
+  const w = page(); await wait(5);
+  await w.open(plan()); w.up = false; w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);
+  assert.ok(w.said.some((m) => /COULDN'T SAVE/.test(m)));
+  w.up = true; w.Plan.open(); await wait(30);
+  assert.deepStrictEqual(onFile(w, 'Strike').steps[0].show, { radar: true });
+});
