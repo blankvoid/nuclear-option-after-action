@@ -544,7 +544,17 @@
       const d = Math.min(...avoid.map(([a, w]) => Math.min(Math.abs(h - a), 360 - Math.abs(h - a)) * w), 999);
       if (d > bd) { bd = d; best = h; }
     }
-    return 'hsl(' + best + ', ' + Math.round(Math.max(base[1], 0.6) * 100) + '%, ' + Math.round(Math.min(Math.max(base[2], 0.3), 0.7) * 100) + '%)';
+    const sat = Math.max(base[1], 0.6);
+    let l = Math.min(Math.max(base[2], 0.3), 0.7);
+    // on a light screen, darker until it stands out as ink does: a green as light as the
+    // side's blue by the numbers is far brighter to the eye
+    if (look.ink || look.day) {
+      const lum = (r, g, b) => { const v = [r, g, b].map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+      const bg = lum(...[1, 3, 5].map((i) => parseInt(look.ui.bg.slice(i, i + 2), 16) / 255));
+      const at = (n) => { const k = (n + best / 30) % 12; return l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+      while (l > 0.12 && (bg + 0.05) / (lum(at(0), at(8), at(4)) + 0.05) < (look.ink ? 4.8 : 5.6)) l -= 0.01;
+    }
+    return 'hsl(' + best + ', ' + Math.round(sat * 100) + '%, ' + Math.round(l * 100) + '%)';
   }
 
   function isPlayer(o) {

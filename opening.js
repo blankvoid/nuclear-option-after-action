@@ -8,9 +8,11 @@
  *   SLAB       the frame is drawn, then the contours from the ground up behind a rising plane
  *   FUSION     a sensor's picture resolving tile by tile out of noise; tracks locked one by one
  *   CASEFILE   drawn by hand: the shore, then the contours, in ink; units ringed; stamped
- *   COLOUR     down through the clouds, as the lines are drawn under them
+ *   COLOUR     a presentation's title page, whose picture of the map opens out to the screen
  *   BDF        logged on to the command net, the map's squares reporting in
  *   PALA       Kramenka's splash screen, then the ground raised out of the flat
+ *
+ * Nothing in them flashes quickly over much of the screen: at most about twice a second.
  *
  * Any key or click goes straight to the briefing. With reduced motion asked for, it's a
  * short fade. All of it is drawn on canvases (the ground's, and one over the units), so a
@@ -125,7 +127,7 @@
   // ---------- the scenes ----------
   const SCENES = {
     retro: {
-      time: 6.6, units: [4.1, 5.9], order: (u) => u.y,
+      time: 6.6, units: [4.1, 5.9], order: (u) => u.y, first: '#000',
       ground(g, t) {
         const k = seg(t, 1.5, 3.9), y = Math.floor(k * H() / 4) * 4;   // line by line, four at a time
         if (k >= 1) { full(g, 1); return; }
@@ -173,7 +175,7 @@
           const k = age < 0 ? seg(age, -0.28, 0) : 1;
           g.globalAlpha = age < 0 ? 0.5 * k : 0.5 * (1 - age / 0.45); g.fillStyle = '#e8f2ff';
           g.fillRect(0, q[1], w * (age < 0 ? k : 1), 1); g.fillRect(q[0], 0, 1, h * (age < 0 ? k : 1));
-          if (age >= 0 && Math.floor(age * 14) % 2 === 0) { g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(q[0] - 13, q[1] - 13, 26, 26); }
+          if (age >= 0) { g.globalAlpha = 1 - age / 0.45; g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(q[0] - 13, q[1] - 13, 26, 26); }
           g.globalAlpha = 1;
         });
         // the tube: dark, a bright line across, then open
@@ -182,7 +184,7 @@
           const oh = Math.max(1.5, h / 2 * y);
           g.fillStyle = '#000'; g.fillRect(0, 0, w, h / 2 - oh); g.fillRect(0, h / 2 + oh, w, h);
           if (!y) { g.fillRect(0, 0, w / 2 - w / 2 * x, h); g.fillRect(w / 2 + w / 2 * x, 0, w, h); }
-          g.fillStyle = 'rgba(232, 242, 255,' + (1 - y * 0.9) + ')'; g.fillRect(w / 2 - w / 2 * x, h / 2 - oh, w * x, oh * 2);
+          g.fillStyle = 'rgba(232, 242, 255,' + (1 - 0.92 * Math.min(1, y * 1.8)) + ')'; g.fillRect(w / 2 - w / 2 * x, h / 2 - oh, w * x, oh * 2);
         }
       },
     },
@@ -218,7 +220,7 @@
     tactical: {
       time: 6.4, units: [3.6, 5.3], order: (u) => u.far, turn: { b: -24, p: -14, until: 4.4 },
       ground(g, t) {
-        const done = seg(t, 4.5, 5.2), flick = t < 1.1 ? 0.55 + 0.45 * hash(Math.floor(t * 24)) : 1, rise = over_(seg(t, 1.5, 4.1));
+        const done = seg(t, 4.5, 5.2), flick = t < 1.6 ? 0.8 + 0.2 * Math.sin(t * 13) : 1, rise = over_(seg(t, 1.5, 4.1));
         veil(g, 1 - done);
         this.hexes(g, t);
         lines(g, flick * (1 - done), (l) => seg(t, 0.7 + 1.9 * l.far + 0.5 * l.rnd, 1.5 + 1.9 * l.far + 0.5 * l.rnd), { rise, hot: S.look.ui.ui, wide: 4, tips: 2 });
@@ -254,9 +256,9 @@
           g.globalAlpha = 1;
           for (let i = 0; i < 90; i++) { const y = 1 - ((hash(i) + t * (0.1 + 0.22 * hash(i + 200))) % 1), x = 0.5 + (hash(i + 90) - 0.5) * (1.25 - y * 0.6); g.fillStyle = rgba(col, 0.75 * a * Math.sin(y * Math.PI)); g.fillRect(x * w, y * h, 1.5, 1.5 + 7 * hash(i + 50)); }
           g.restore();
-          // interlacing, and a tear now and then while it settles
+          // interlacing, and a band rolling up once as it settles
           g.fillStyle = rgba(S.look.ui.bg, 0.35 * a); for (let y = (t * 30) % 4; y < h; y += 4) g.fillRect(0, y, w, 1);
-          if (t < 1.4 && hash(Math.floor(t * 18)) > 0.6) { const y = hash(Math.floor(t * 18) + 5) * h; g.fillStyle = rgba(col, 0.14); g.fillRect(0, y, w, 8 + 40 * hash(Math.floor(t * 18) + 9)); }
+          if (t < 1.4) { g.fillStyle = rgba(col, 0.1 * (1 - t / 1.4)); g.fillRect(0, h * (1 - t / 1.4), w, 26); }
         }
         units(0.35, 0.7, (u, q, age, c) => {
           const k = age < 0 ? seg(age, -0.35, 0) : 1, f = age < 0 ? k : 1 - age / 0.7, top = q[1] - h * 0.5;
@@ -300,7 +302,7 @@
           let on = false;
           for (let j = -n; j <= n; j++) { const a = i / n * r, b = j / n * r, q = P((S.cx + (flip ? a : b)) / D, (S.cz + (flip ? b : a)) / D, z); if (!q[2]) { on = false; continue; } if (on) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); on = true; }
         }
-        g.strokeStyle = rgba(S.look.frame, 0.1 + 0.04 * Math.sin(t * 20)); g.lineWidth = Wire.hairline(g); g.stroke(p);
+        g.strokeStyle = rgba(S.look.frame, 0.1 + 0.03 * Math.sin(t * 6)); g.lineWidth = Wire.hairline(g); g.stroke(p);
       },
       over(g, t) {
         // the height it has got to, on a scale at the side
@@ -328,15 +330,19 @@
       ground(g, t) {
         if (t > 3.5) { full(g, 1); return; }
         const p = new Path2D(), flash = [];
-        for (const q of tiles(64)) { const age = t - this.at(q); if (age > 0) p.rect(q[0], q[1], q[2], q[3]); if (age > -0.12 && age < 0.3) flash.push([q, age]); }
+        for (const q of tiles(64)) { const age = t - this.at(q); if (age > 0) p.rect(q[0], q[1], q[2], q[3]); if (age > -0.3 && age < 0.5) flash.push([q, age]); }
         veil(g, 1, p); full(g, 1, p);
         // noise where there's no picture yet
         const n = S.noise || (S.noise = noise());
         g.save(); const no = new Path2D(); no.rect(0, 0, W(), H()); no.addPath(p); g.clip(no, 'evenodd');
-        g.globalAlpha = 0.3; const f = Math.floor(t * 20), ox = Math.floor(hash(f) * 256), oy = Math.floor(hash(f + 3) * 256);
-        for (let y = -oy; y < H(); y += 256) for (let x = -ox; x < W(); x += 256) g.drawImage(n, x, y);
+        // (each lot melting into the next, a few a second: nothing here is to flash)
+        const f = Math.floor(t * 2.5), k = t * 2.5 - f;
+        for (const [i, a] of [[f, 1 - k], [f + 1, k]]) {
+          const ox = Math.floor(hash(i) * 256), oy = Math.floor(hash(i + 3) * 256); g.globalAlpha = 0.24 * Math.sqrt(a);
+          for (let y = -oy; y < H(); y += 256) for (let x = -ox; x < W(); x += 256) g.drawImage(n, x, y);
+        }
         g.restore();
-        for (const [q, age] of flash) { g.fillStyle = rgba(S.look.ui.ui, age < 0 ? 0.35 : 0.5 * (1 - age / 0.3)); g.fillRect(q[0] + 1, q[1] + 1, q[2] - 2, q[3] - 2); }
+        for (const [q, age] of flash) { g.fillStyle = rgba(S.look.ui.ui, 0.26 * (age < 0 ? 1 + age / 0.3 : 1 - age / 0.5)); g.fillRect(q[0] + 1, q[1] + 1, q[2] - 2, q[3] - 2); }
       },
       over(g, t) {
         const L = S.look, a = 1 - seg(t, 4.6, 5.2), I = S.info, x = W() * 0.05, y = H() * 0.3;
@@ -390,30 +396,53 @@
     },
 
     colour: {
-      time: 5.8, units: [3.5, 4.8], order: (u) => u.far, turn: { b: 10, p: -12, z: -0.7, until: 4.2 },
+      // a page from a well-made presentation: the title and figures on white, the map in a
+      // window beside them, which then opens out to the whole screen
+      time: 6.6, units: [4.6, 5.7], order: (u) => u.far, turn: { b: 12, p: -8, z: -0.45, until: 4.8, left: 0.42, slide: [3, 4.4] }, first: '#fbfcfd',
       ground(g, t) {
-        const done = seg(t, 4.3, 5);
+        const done = seg(t, 4.9, 5.5);
         if (app.state.ground !== 'picture') veil(g, 1 - done);
-        lines(g, 1 - done, (l) => { const s = 0.9 + 1.7 * l.far + 0.5 * l.rnd; return out(seg(t, s, s + 0.8)); }, { rise: 1 });
+        lines(g, 1 - done, (l) => { const s = 0.9 + 1.7 * l.far + 0.5 * l.rnd; return out(seg(t, s, s + 0.8)); });
         full(g, done);
       },
       over(g, t) {
-        // haze, and banks of cloud going by on every side as we come down through them
-        const w = W(), h = H(), c = S.cloud || (S.cloud = cloud());
-        g.fillStyle = 'rgba(240, 245, 249,' + (1 - seg(t, 0.15, 1.7)) + ')'; g.fillRect(0, 0, w, h);
-        for (let i = 0; i < 44; i++) {
-          const depth = hash(i + 7), s = inOut(seg(t, 0.1 + 1.5 * depth, 2.5 + 1.5 * depth));
-          if (s >= 1) continue;
-          const a = hash(i) * TAU, r = (0.12 + 0.5 * hash(i + 40)) * (1 + 3.4 * s), z = (0.55 + 0.7 * hash(i + 80)) * (1 + 1.9 * s) * Math.max(w, h) * 0.55;
-          g.globalAlpha = Math.min(1, 1.5 * (1 - s)) * (0.4 + 0.6 * seg(t, -0.4, 0.4));
-          g.drawImage(c[i % c.length], w / 2 + Math.cos(a) * r * w * 0.6 - z / 2, h / 2 + Math.sin(a) * r * h * 0.7 - z * 0.3, z, z * 0.6);
+        const w = W(), h = H(), I = S.info, page = '#fbfcfd', ink = '#0a1520', grey = '#6b7985', blue = S.look.side.blue, big = inOut(seg(t, 3, 4.3)), gone = seg(t, 2.8, 3.3);
+        if (big < 1) {
+          // the page, but for the window
+          const x = w * 0.47 * (1 - big), y = h * 0.12 * (1 - big), ww = w * (0.47 + 0.53 * big) , hh = h * (0.76 + 0.24 * big), r = 18 * (1 - big), win = new Path2D();
+          if (win.roundRect) win.roundRect(x, y, ww, hh, r); else win.rect(x, y, ww, hh);
+          const p = new Path2D(); p.rect(0, 0, w, h); p.addPath(win);
+          g.save(); g.fillStyle = page; g.shadowColor = 'rgba(20, 40, 60, .28)'; g.shadowBlur = 40; g.shadowOffsetY = 14; g.fill(win);   // (its shadow; then the map shows through)
+          g.restore(); g.save(); g.globalCompositeOperation = 'destination-out'; g.fill(win); g.restore();
+          g.save(); g.globalCompositeOperation = 'destination-over'; g.fillStyle = page; g.fill(p, 'evenodd'); g.restore();
+          // a block of blue across it, drawing the map in behind
+          const a = inOut(seg(t, 0.25, 0.8)), b = inOut(seg(t, 0.85, 1.5));
+          if (b < 1) { g.save(); g.clip(win); g.fillStyle = page; g.fillRect(x + ww * b, y, ww, hh); g.fillStyle = blue; g.fillRect(x + ww * b, y, ww * Math.max(0, a - b), hh); g.restore(); }
         }
-        g.globalAlpha = 1;
-        units(0.3, 0.6, (u, q, age, col) => {   // dropped on to the map
-          const k = age < 0 ? seg(age, -0.3, 0) : 1;
-          if (age < 0) { g.fillStyle = col; g.globalAlpha = k; g.beginPath(); g.arc(q[0], q[1] - 70 * (1 - k * k), 5, 0, TAU); g.fill(); }
-          else { const f = age / 0.6; g.strokeStyle = col; g.lineWidth = 2.5 * (1 - f); g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], 8 + 24 * out(f), 0, TAU); g.stroke(); }
-          g.globalAlpha = 1;
+        if (gone < 1) {
+          const x = w * 0.07 - 60 * gone * gone, fade = 1 - gone, room = w * 0.36, s = clamp(w / 1500) * 0.5 + 0.55;
+          // each line comes up from behind its own edge
+          const rise = (str, y, px, from, col, wt, sp = 0) => { const k = out(seg(t, from, from + 0.6)); if (k <= 0) return; g.save(); g.beginPath(); g.rect(x - 4, y - px * 0.62, room + 60, px * 1.2); g.clip(); text(g, str, x, y + px * 1.2 * (1 - k), { font: head(px, wt), col, a: fade, space: sp }); g.restore(); };
+          let px = 76 * s; const wrap = () => { const l = ['']; g.font = head(px, 700); for (const word of I.title.split(/\s+/)) { const n = (l[l.length - 1] + ' ' + word).trim(); if (l[l.length - 1] && g.measureText(n).width > room) l.push(word); else l[l.length - 1] = n; } return l; };
+          let rows = wrap();
+          while (px > 26 && (rows.length > 3 || rows.some((r) => g.measureText(r).width > room))) { px *= 0.92; rows = wrap(); }
+          const top = h * 0.44 - rows.length * px * 0.5, foot = top + rows.length * px * 0.98 + 14 * s;
+          g.globalAlpha = fade; g.fillStyle = blue; g.fillRect(x, top - px * 0.5 - 44 * s, 52 * s * out(seg(t, 0.2, 0.7)), 4); g.globalAlpha = 1;
+          rise('MISSION BRIEFING', top - px * 0.5 - 18 * s, 15 * s, 0.35, blue, 600, 3);
+          rows.forEach((r, i) => rise(r, top + i * px * 0.98 + px * 0.14, px, 0.5 + i * 0.12, ink, 700));
+          rise(I.map, foot, 21 * s, 0.85, grey, 500, 2);
+          g.globalAlpha = fade * 0.25; g.fillStyle = ink; g.fillRect(x, foot + 34 * s, room * out(seg(t, 0.9, 1.7)), 1); g.globalAlpha = 1;
+          const air = S.units.filter((u) => u.o.kind === 'air' || u.o.kind === 'heli').length;   // the figures, counting up
+          [[air, 'AIRCRAFT'], [S.units.length - air, 'SURFACE UNITS'], [I.steps, 'STEPS']].forEach(([n, name], i) => {
+            const k = out(seg(t, 1.1 + i * 0.12, 2.2 + i * 0.12)), cx = x + i * room / 3, a = fade * seg(t, 1.1 + i * 0.12, 1.4 + i * 0.12);
+            text(g, String(Math.round(n * k)), cx, foot + 76 * s, { font: head(46 * s, 600), col: ink, a });
+            text(g, name, cx, foot + 110 * s, { font: head(14 * s), col: grey, a, space: 1.2 });
+          });
+        }
+        units(0, 0.8, (u, q, age, col) => {   // a clean pulse
+          const f = age / 0.8, r = 6 + 26 * out(f);
+          g.fillStyle = col; g.globalAlpha = 0.28 * (1 - f); g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.fill();
+          g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); g.globalAlpha = 1;
         });
       },
     },
@@ -435,7 +464,7 @@
           text(g, 'BOSCALI DEFENSE FORCE', x, y + 112, { font: head(26, 700), col: L.ui.hi, align: 'center', space: 6, a: a * seg(t, 0.6, 1) });
           [[0.7, 'COMMAND NET ........ ' + (t > 1.1 ? 'JOINED' : '')], [1.1, 'AUTHENTICATION ..... ' + (t > 1.55 ? 'ACCEPTED' : '')], [1.5, 'ORDERS ............. ' + I.title.slice(0, 26)]].forEach(([from, s], i) => { if (t > from) text(g, s, x - 170, y + 152 + i * 22, { font: mono(14), col: i === 2 ? L.ui.hi : L.ui.ui, a }); });
         }
-        units(0, 0.5, (u, q, age, col) => corners(g, q[0], q[1], 15, col, Math.floor(age * 12) % 2 ? 0.25 : 1));
+        units(0, 0.5, (u, q, age, col) => corners(g, q[0], q[1], 15, col, 1 - age / 0.5));
       },
     },
 
@@ -482,17 +511,6 @@
     for (let i = 0; i < d.data.length; i += 4) { const v = Math.random(); d.data[i] = r * v; d.data[i + 1] = g * v; d.data[i + 2] = b * v; d.data[i + 3] = v * v * 255; }
     x.putImageData(d, 0, 0); return c;
   }
-  function cloud() {   // four puffs of cloud, soft ones heaped together
-    return [0, 1, 2, 3].map((n) => {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 154; const x = c.getContext('2d');
-      for (let i = 0; i < 52; i++) {   // the shaded undersides, then the lit tops over them
-        const low = i < 26, r = 22 + 34 * hash(n * 50 + i), px = 128 + (hash(n * 50 + i + 9) - 0.5) * 2 * (118 - r), py = 77 + (hash(n * 50 + i + 21) - 0.5) * 2 * Math.max(0, 62 - r) + (low ? 12 : -9), f = x.createRadialGradient(px, py, 0, px, py, r);
-        const c3 = low ? '150, 170, 190' : '255, 255, 255'; f.addColorStop(0, 'rgba(' + c3 + ', .42)'); f.addColorStop(0.55, 'rgba(' + c3 + ', .2)'); f.addColorStop(1, 'rgba(' + c3 + ', 0)');
-        x.fillStyle = f; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
-      }
-      return c;
-    });
-  }
 
   // ---------- running one ----------
   // info: { title, steps }. The camera must be on its way to where the briefing starts: the
@@ -525,7 +543,7 @@
       us.sort((p, q) => sc.order(p) - sc.order(q)); us.forEach((u, i) => { u.at = a + (b - a) * i / (us.length - 1); });
     } else for (const u of us) u.at = a + (b - a) * clamp(sc.order(u));
     S.units = us; S.byUnit = new Map(us.map((u) => [u.o, u]));
-    S.home = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+    S.home = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: { left: 0, right: 0, top: 0, bottom: 0 } };
     S.ready = true; S.t0 = now;
   }
   // before each frame is drawn: on to its time, and the camera with it
@@ -538,7 +556,8 @@
     if (!T || S.settled) return;
     const k = 1 - inOut(seg(S.t, 0, T.until)), h = S.home;
     S.settled = k <= 0;
-    app.map.jumpTo({ center: h.center, zoom: h.zoom + (T.z || 0) * k, bearing: h.bearing + (T.b || 0) * k, pitch: Math.max(0, h.pitch + (T.p || 0) * k) });
+    const pad = T.left ? { left: T.left * W() * (1 - inOut(seg(S.t, ...T.slide))), right: 0, top: 0, bottom: 0 } : h.padding;   // (the map's middle off to the right, for now)
+    app.map.jumpTo({ padding: pad, center: h.center, zoom: h.zoom + (T.z || 0) * k, bearing: h.bearing + (T.b || 0) * k, pitch: Math.max(0, h.pitch + (T.p || 0) * k) });
   }
   // (hurried on by a key, or done)
   function stop() {
@@ -556,7 +575,7 @@
     const d = app.dpr(), w = Math.round(W() * d), h = Math.round(H() * d);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
-    if (!S.ready) { if (S.scene === SCENES.retro) { g2.fillStyle = '#000'; g2.fillRect(0, 0, W(), H()); } return; }
+    if (!S.ready) { if (S.scene.first) { g2.fillStyle = S.scene.first; g2.fillRect(0, 0, W(), H()); } return; }
     g2.save(); S.scene.over(g2, S.t); g2.restore();
     if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
   }

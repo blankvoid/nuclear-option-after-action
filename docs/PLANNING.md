@@ -39,7 +39,7 @@ Or **DUPLICATE** the plan (or **COPY** beside it in the plan list): the copy ope
 
 **PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). F11 for full screen.
 
-It opens in a way of its own in each look, over five to seven seconds: RETRO's terminal starts up and scans the chart in, FLAT's radar sweeps round, TACTICAL rises off a holo table, SLAB's contours are drawn from the ground up, FUSION resolves out of noise, CASEFILE is inked by hand, COLOUR comes down through cloud, the BDF logs on to its net, and PALA's has a splash screen. Any key or click skips it, **O** plays it again, and a plan's video starts with it. If your computer is set to show less motion, it's a short fade.
+It opens in a way of its own in each look, over five to seven seconds: RETRO's terminal starts up and scans the chart in, FLAT's radar sweeps round, TACTICAL rises off a holo table, SLAB's contours are drawn from the ground up, FUSION resolves out of noise, CASEFILE is inked by hand, COLOUR has a title page whose picture of the map opens out to fill the screen, the BDF logs on to its net, and PALA's has a splash screen. Any key or click skips it, **O** plays it again, and a plan's video starts with it. If your computer is set to show less motion, it's a short fade.
 
 **Views.** **SET VIEW** keeps the camera for a step: presenting, it moves there with the units (× forgets it). A step without one leaves the camera where it is, and following a squadron overrides them.
 
