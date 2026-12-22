@@ -22,7 +22,7 @@
   // the game's factions, as its recordings colour them
   const FACTION = { Boscali: 'Violet', Primeva: 'Orange' };
   const SIDES = [['Violet', 'VIOLET', 'violet'], ['Orange', 'ORANGE', 'orange'], ['Grey', 'UNKNOWN', 'neutral']];
-  const ACMI_TYPE = { aircraft: 'Air+FixedWing', heli: 'Air+Rotorcraft', vehicle: 'Ground+Vehicle', ship: 'Sea+Watercraft' };
+  const ACMI_TYPE = { aircraft: 'Air+FixedWing', heli: 'Air+Rotorcraft', vehicle: 'Ground+Vehicle', ship: 'Sea+Watercraft', building: 'Ground+Static+Building' };
 
   let app = null, plan = null, placing = false, drag = null, dragged = false, saveTimer = 0, lastSel;
   // what a new token gets; with a token picked, the panel edits that one instead
@@ -34,6 +34,7 @@
     'unknown.air': { key: 'unknown.air', name: 'Unknown aircraft', cat: 'aircraft', group: 'unknown' },
     'unknown.ground': { key: 'unknown.ground', name: 'Unknown vehicle', cat: 'vehicle', group: 'unknown' },
     'unknown.sea': { key: 'unknown.sea', name: 'Unknown ship', cat: 'ship', group: 'unknown' },
+    'plan.building': { key: 'plan.building', name: 'Building', cat: 'building', group: 'building' },   // any building, game files or not
   };
   let typeList = null;
   // what spawns from a helipad: the helicopters, and the Tarantula (the game calls it a VTOL)
@@ -42,7 +43,8 @@
     if (typeList) return typeList;
     const n = Game.names(), seen = new Map();
     for (const [k, v] of Object.entries(n)) {
-      if (!['aircraft', 'vehicle', 'ship'].includes(v.kind) || seen.has(v.name)) continue;
+      if (!['aircraft', 'vehicle', 'ship', 'building'].includes(v.kind) || seen.has(v.name)) continue;
+      if (v.name.length > 40 || /\. /.test(v.name)) continue;   // a description where a name should be (the game's pillbox)
       const heli = v.kind === 'aircraft' && HELIPAD.test(k);
       seen.set(v.name, { key: k, name: v.name, cat: heli ? 'heli' : v.kind });
     }
@@ -458,7 +460,7 @@
     el.hidden = false;
     const opts = types();
     // aircraft by the hangar they need: small (a shelter), medium, large
-    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
+    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS'], ['building', 'BUILDINGS']];
     const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
     // two boxes: the plan's (its name, steps and phases), and under it the unit's
     el.innerHTML = '<div class="panel box" id="pl-plan">' +
@@ -486,7 +488,11 @@
     $('pl-title').oninput = () => { plan.title = $('pl-title').value; save(); };
     $('pl-export').onclick = exportPlan;
     $('pl-exit').onclick = () => leave();
-    $('pl-place').onclick = () => { placing = !placing; mark(); };
+    $('pl-place').onclick = () => {   // placing puts away a drawing tool, so the next click places
+      placing = !placing;
+      if (placing && Tools.tool()) Tools.stop();
+      mark();
+    };
     el.querySelector('.sides').onclick = (e) => { const b = e.target.closest('button'); if (b) edit({ side: b.dataset.side }); };
     $('pl-type').onchange = () => edit({ type: $('pl-type').value });
     $('pl-agl').onchange = () => edit({ agl: Math.max(0, +$('pl-agl').value || 0) });

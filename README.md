@@ -71,7 +71,7 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 
 **PLAN** (**J**) starts from one of the game's missions (its units, objectives and airbases), a custom mission (from the editor or the Workshop, or any mission `.json` dropped on the page), or a blank map. Every tool works on a plan.
 
-**Units.** **+ PLACE** a side, a type (anything in the game, or an **unknown** contact, marked ?), a height and a heading. Click a unit to edit it; drag it to move it; Delete removes it.
+**Units.** **+ PLACE** a side, a type (anything in the game, buildings too, or an **unknown** contact, marked ?), a height and a heading. Click a unit to edit it; drag it to move it; Delete removes it.
 
 **Steps.** A plan runs in steps, like a briefing. **+ STEP** copies the step you're on; drag units to where they go next and title it. **▶**, Space or **.** plays on to the next step, **,** goes back. Name a **phase** at a step and it runs until the next one; both are captioned over the map and marked on the timeline. **LAST STEP** ends a unit or drawing after the step on screen; a unit placed at a later step appears from then on.
 
@@ -84,7 +84,7 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 - Callsigns that share a name before a number (COBRA 1, COBRA 2) make a squadron, on either side. The **SQUADRONS** list (bottom right, up while presenting too) picks one and follows the middle of it; so do Tab and Shift + Tab, and double-clicking one of its units picks it. F follows a group's middle; Esc stops.
 - **Ctrl+C** / **Ctrl+V** copies the picked unit or group and puts the copies down at the pointer, from the step on screen; callsigns ending in a number count on.
 
-**Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, drag corners to reshape, double-click to name. A side's colour shows blue for the side the plan is for and red for its enemy, as the units do. The middle mouse button pans the map under any tool. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
+**Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, or pick the circle beside Y and drag one out from its middle; drag corners or the rim to reshape, a circle's middle to move it, double-click to name. A side's colour shows blue for the side the plan is for and red for its enemy, as the units do. The middle mouse button pans the map under any tool. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
 
 **FOR BDF / FOR PALA** briefs a plan for one side: its own units friendly, the briefing showing only its objectives, and the side's own look. A plan from a mission starts for that mission's side.
 

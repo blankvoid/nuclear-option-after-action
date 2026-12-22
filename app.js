@@ -77,6 +77,7 @@
   const UNKNOWN_NAME = { 'unknown.air': 'UNKNOWN AIRCRAFT', 'unknown.ground': 'UNKNOWN VEHICLE', 'unknown.sea': 'UNKNOWN SHIP' };   // a plan's unknown contacts (plan.js)
   function shownName(o) {
     if (UNKNOWN_NAME[o.name]) return UNKNOWN_NAME[o.name];
+    if (o.name === 'plan.building') return 'Building';   // a plan's building of no type in particular
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
@@ -442,7 +443,7 @@
   const squad = new Set(store.get('squad', []));
   let wingman = store.get('wingman', null);
   let squadAI = new Set();   // this recording's AI in the squadron: looked up every frame
-  const markable = (o) => !!o && !WEAPON.has(o.kind) && !['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind);
+  const markable = (o) => !!o && !WEAPON.has(o.kind) && (!['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind) || (o.kind === 'building' && !!o.planTok));
   function memberOf(o) { return o.pilot ? o.pilot.name : 'ai:' + state.rec.key + '#' + o.id; }
   function memberName(o) { return o.pilot ? o.pilot.name : label(o); }
   function isYou(o) { return !!(o.pilot && o.pilot === state.rec.you); }
@@ -596,7 +597,7 @@
     const dots = new Map();
     const labels = [];
     for (const o of order) {
-      if (o.kind === 'building' && o !== state.selected) {   // (a picked one is drawn in full)
+      if (o.kind === 'building' && o !== state.selected && !o.planTok) {   // (a picked one, or a plan's, is drawn in full)
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
         if (t < o.t0 || t > o.t1) continue;
         const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n];
@@ -685,14 +686,14 @@
       // lines run behind it; then the unit itself
       if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
         edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
-        if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.kind, x, y, rot, k);
+        if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
         edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
       }
       ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
       if (picked) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(8, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
       if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
-      else icon(o.kind, x, y, rot, k);
+      else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
       ctx.shadowBlur = 0;
       if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
         ctx.font = '700 ' + Math.round(13 * k) + 'px Rajdhani, sans-serif'; ctx.textAlign = 'center';
@@ -959,6 +960,10 @@
         ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(3, 7); ctx.lineTo(-3, 7); ctx.lineTo(-4, 0); ctx.closePath(); ctx.stroke(); break;
       case 'building':
         ctx.globalAlpha = 0.3; ctx.fillRect(-1.5, -1.5, 3, 3); break;
+      case 'plan-building':   // a plan's building: a house's outline, square to the screen, shaded inside like a vehicle
+        ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.lineTo(6, 6); ctx.closePath();
+        if (!edge) { const f = ctx.fillStyle; ctx.fillStyle = COLOR.bg; ctx.globalAlpha = 0.6; ctx.fill(); ctx.fillStyle = f; ctx.globalAlpha = 0.3; ctx.fill(); ctx.globalAlpha = 1; }
+        ctx.stroke(); break;
       case 'para':   // a canopy over a dot
         ctx.beginPath(); ctx.arc(0, -3, 5, Math.PI, 0); ctx.stroke(); ctx.fillRect(-1, 2, 2, 2); break;
       default:
@@ -1246,7 +1251,7 @@
   function buildRoster() {
     const el = $('roster'); el.innerHTML = '';
     const rec = state.rec;
-    const units = rec.objects.filter((o) => !WEAPON.has(o.kind) && !['marker', 'building', 'para', 'explosion', 'other'].includes(o.kind));
+    const units = rec.objects.filter(markable);   // (a planned building is a unit of the plan's)
     const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
     if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
     rows = []; groups = [];
@@ -1638,6 +1643,7 @@
   let groupKeys = new Set();
   const GROUPABLE = new Set(['air', 'heli', 'ground', 'sea']);
   const gkey = (o) => o.pilot || o;
+  const groupable = (o) => GROUPABLE.has(o.kind) || (o.kind === 'building' && !!o.planTok);   // (a plan's buildings too)
   function setGroup(list) {
     const keys = [], seen = new Set();
     for (const o of list) { const k = gkey(o); if (!seen.has(k)) { seen.add(k); keys.push(k); } }
@@ -1652,7 +1658,7 @@
   function squadOf(o) {
     const cs = String(o.props.CallSign || (o.planTok && o.planTok.label) || '').trim();
     const m = /^(.*?\D)[\s-]*\d+$/.exec(cs);
-    return m && GROUPABLE.has(o.kind) ? m[1].replace(/[\s-]+$/, '').toUpperCase() : null;
+    return m && groupable(o) ? m[1].replace(/[\s-]+$/, '').toUpperCase() : null;
   }
   // every squadron with a unit up now: [{ name, side, units }], by side then name
   function squadrons() {
@@ -1731,13 +1737,13 @@
   function clearGroup() { if (state.group.length) { state.group = []; groupKeys = new Set(); tickFor = undefined; rosterKey = ''; lastCard = -1; } }
   // Everything drawn inside a box on the screen (add: to the group, or the picked unit)
   function selectBox(x0, y0, x1, y1, add) {
-    const inside = shown.filter((s) => GROUPABLE.has(s.o.kind) && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1).map((s) => s.o);
+    const inside = shown.filter((s) => groupable(s.o) && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1).map((s) => s.o);
     const base = add ? state.group.map((k) => (k.lives ? lifeAt(k, state.t) : k)).concat(state.selected ? [state.selected] : []) : [];
     if (!inside.length && !add) { clearGroup(); select(null); return; }
     setGroup(base.concat(inside));
   }
   function toggleGroup(o) {
-    if (!GROUPABLE.has(o.kind)) return;
+    if (!groupable(o)) return;
     const k = gkey(o), cur = state.group.slice();
     if (state.selected && !cur.includes(gkey(state.selected))) cur.push(gkey(state.selected));
     const i = cur.indexOf(k);

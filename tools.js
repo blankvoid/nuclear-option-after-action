@@ -34,6 +34,7 @@
     Object.assign(show, app.store.get('missionShow', {}));
     opts.rings = !!app.store.get('tool.rings', false); opts.radar = !!app.store.get('tool.radar', false);
     axisColour = app.store.get('tool.axisColour', 'ink');
+    zoneShape = app.store.get('tool.zoneShape', 'box') === 'circle' ? 'circle' : 'box';
     const rail = document.createElement('div');
     rail.id = 'toolrail'; rail.className = 'panel';
     document.body.appendChild(rail);
@@ -55,7 +56,7 @@
     ['measure', 'Measure: click two points or units', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
     ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
     ['axis', 'Axis: a big arrow for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
-    ['zone', 'Zone: drag a box for an area; drag its corners to reshape it, double-click inside to name it', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
+    ['zone', 'Zone: drag a box (or, picked beside it, a circle) for an area; drag its corners or rim to reshape it, double-click inside to name it', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
     '-',
     ['rings', 'Range rings about the selected unit', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
     ['radar', 'Radar and visual ranges', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
@@ -68,7 +69,10 @@
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
       '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('') +
-      '<div id="axispick" class="panel" hidden>' + AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') +
+      '<div id="axispick" class="panel" hidden>' +
+      '<span id="zshape"><button data-shape="box" title="Zones as boxes"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.5 5h13v10h-13z"/></svg></button>' +
+      '<button data-shape="circle" title="Zones as circles, dragged out from the middle"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="6.5"/></svg></button></span>' +
+      AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') +
       '<label id="axwidth" title="How wide the arrow is at the point picked: 100% is its own width for its length" hidden>WIDTH <input type="range" min="25" max="300" step="5"><b></b></label></div>';
     const wr = $('axwidth').querySelector('input');
     wr.oninput = () => {   // the picked point's width, as it's moved
@@ -83,6 +87,7 @@
     $('axispick').onclick = (e) => {
       e.stopPropagation();
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.shape) { zoneShape = b.dataset.shape; app.store.set('tool.zoneShape', zoneShape); mark(); return; }
       axisColour = b.dataset.c; app.store.set('tool.axisColour', axisColour);
       if (touched && lines.includes(touched)) { touched.color = axisColour === 'ink' ? undefined : axisColour; save(); }
       mark();
@@ -95,7 +100,9 @@
     pick.hidden = tool !== 'axis' && tool !== 'zone';
     if (!pick.hidden) {
       pick.style.top = ab.offsetTop + 'px';
-      for (const b of pick.querySelectorAll('button')) b.classList.toggle('on', b.dataset.c === axisColour);
+      for (const b of pick.querySelectorAll('button[data-c]')) b.classList.toggle('on', b.dataset.c === axisColour);
+      $('zshape').hidden = tool !== 'zone';
+      for (const b of pick.querySelectorAll('button[data-shape]')) b.classList.toggle('on', b.dataset.shape === zoneShape);
       swatches(lastEnv);
     }
     // the width of the arrow at the point picked
@@ -293,7 +300,14 @@
   const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
   let axisColour = 'ink', touched = null, armed = 0, nodePick = -1;   // touched: the line or arrow last picked (its point clicked or dragged), nodePick: which of its points; armed: when clear was first pressed
   let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow, 'zone' for an area (its corners; name: what it's called) }]
-  let zoneDrag = null;             // a zone being dragged out: { x0, y0, x1, y1 } on the canvas
+  let zoneDrag = null;             // a zone being dragged out: { x0, y0, x1, y1 } on the canvas (a circle: from its middle)
+  let zoneShape = 'box';           // what the zone tool draws: 'box', or 'circle' ({ shape: 'circle', pts: [middle, a point on the rim] })
+  // a zone's outline: its corners, or round a circle
+  function outline(L) {
+    if (L.shape !== 'circle') return L.pts;
+    const [c, e] = L.pts;
+    return ringPts(c[0], c[1], metres(c, e), 72).slice(0, -1);
+  }
   let drawing = null;              // the line being drawn: { pts }
   let edit = null;                 // a node being dragged: { line, i, insert }
   let pointer = null;              // [lon, lat] under the mouse
@@ -360,7 +374,7 @@
       measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
         'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
       axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
-      zone: 'ZONE · DRAG A BOX FOR AN AREA · DRAG A CORNER TO MOVE IT · DOUBLE-CLICK INSIDE TO NAME IT · Y OR ESC TO STOP',
+      zone: 'ZONE · DRAG A BOX, OR A CIRCLE OUT FROM ITS MIDDLE (THE SHAPE BESIDE Y) · DRAG A CORNER OR THE RIM TO RESHAPE IT, THE MIDDLE TO MOVE IT · DOUBLE-CLICK INSIDE TO NAME IT · Y OR ESC TO STOP',
       pen: drawing ? 'LINES · CLICK TO ADD POINTS · DOUBLE-CLICK OR ENTER TO FINISH · BACKSPACE TAKES THE LAST' :
         'LINES · CLICK TO START ONE · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · P OR ESC TO STOP',
     }[tool];
@@ -396,7 +410,7 @@
       if (!seen(L)) continue;
       if ((L.kind || 'pen') !== tool) continue;
       L.pts.forEach((p, i) => { const s = nodeScreen(L, p); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
-      const z = L.kind === 'zone', n = z ? L.pts.length : L.pts.length - 1;
+      const z = L.kind === 'zone', n = L.shape === 'circle' ? 0 : z ? L.pts.length : L.pts.length - 1;
       for (let i = 0; i < n; i++) {   // the middles of its stretches, to bend them (a zone's, to add a corner)
         const m = z ? side(L, i) : mid(L, i), s = nodeScreen(L, m), d = Math.hypot(s[0] - x, s[1] - y);
         if (s[2] && d < bd) { bd = d; best = { line: L, i: i + 1, insert: m }; }
@@ -427,7 +441,7 @@
         const q = sh.pts.map((p) => app.P()(p[0], p[1], z));
         if (q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) return L;
       } else if (L.kind === 'zone') {
-        const q = L.pts.map((p) => screenOf(p[0], p[1]));
+        const q = outline(L).map((p) => screenOf(p[0], p[1]));
         if (!zone && q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 6)) zone = L;   // (under any arrow or line in it)
       } else {
         const q = curve(L.pts).map((p) => screenOf(p[0], p[1]));
@@ -453,8 +467,9 @@
       const L = lines[k];
       if (L.kind !== 'zone' || !seen(L)) continue;
       let inside = false;
-      for (let i = 0, j = L.pts.length - 1; i < L.pts.length; j = i++) {
-        const a = L.pts[i], b = L.pts[j];
+      const o = outline(L);
+      for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+        const a = o[i], b = o[j];
         if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
       }
       if (inside) return L;
@@ -497,7 +512,11 @@
       if (edit) {
         const r = app.map.getCanvas().getBoundingClientRect();
         const to = edit.z !== null ? atHeight(e.clientX - r.left, e.clientY - r.top, edit.z) : pointer;
-        if (to) { edit.line.pts[edit.i] = to; edit.moved = true; }
+        if (to) {
+          const L = edit.line;
+          if (L.shape === 'circle' && edit.i === 0) { const c = L.pts[0]; L.pts[1] = [L.pts[1][0] + to[0] - c[0], L.pts[1][1] + to[1] - c[1]]; }
+          L.pts[edit.i] = to; edit.moved = true;
+        }
       }
     });
     addEventListener('mouseup', (e) => {
@@ -511,10 +530,12 @@
     addEventListener('mouseup', () => {
       if (!zoneDrag) return;
       const b = zoneDrag; zoneDrag = null; lastEdit = { justDragged: true };   // the click that follows isn't a pick
-      if (Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8) { lastEdit = null; return; }
-      const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => app.unproject(x, y));
+      const circle = zoneShape === 'circle';
+      if (circle ? Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 8 : Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8) { lastEdit = null; return; }
+      const pts = (circle ? [[b.x0, b.y0], [b.x1, b.y1]] : [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]).map(([x, y]) => app.unproject(x, y));
       if (pts.some((p) => !p)) return;
       const Z = stamp({ pts: pts.map((p) => [p.lng, p.lat]), kind: 'zone' });
+      if (circle) Z.shape = 'circle';
       if (axisColour !== 'ink') Z.color = axisColour;
       lines.push(Z); touched = Z; save(); mark();
     });
@@ -524,7 +545,7 @@
       e.preventDefault(); e.stopPropagation();
       if (tool === 'zone') {
         const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
-        if (hit && !hit.insert) {   // a corner off; under three, the zone goes
+        if (hit && !hit.insert && hit.line.shape !== 'circle') {   // a corner off; under three, the zone goes
           hit.line.pts.splice(hit.i, 1);
           if (hit.line.pts.length < 3) { lines.splice(lines.indexOf(hit.line), 1); if (touched === hit.line) touched = null; }
           save(); mark(); return;
@@ -613,8 +634,8 @@
 
   // Drawings are kept per recording, in the browser
   function storeKey() { return rec && rec.linesKey ? rec.linesKey : 'lines.' + (rec ? (rec.meta.Title || '') + '@' + (rec.meta.RecordingTime || rec.meta.ReferenceTime || '') : ''); }   // (a plan's: by its id)
-  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
-  function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' ? 2 : 1)) : []; }
+  function save() { if (rec) app.store.set(storeKey(), lines.map((L) => Object.assign({ pts: L.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }, L.kind ? { kind: L.kind } : {}, L.shape ? { shape: L.shape } : {}, L.color && L.color !== 'ink' ? { color: L.color } : {}, L.from ? { from: L.from } : {}, L.until ? { until: L.until } : {}, L.name ? { name: L.name } : {}, L.w && L.w.length === L.pts.length ? { w: L.w.map((v) => +v.toFixed(2)) } : {}))); }
+  function load() { const v = app.store.get(storeKey(), []); return Array.isArray(v) ? v.filter((L) => L && Array.isArray(L.pts) && L.pts.length > (L.kind === 'zone' && L.shape !== 'circle' ? 2 : 1)) : []; }
 
   // ---------- measuring ----------
   function metres(a, b) { return Math.hypot((b[0] - a[0]) * DEG, (b[1] - a[1]) * DEG); }   // the game's world is flat
@@ -827,7 +848,7 @@
     const { ctx, P } = env, sel = app.colorOf('sel', true);
     ctx.save();
     ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.beginPath(); groundPath(env, touched.kind === 'zone' ? touched.pts.concat([touched.pts[0]]) : curve(touched.pts), 150);
+    ctx.beginPath(); groundPath(env, touched.kind === 'zone' ? outline(touched).concat([outline(touched)[0]]) : curve(touched.pts), 150);
     ctx.strokeStyle = sel; ctx.globalAlpha = 0.28; ctx.lineWidth = 9; ctx.stroke();
     if (touched.kind === 'zone') {
       ctx.globalAlpha = 1; ctx.fillStyle = sel;
@@ -839,19 +860,20 @@
   // airspace or a target area. While the tool's in use, its corners and the middles of its sides
   function drawZones(env) {
     const { ctx, P } = env, shown = lines.filter((L) => L.kind === 'zone' && seen(L));
-    const live = zoneDrag && Math.abs(zoneDrag.x1 - zoneDrag.x0) > 2 ? [[zoneDrag.x0, zoneDrag.y0], [zoneDrag.x1, zoneDrag.y0], [zoneDrag.x1, zoneDrag.y1], [zoneDrag.x0, zoneDrag.y1]].map(([x, y]) => app.unproject(x, y)) : null;
-    if (live && live.every(Boolean)) shown.push({ pts: live.map((p) => [p.lng, p.lat]), kind: 'zone', color: axisColour, live: true });
+    const circle = zoneShape === 'circle', zd = zoneDrag;
+    const live = zd && Math.hypot(zd.x1 - zd.x0, zd.y1 - zd.y0) > 2 ? (circle ? [[zd.x0, zd.y0], [zd.x1, zd.y1]] : [[zd.x0, zd.y0], [zd.x1, zd.y0], [zd.x1, zd.y1], [zd.x0, zd.y1]]).map(([x, y]) => app.unproject(x, y)) : null;
+    if (live && live.every(Boolean)) shown.push(Object.assign({ pts: live.map((p) => [p.lng, p.lat]), kind: 'zone', color: axisColour, live: true }, circle ? { shape: 'circle' } : {}));
     if (!shown.length) return;
     ctx.save();
     for (const L of shown) {
-      const col = colourFor(env, L.color), ring = L.pts.concat([L.pts[0]]);
+      const ol = outline(L), col = colourFor(env, L.color), ring = ol.concat([ol[0]]);
       ctx.beginPath(); groundPath(env, ring, 300); ctx.closePath();
       ctx.fillStyle = withAlpha(col, 0.18); ctx.globalAlpha = 1; ctx.fill();
       ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
       ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.setLineDash(L.live ? [6, 4] : []); ctx.stroke(); ctx.setLineDash([]);
       // its name: inside, centred just under its top, where the zone is wide enough there
       // on screen; else just above it, so a small zone isn't covered by its own name
-      const ss = L.pts.map((p) => P(p[0], p[1], gz(env, p[0], p[1])));
+      const ss = ol.map((p) => P(p[0], p[1], gz(env, p[0], p[1])));
       if (L.name && ss.every((q) => q[2])) {
         const text = L.name.toUpperCase();
         ctx.font = env.look.label;
@@ -873,6 +895,7 @@
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], gz(env, p[0], p[1]));
           if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.rect(s[0] - 3.5, s[1] - 3.5, 7, 7); ctx.fill(); }
+          if (L.shape === 'circle') return;   // a circle: its middle (moves it) and a point on its rim (sizes it)
           const m = side(L, i), sm = P(m[0], m[1], gz(env, m[0], m[1]));
           if (sm[2]) { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(sm[0], sm[1], 3.5, 0, Math.PI * 2); ctx.stroke(); }
         });
@@ -1058,7 +1081,7 @@
     const pick = $('axispick');
     if (!pick || pick.hidden) return;
     const named = { blue: 'Friendly (yours)', red: 'Hostile (theirs)' };
-    for (const b of pick.querySelectorAll('button')) {
+    for (const b of pick.querySelectorAll('button[data-c]')) {
       if (b.dataset.c !== 'ink') { const d = dispOf(b.dataset.c); b.title = named[d] ? named[d] + ': the ' + b.dataset.c + ' side' : b.dataset.c[0].toUpperCase() + b.dataset.c.slice(1) + ' side'; }
       const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
   }
