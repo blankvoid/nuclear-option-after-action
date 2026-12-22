@@ -264,7 +264,7 @@
     if (!el) return;
     el.innerHTML = (look.badge ? Emblems.html(look.badge) : '') + '<span></span>';
     el.classList.toggle('sys', !!look.kicker);
-    el.lastChild.textContent = look.kicker ? look.kicker + ' // AFTER ACTION' : 'AFTER ACTION // REPLAY';
+    el.lastChild.textContent = look.kicker ? look.kicker + ' // AFTER ACTION' : 'AFTER ACTION // ' + (state.rec && state.rec.isPlan ? 'PLAN' : 'REPLAY');
   }
   // auto: put on to follow the side, not picked, so it isn't kept for next time
   function setLook(key, auto) {
@@ -1150,17 +1150,21 @@
   }
   // opts.plan: a plan (plan.js); opts.keep: the same plan again, edited: the camera and
   // the ground stay, the time is opts.t (its step), and opts.select (its token) stays picked
+  // opts.back: the recording open before a plan, again: as it was left, with nothing to work out
+  let before = null;   // that recording: { rec, t, sel, cam }
   async function openRec(rec, label, opts = {}) {
     const me = opts.keep ? turn : ++turn;
+    if (!opts.plan) before = null;
+    else if (state.rec && !state.rec.isPlan) { const c = map.getCenter(); before = { rec: state.rec, t: state.t, sel: state.selected, cam: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() } }; }
+    rec.isPlan = !!opts.plan;
     if (!opts.plan && Plan.active()) Plan.leave(true);
-    if (!opts.keep) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); if (me !== turn) return; }
-    inferShooters(rec);
-    tallyShots(rec);
-    indexTime(rec);
+    const back = opts.back;
+    if (!opts.keep && !back) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); if (me !== turn) return; }
+    if (!back) { inferShooters(rec); tallyShots(rec); indexTime(rec); }
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
-    state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : rec.start; state.follow = false;
-    state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : rec.player || null;
+    state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : back ? back.t : rec.start; state.follow = false;
+    state.selected = opts.keep ? (opts.select && rec.objects.find((o) => o.planTok === opts.select)) || null : back ? back.sel : rec.player || null;
     if (opts.keep && opts.group && opts.group.length > 1 && !state.selected) {   // a plan's group, kept through its edit
       const g = rec.objects.filter((o) => opts.group.includes(o.planTok));
       if (g.length > 1) { state.group = g; groupKeys = new Set(g.map(gkey)); }
@@ -1189,7 +1193,7 @@
     try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title)); }
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
     if (!opts.keep) customBriefing(rec);
-    if (!opts.keep) frame(false);
+    if (back) map.jumpTo(back.cam); else if (!opts.keep) frame(false);
     $('picker').hidden = true;
     if (!opts.keep) setStatus();
     markView(); lastCard = -1;
@@ -1214,6 +1218,16 @@
     } catch (e) { console.warn('Briefing:', e); /* no server, or a mission it can't read: none, then */ }
   }
 
+  // Back to the recording that was open before the plan, if there was one
+  function backToRec() {
+    const b = before;
+    if (!b) return false;
+    setPlaying(false);
+    history.replaceState(null, '', location.pathname + (b.rec.from || ''));
+    openRec(b.rec, b.rec.key, { back: b });
+    return true;
+  }
+
   async function openFromServer(f) {
     const me = ++turn;
     let r = null;
@@ -1229,6 +1243,7 @@
     store.set('last', f.id);
     history.replaceState(null, '', '?id=' + encodeURIComponent(f.id));
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
+    rec.from = location.search;   // (its address, put back when it's gone back to)
     await openRec(rec, label);
     // the player's side, kept for the list of recordings (which can't tell without reading one)
     const sides = store.get('recSides', {});
@@ -1339,6 +1354,7 @@
     const k = state.rec && state.rec.friendly && Emblems.ofSide(state.rec.friendly);
     el.innerHTML = k ? Emblems.html(k) : '';
     $('head').classList.toggle('marked', !!el.innerHTML);
+    markKicker();
   }
   // LOOK FOLLOWS MY SIDE (in VIEW, off at first): a replay seen from a side, or a plan
   // briefed for one, is shown in that side's own look
@@ -2536,6 +2552,7 @@
     bases: () => (terrainMap && terrainMap.bases) || [],
     loading: () => loading, showPicker,
     closePlan: () => {
+      if (backToRec()) return;
       state.rec = null; state.selected = null; state.group = []; tickFor = undefined; squadsKey = ''; squadsEl.hidden = true;
       $('title').textContent = 'NO RECORDING'; $('sub').textContent = ''; $('roster').innerHTML = ''; $('ticks').innerHTML = ''; $('card').hidden = true;
       document.title = 'AFTER ACTION';
@@ -2543,7 +2560,9 @@
       showPicker();
     },
   });
-  $('planbtn').onclick = (e) => { Plan.open(); e.currentTarget.blur(); };
+  // REPLAY | PLAN: the other one switches, back to what was open there; the one you're in
+  // shows its list, to choose another (as O and J do from either)
+  $('planbtn').onclick = (e) => { e.currentTarget.blur(); if (Plan.active()) Plan.open(); else Plan.goBack(); };
   $('planfrom').onclick = () => { $('picker').hidden = true; Plan.open(); };
   $('recfind').oninput = () => { const q = $('recfind').value.trim().toLowerCase(); for (const li of $('files').children) li.hidden = !li.textContent.toLowerCase().includes(q); };
   $('recfind').onkeydown = (e) => { if (e.key === 'Escape') $('picker').hidden = true; };
@@ -2557,7 +2576,7 @@
     } catch (e) { setStatus('THE DEMO NEEDS THE SERVER: RUN start.bat (OR start.sh), OR DROP samples/demo-glass-anvil.zip.acmi ON THE PAGE'); }
   };
   markView();
-  $('open').onclick = () => showPicker();
+  $('open').onclick = (e) => { e.currentTarget.blur(); if (!Plan.active() || !backToRec()) showPicker(); };
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
   $('file').onchange = async () => {
@@ -2727,8 +2746,8 @@
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
       if (Tools.mission()) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
-      else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER');
-      else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: OPEN (O) AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
+      else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
+      else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');

@@ -51,7 +51,7 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 
 **Over a replay.** With a recording open, **OVER REPLAY** beside a plan in the list (**J**) draws its routes and waypoints on the replay, if it's on the same map; a picked unit's card says how far it is from the nearest route its side planned. **VIEW** → **PLAN OVER THE REPLAY** takes it off.
 
-**Coming back.** Close the page with a plan open and it opens there next time, at the same step. EXIT leaves the plan, and the recordings open instead.
+**Coming back.** Close the page with a plan open and it opens there next time, at the same step. **REPLAY** and **PLAN** at the bottom switch between the recording and the plan you have open, each as you left it; click the lit one to choose another. **O** and **J** bring up the two lists from anywhere.
 
 **Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
 

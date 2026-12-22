@@ -347,7 +347,10 @@ body.planning #bar { justify-content: flex-end; }
 /* a plan in steps: the timeline back, its ticks the steps, play going on to the next */
 body.planning.stepped #play, body.planning.stepped #track { display: revert; }
 body.planning.stepped #bar { justify-content: revert; }
-body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
+/* replay or plan: a pair, the one you're in lit */
+.modes { display: flex; }
+.modes button + button { margin-left: -1px; }
+body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); background: var(--wash-hi); position: relative; z-index: 1; }
 #planpick { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
 #planpick[hidden], #planpanel[hidden] { display: none; }
 #planpick .inner { width: min(760px, 92vw); max-height: 84vh; overflow: auto; padding: 18px 22px; }

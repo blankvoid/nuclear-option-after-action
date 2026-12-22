@@ -797,6 +797,11 @@
 
   // ---------- open, rebuild, leave ----------
   const stepOf = {};   // the step each plan was left at, for going back to it in this visit
+  let left = null;   // the plan last left in this visit: PLAN goes back to it
+  async function goBack_() {
+    if (left && Game.ready()) { app.closeMenus(); $('picker').hidden = true; await openSaved(left); }
+    if (!plan) open();   // (none, or gone since: the list)
+  }
   async function openPlan(p) {
     if (plan) {   // the one open, kept before changing to another
       stepOf[plan.id] = Math.round(app.state.t / STEP);
@@ -859,6 +864,7 @@
   // (drop: it's gone, so it isn't saved)
   function leave(quietly, drop) {
     if (!plan) return;
+    left = drop ? null : plan.id; stepOf[plan.id] = cur();
     if (drop) { clearTimeout(saveTimer); clearTimeout(diskTimer); saveTimer = diskTimer = 0; } else { save(true); flush(); }
     cancelAnimationFrame(glide); heading = -1;
     present(false);
@@ -883,7 +889,7 @@
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
       '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
-      '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Back to the recordings">EXIT</button></div>' +
+      '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Leave the plan: back to the recording you had open, or the list of them">EXIT</button></div>' +
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
@@ -2213,11 +2219,11 @@
   async function importPlan(p, name, quiet, file) {
     const f = { name };
     if (p && p.JsonVersion !== undefined) {   // a mission from the game's editor, not a plan
-      if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
+      if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: PRESS O, THEN CHOOSE GAME FOLDER…'); return; }
       fromMissionJSON(p, f.name.replace(/\.json$/i, '')); return;
     }
     if (!p || !Array.isArray(p.tokens) || !p.map) { app.say('NOT A PLAN FILE: ' + f.name); return; }
-    if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: OPEN, THEN CHOOSE GAME FOLDER…'); return; }
+    if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: PRESS O, THEN CHOOSE GAME FOLDER…'); return; }
     p.id = String(p.id || newId()); p.created = p.created || new Date().toISOString(); p.title = String(p.title || f.name);
     p.tokens = p.tokens.filter((t) => t && isFinite(t.lon) && isFinite(t.lat) && t.type);
     for (const t of p.tokens) { t.type = String(t.type); if (t.label != null) t.label = String(t.label).replace(/[\x00-\x1f]+/g, ' '); }
@@ -2265,7 +2271,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
