@@ -788,10 +788,15 @@
         // Two units side by side would print over each other: move the later label down a line
         const lx = x + 10 * big, high = 24 * big;
         let ly = y - 6 * big;
-        for (let tries = 0; tries < 8 && placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high); tries++) ly += high;
-        placed.push({ x: lx, y: ly, w });
+        const taken = () => placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high);
+        // (a ground unit with no room close by goes without, until you zoom in or pick it: a
+        // parked convoy is a heap of names otherwise)
+        const crowd = o.kind === 'ground' && !picked && !grouped;
+        for (let tries = 0; tries < (crowd ? 2 : 8) && taken(); tries++) ly += high;
+        const room = !crowd || !taken();
+        if (room) placed.push({ x: lx, y: ly, w });
         // written after all the units (so over them, and left out of the bloom)
-        labels.push(() => {
+        if (room) labels.push(() => {
           ctx.font = type; ctx.lineWidth = 1;
           if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
           // on a dark halo, so it reads over the ground's lines and other labels
@@ -1183,6 +1188,7 @@
     buildRoster(); buildTicks();
     try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title)); }
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
+    if (!opts.keep) customBriefing(rec);
     if (!opts.keep) frame(false);
     $('picker').hidden = true;
     if (!opts.keep) setStatus();
@@ -1190,6 +1196,22 @@
     document.title = 'AFTER ACTION // ' + (opts.plan ? 'PLAN // ' : '') + rec.title.toUpperCase();
     if (!opts.plan) { store.set('lastPlan', null); Plan.recOpened(rec); Tour.maybe(); }
     else if (!opts.keep) Tour.stop();
+  }
+
+  // A recording of a custom mission (or a plan of one): its briefing, from the mission of
+  // that name in the game's save folder or its Workshop downloads
+  async function customBriefing(rec) {
+    const name = String(rec.meta.Title || '').trim(), same = (m) => m.name.trim().toLowerCase() === name.toLowerCase();
+    if (!name || Tools.mission()) return;
+    try {
+      const r = await fetch('/api/missions'), m = r.ok && ((await r.json()).missions || []).find(same);
+      if (!m) return;
+      const f = await fetch('/api/mission?id=' + encodeURIComponent(m.id)), mis = f.ok && Game.addMission(name, await f.json());
+      const now = state.rec;   // (a plan's edited meanwhile: the same one, made again)
+      if (!mis || !now || String(now.meta.Title || '').trim() !== name || Tools.mission()) return;
+      Tools.setRecording(now, terrainMap, mis);
+      setStatus();
+    } catch (e) { console.warn('Briefing:', e); /* no server, or a mission it can't read: none, then */ }
   }
 
   async function openFromServer(f) {

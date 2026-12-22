@@ -17,7 +17,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 8;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 9;                // bump to rebuild everyone's cache when the recipe changes
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -201,7 +201,7 @@
     }
     // The targets' names, now they're known: "radarStation1" is "Radar Station"
     for (const m of Object.values(maps)) {
-      for (const t of m.targets || []) {
+      for (const t of (m.targets || []).concat(m.places || [])) {
         const n = [t.key, t.key.replace(/_\d+$/, ''), t.key.replace(/\d+$/, ''), t.key.replace(/\d+$/, '1'), t.go, t.go.replace(/\d+$/, '1')]
           .map((k) => names[k]).find(Boolean);
         t.name = t.name || (n && n.name) || '';
@@ -385,7 +385,7 @@
     }
     // Targets: what a strike would go for. Not the airbases' own hangars, shelters,
     // helipads and towers: the airbase stands for those.
-    const targets = [];
+    const targets = [], places = [];   // (places: the airbases' own, which a mission's objective can still name)
     const KIND = [['Factory', 'factory'], ['Radar', 'radar'], ['VehicleDepot', 'depot'], ['Dam', 'dam'], ['Bridge', 'dam'], ['Rearmer', 'munitions']];
     for (const [go, rs] of roles) {
       if (!rs.has('Building') && !rs.has('Bridge')) continue;
@@ -393,7 +393,7 @@
       const key = keys.get(go) || goName;
       let kind = (KIND.find(([c]) => rs.has(c)) || [])[1];
       if (!kind) {
-        if (rs.has('Hangar') || rs.has('WarheadStorage') || /tower|helipad|revetment|habitat/i.test(key)) continue;
+        if (rs.has('Hangar') || rs.has('WarheadStorage') || /tower|helipad|revetment|habitat/i.test(key)) { const p = keys.has(go) && sc.posOf(go); if (p) places.push({ key, go: goName, x: p[0], y: p[1], z: p[2] }); continue; }
         kind = /tank|refiner|fuel/i.test(key) ? 'fuel' : 'other';
       }
       const p = sc.posOf(go);
@@ -423,7 +423,7 @@
       delete b.go;
     }
     for (const r of runways) r.length = 6;
-    return { ground, bases, runways, targets };
+    return { ground, bases, runways, targets, places };
   }
 
   // ---------- a map's shape ----------

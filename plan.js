@@ -52,10 +52,13 @@
     if (!next.type) { const f = typeList.find((t) => t.cat === 'aircraft' && !t.group); next.type = f ? f.key : ''; }
     return typeList;
   }
+  // Types the game's files don't have (a mod's): what a mission said each is, kept with its
+  // units (tk.cat), so a modded aircraft is still an aircraft
+  const odd = new Map(), CAT = { aircraft: 'aircraft', vehicles: 'vehicle', ships: 'ship' };
   function typeOf(key) {
     if (UNKNOWN[key]) return UNKNOWN[key];
     const n = Game.names()[key];
-    if (!n) return { key, name: key, cat: 'vehicle' };
+    if (!n) return { key, name: key.replace(/_/g, ' '), cat: odd.get(key) || 'vehicle' };
     return { key, name: n.name, cat: n.kind === 'aircraft' ? (HELIPAD.test(key) ? 'heli' : 'aircraft') : n.kind };
   }
   const flies = (key) => { const c = typeOf(key).cat; return c === 'aircraft' || c === 'heli'; };
@@ -305,6 +308,7 @@
   const POSE = ['lon', 'lat', 'agl', 'hdg'];
   function normalise(p) {   // a plan from before steps is one step
     if (!Array.isArray(p.steps) || !p.steps.length) p.steps = [{ id: 's1', title: '' }];
+    for (const tk of p.tokens || []) if (tk && Object.values(CAT).includes(tk.cat)) odd.set(tk.type, tk.cat);
     p.v = 2;
     return p;
   }
@@ -631,11 +635,20 @@
     if (maps[k]) return k;
     return Object.keys(maps).find((x) => x.includes(k)) || Object.keys(maps).find((x) => x === 'terrain1') || Object.keys(maps)[0] || 'terrain1';
   }
+  // What a mission calls a unit ("Joust 1"), where its maker named it: the editor's own names
+  // are the type and a number ("Fighter1_2_6"), which say nothing the type doesn't
+  function ownName(u, known) {
+    const n = String(u.name || '').replace(/[\x00-\x1f]+/g, ' ').trim(), base = n.replace(/([\s_(-]+\d+\)?)+$/, '');
+    // ("Supply Convoy_8" is Supply Convoy 8: a squadron, with the rest of the convoy)
+    return !n || n === u.type || base === u.type || known[n] || known[base] ? '' : n.replace(/_/g, ' ').trim();
+  }
   function fromMission(m) {
-    const tokens = (m.start || []).filter((u) => u.at && Game.names()[u.type]).map((u, i) => ({
-      id: 't' + (i + 1), type: u.type, side: FACTION[u.faction] || 'Grey', label: '',
+    const known = Game.names(), strange = new Set();
+    const tokens = (m.start || []).filter((u) => u.at && u.type).map((u, i) => Object.assign({
+      id: 't' + (i + 1), type: u.type, side: FACTION[u.faction] || 'Grey', label: ownName(u, known),
       lon: u.at[0] / DEG, lat: u.at[1] / DEG, msl: u.cat === 'aircraft' ? u.alt : null, agl: 0, hdg: u.hdg || 0,
-    }));
+    }, known[u.type] ? null : (strange.add(u.type), { cat: CAT[u.cat] || 'vehicle' })));
+    if (strange.size) setTimeout(() => app.say('NOT IN YOUR GAME\'S FILES (A MOD\'S?): ' + [...strange].map((k) => typeOf(k).name.toUpperCase()).slice(0, 3).join(', ') + (strange.size > 3 ? ' AND ' + (strange.size - 3) + ' MORE' : '')), 1500);
     const p = normalise({ id: newId(), title: m.name, map: mapKey(m.map), mission: m.name, tokens, created: new Date().toISOString() });
     const side = missionSide(m);
     if (side) p.side = side;   // briefed for the mission's side from the start (FOR changes it)
@@ -1081,6 +1094,10 @@
       const sd = (SIDES.find((x) => x[0] === b.dataset.side) || [])[2];
       b.style.setProperty('--c', 'var(--' + (!f || sd === 'neutral' ? sd : sd === f ? 'blue' : 'red') + ')');
     }
+    // (a type the game's files don't have, a mod's: offered while one of them is picked)
+    const own = $('pl-type').querySelector('[data-odd]'), strange = v.type && !UNKNOWN[v.type] && !Game.names()[v.type];
+    if (own && own.value !== v.type) own.remove();
+    if (strange && !(own && own.value === v.type)) { const o = document.createElement('option'); o.value = v.type; o.textContent = typeOf(v.type).name; o.dataset.odd = '1'; $('pl-type').append(o); }
     $('pl-type').value = v.type;
     $('pl-agl').value = g.length ? (fly.length && fly.every((t) => aglOf(t) === aglOf(fly[0])) ? aglOf(fly[0]) : '') : tk ? aglOf(tk) : Math.round(v.agl || 0);
     $('pl-agl').disabled = g.length ? !fly.length : !flies(v.type);

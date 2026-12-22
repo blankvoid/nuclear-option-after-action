@@ -53,7 +53,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Plan.init(app);
   return Object.assign(w, { said, files, kept, store, element: (id) => w.document.getElementById(id), others,
     open: (p) => w.Plan.importFile({ name: 'x.plan.json', text: async () => JSON.stringify(p) }),
-    draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
+    recorded: () => state.rec.objects, draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
     fire: (n) => { for (const f of on[n] || []) f({}); } });
 }
 const plan = (o = {}) => Object.assign({ id: 'p1', title: 'Strike', map: 'terrain1', created: '2026-12-22T00:00:00Z', steps: [{ id: 's1', title: '' }, { id: 's2', title: '' }],
@@ -130,4 +130,21 @@ test('a file that failed to save is written once it can be', async () => {
   assert.ok(w.said.some((m) => /COULDN'T SAVE/.test(m)));
   w.up = true; w.Plan.open(); await wait(30);
   assert.deepStrictEqual(onFile(w, 'Strike').steps[0].show, { radar: true });
+});
+
+test("a mission's modded aircraft stay aircraft, and units keep the names it gave them", async () => {
+  const w = page(); await wait(5);
+  const u = (type, UniqueName) => ({ type, UniqueName, faction: 'Boscali', globalPosition: { x: 0, y: 3000, z: 0 } });
+  const start = [['aircraft', 'X9_Mod', 'Joust 1'], ['aircraft', 'jet', 'jet_1_2'], ['aircraft', 'X9_Mod', 'X9_Mod (3)'], ['vehicles', 'Tank_Mod', 'Supply Convoy_8']]
+    .map(([cat, type, n]) => ({ cat, name: u(type, n).UniqueName, type, faction: 'Boscali', at: [0, 0], alt: 3000, hdg: 0 }));
+  w.Game.addMission = (name) => ({ name, map: 'terrain1', start, objectives: [], factions: [] });
+  await w.Plan.importFile({ name: 'Duel.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  const kinds = () => w.recorded().map((o) => o.kind);
+  assert.deepStrictEqual([...kinds()], ['air', 'air', 'air', 'ground']);
+  w.Plan.leave(true); await wait(20);
+  const p = onFile(w, 'Duel');
+  assert.deepStrictEqual(p.tokens.map((t) => t.label), ['Joust 1', '', '', 'Supply Convoy 8']);
+  const v = page(); await wait(5);
+  await v.open(p); await wait(5);   // (on another computer: what they are goes with the file)
+  assert.deepStrictEqual([...v.recorded().map((o) => o.kind)], ['air', 'air', 'air', 'ground']);
 });

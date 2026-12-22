@@ -8,7 +8,7 @@ The panel shows only what applies: a unit's settings once one is picked, the ste
 
 ## In full
 
-**PLAN** (**J**) starts from one of the game's missions (its units, objectives and airbases), a custom mission (from the editor or the Workshop, or any mission `.json` dropped on the page), or a blank map. Every tool works on a plan.
+**PLAN** (**J**) starts from one of the game's missions (its units, objectives and airbases), a custom mission (from the editor or the Workshop, or any mission `.json` dropped on the page), or a blank map. Every tool works on a plan. Units keep the names the mission gave them (Supply Convoy 1 to 9 come in as a squadron), and a mod's planes come along under their own names, though without radar ranges, as those come from the game's files.
 
 **Units.** **+ PLACE** a side, a type (anything in the game, buildings too, or an **unknown** contact, marked ?), a height and a heading. Click a unit to edit it; drag it to move it; Delete removes it. To change several at once, double-click one of a squadron (or box units with Shift + drag): the side, type, height and callsign then change them all, and Delete removes them all. A plain height puts them all at it; **+600** or **-200** raises or lowers each from where it is, so a formation keeps its spacing (up and down arrows: 100 m). A callsign for a group is one name, and each unit gets a number after it: BRAVO makes them BRAVO 1, BRAVO 2 and so on.
 

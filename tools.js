@@ -164,7 +164,7 @@
       }
       return best;
     };
-    const mapTarget = (key) => (tmap && tmap.targets || []).find((t) => t.key === key);
+    const mapTarget = (key) => (tmap && tmap.targets || []).find((t) => t.key === key) || (tmap && tmap.places || []).find((t) => t.key === key);
     const baseNamed = (n) => {
       const b = mission.bases.find((x) => x.id === n || x.name === n);
       if (b && b.at) return { x: b.at[0], z: b.at[1], r: b.r, name: b.name };
@@ -208,11 +208,16 @@
     DestroyUnits: 'DESTROY', SpotUnit: 'SPOT', CaptureAirbase: 'CAPTURE', ReachUnits: 'REACH', ReachWaypoints: 'REACH',
     Position: 'REACH', FactionScore: 'SCORE', SuccessfulSortie: 'RETURN SAFELY', Objective: 'OBJECTIVE', WaitSeconds: 'WAIT', None: 'START',
   };
+  const OWN_VERB = /^(?:[^:]{3,14}:.*|(DEFEND|PROTECT|ESCORT|STOP|INTERCEPT|NEUTRALI[SZ]E|ELIMINATE|SECURE|LIBERATE|CLEAR|RETAKE|SEIZE|SINK|ASS?ASS?INATE|KILL|HOLD|ATTACK|SUPPORT|RESCUE|DAMAGE|FIND|LOCATE|REPEL|RTB|LAND)\b.*)$/;
   // "DESTROY · TBM LAUNCHERS", not "DESTROY · DESTROY TBM LAUNCHERS"
   function say(ob) {
     // (newer missions number their types, which say nothing to the reader)
     const verb = TYPE_SAY[ob.type] || (typeof ob.type === 'string' && ob.type ? ob.type.toUpperCase() : 'OBJECTIVE');
-    let n = (ob.name || '').toUpperCase().replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
+    const full = (ob.name || '').toUpperCase();
+    // (one that says what to do in its own words: "Defend the base" may be done by destroying
+    // its attackers, and "DESTROY · DEFEND THE BASE" says the opposite)
+    if (OWN_VERB.test(full)) return full;
+    let n = full.replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
     if (!n || /^(AIRBASE|FACTION ?SCORE)$/.test(n)) return verb;
     return verb + ' · ' + n;
   }
@@ -230,6 +235,7 @@
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
     const units = ob.spots.filter((s) => s.o);
+    if (units.length && units.every((s) => s.o.planTok)) return units.length + (units.length === 1 ? ' UNIT' : ' UNITS');   // (a plan: nothing's been destroyed)
     if ((ob.type === 'DestroyUnits') && units.length) {
       const gone = units.filter((s) => s.o.destroyedAt !== null && s.o.destroyedAt <= t).length;
       return gone + ' OF ' + units.length + ' DESTROYED';
@@ -267,7 +273,7 @@
         .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + ((k === 'hidden' ? show[k] : at(k, show[k])) ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
       (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
       (mission.messages.length ? '<details><summary>MESSAGES THE MISSION CAN SHOW (' + mission.messages.length + ')</summary><ul>' + mission.messages.slice(0, 80).map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></details>' : '') +
-      '<p class="src">From the mission as your game ships it. Whether an objective was met isn’t in the recording; losses are counted from it.</p>';
+      '<p class="src">' + (mission.custom ? 'From the mission\'s own file, as it is now.' : 'From the mission as your game ships it.') + ' Whether an objective was met isn’t in the recording; losses are counted from it.</p>';
     for (const li of el.querySelectorAll('ol.obj li[data-i]')) li.onclick = () => goTo(objectives[+li.dataset.i]);
     for (const c of el.querySelectorAll('.show input')) c.onchange = () => { if (c.dataset.k !== 'hidden' && stepNow()) { Plan.setFlag(c.dataset.k, c.checked); return; } show[c.dataset.k] = c.checked; app.store.set('missionShow', show); if (c.dataset.k === 'hidden') renderBrief(); };
     updateBrief(true);
