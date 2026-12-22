@@ -176,7 +176,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #squads button span { flex: 1; }
 #squads button small { color: var(--dim); }
 #squads button:hover { background: var(--wash); }
-#squads button.on { background: var(--wash-hi); box-shadow: inset 3px 0 0 var(--sel); }
+#squads button.on { background: var(--wash-hi); box-shadow: inset 3px 0 0 var(--squad); color: var(--squad); }
 body.presenting #squads { bottom: 16px; }
 /* presenting a plan: the map, the title, the caption and how far the briefing has got */
 body.presenting #status, body.presenting #gridref, body.presenting #roster, body.presenting #card, body.presenting #feed,

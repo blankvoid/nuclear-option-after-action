@@ -1728,7 +1728,11 @@
       document.body.style.setProperty('--squads-h', (squadsEl.hidden ? 0 : squadsEl.offsetHeight + 10) + 'px');
     }
     const cur = groupSquad(), side = cur && (state.group[0].lives ? lifeAt(state.group[0], state.t) || {} : state.group[0]).side;
-    squadsList.forEach((q, i) => squadsEl.querySelector('[data-i="' + i + '"]').classList.toggle('on', q.name === cur && q.side === side));
+    squadsList.forEach((q, i) => {   // the picked one's mark in the colour its units are drawn in
+      const b = squadsEl.querySelector('[data-i="' + i + '"]'), on = q.name === cur && q.side === side;
+      b.classList.toggle('on', on);
+      b.querySelector('i').style.background = on ? COLOR.squad : sideColor(q.units[0]);
+    });
   }
   squadsEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
