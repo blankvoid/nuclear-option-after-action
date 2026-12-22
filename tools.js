@@ -819,13 +819,20 @@
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
   }
   const casingOf = (env) => (inkOf(env) === '#c04a00' ? 'rgba(255,250,235,0.7)' : 'rgba(0,0,0,0.55)');
-  // the picked line or arrow: a dashed halo along it, so Delete's target is plain
+  // the picked line, arrow or zone: a soft glow along it in the colour a picked unit is
+  // drawn in, and its points marked, so Delete's target is plain without looking like a
+  // line of its own
   function drawPicked(env) {
     if (!touched || !lines.includes(touched)) return;
-    const { ctx } = env;
+    const { ctx, P } = env, sel = app.colorOf('sel', true);
     ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
     ctx.beginPath(); groundPath(env, touched.kind === 'zone' ? touched.pts.concat([touched.pts[0]]) : curve(touched.pts), 150);
-    ctx.setLineDash([8, 6]); ctx.strokeStyle = env.look.ui.hi || '#fff'; ctx.globalAlpha = 0.45; ctx.lineWidth = 10; ctx.stroke();
+    ctx.strokeStyle = sel; ctx.globalAlpha = 0.28; ctx.lineWidth = 9; ctx.stroke();
+    if (touched.kind === 'zone') {
+      ctx.globalAlpha = 1; ctx.fillStyle = sel;
+      for (const p of touched.pts) { const s = P(p[0], p[1], gz(env, p[0], p[1])); if (s[2]) ctx.fillRect(s[0] - 3.5, s[1] - 3.5, 7, 7); }
+    }
     ctx.restore();
   }
   // Zones: an area washed in its colour, edged, and named at its top, as a briefing marks
