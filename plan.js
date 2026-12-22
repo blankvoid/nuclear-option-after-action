@@ -1027,7 +1027,11 @@
   }
   function click(e, unit) {
     if (!plan) return false;
-    if (presenting) return true;   // a briefing: the map pans and turns, nothing is picked or moved
+    if (presenting) {   // a briefing: a click steps on, a drag moves the map; nothing is picked or moved
+      const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
+      if (still && !Opening.on() && filming !== 'auto') goStep(aim() + 1, true);
+      return true;
+    }
     if (dragged) { dragged = false; return true; }
     if (placing && !unit) {
       const at = ll(e); if (!at) return true;
@@ -1046,6 +1050,8 @@
   }
   function listen() {
     const c = app.map.getCanvasContainer();
+    // where a press began, for telling a click from a drag (none for one that skipped the opening)
+    addEventListener('pointerdown', (e) => { pressed = presenting && !Opening.on() ? [e.clientX, e.clientY] : null; }, true);
     // A field being edited in the planner (height, heading, callsign, a title) takes its new
     // value when the pointer goes down anywhere else: the map's own handlers keep the focus
     // from moving, so it wouldn't otherwise
@@ -1522,13 +1528,15 @@
     return best;
   }
   // ---------- the plan as a video: presented by itself ----------
-  // Each step held long enough to read, until the last; Esc ends it early
-  async function playThrough(cut) {
+  // Each step held long enough to read, until the last; or (mine) until you step on, as when
+  // presenting, for talking over it. Esc ends it
+  async function playThrough(cut, mine) {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    present(true, true); $('plkeys').hidden = true;
+    present(true, mine ? 'mine' : 'auto'); $('plkeys').hidden = true;
     while (presenting && Opening.on() && !cut()) await wait(50);
     if (cut()) { present(false); return; }
-    for (;;) {
+    while (mine && presenting && !cut()) await wait(50);
+    while (!mine) {
       const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length;
       while (presenting && performance.now() < until && !cut()) await wait(50);
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
@@ -1767,10 +1775,12 @@
   // ---------- presenting: the plan as a briefing (F11, the browser's own, for full screen) ----------
   // Only the map, the title, the caption and where the briefing has got to; the keys
   // (or a presentation clicker's) step it, Esc ends it
-  let presenting = false, endTimer = 0;
+  let presenting = false, endTimer = 0, pressed = null;
+  let filming = null;   // presented for a video: 'auto' (it steps itself) or 'mine'
   function present(on, film) {
     if (on === presenting || !plan) return;
-    presenting = on;
+    if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
+    presenting = on; filming = on && film || null;
     document.body.classList.toggle('presenting', on);
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
@@ -1778,9 +1788,10 @@
       shownOff = true;
       cancelAnimationFrame(glide); heading = -1; placing = false; app.select(null); Tools.stop();
       if (anyHidden()) rebuild();   // (without what this side isn't to see)
-      openUp(film);
+      app.map.doubleClickZoom.disable();   // (two clicks are two steps)
+      openUp();
     } else {
-      Opening.stop();
+      Opening.stop(); app.map.doubleClickZoom.enable();
       $('plkeys').hidden = true; clearTimeout(endTimer); stopCam();
       if (plan.tokens.length && plan.steps.length > 1 && plan.tokens.some((t) => t.keys && Object.keys(t.keys).length)) app.store.set('planGuided', true);   // (the guide's done)
       if (anyHidden()) rebuild();
@@ -1789,12 +1800,12 @@
     counter(); mark();
   }
   // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
-  function openUp(film) {
+  function openUp() {
     const done = () => {
-      if (!presenting || film) return;
-      const h = $('plkeys'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+      if (!presenting || filming === 'auto') return;
+      const h = $('plkeys'); h.textContent = 'CLICK, SPACE OR → NEXT · ← BACK · ' + (filming ? 'ESC SAVES THE VIDEO' : 'O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
-    Opening.start({ title: plan.title, steps: plan.steps.length, film, done });
+    Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
     goStep(0, false);
   }
   // STEP 2 / 5, with a pip for each step, the phases' first ones taller
@@ -2077,7 +2088,6 @@
     const cnt = document.createElement('div'); cnt.id = 'plcount'; cnt.hidden = true;
     document.body.appendChild(cnt);
     const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
-    keys.textContent = 'SPACE OR → NEXT · ← BACK · O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS';
     document.body.appendChild(keys);
     listen();
   }

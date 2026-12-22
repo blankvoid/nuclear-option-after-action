@@ -1667,17 +1667,20 @@
     const f = film; film = null; $('filming').hidden = true; markView();
     if (f.rec.state !== 'inactive') f.rec.stop();
   }
-  async function toggleFilm() {
+  // mine: a plan's steps wait for you, not a clock
+  let mineNow = false;
+  async function toggleFilm(mine) {
     if (film) { stopFilm(); return; }
+    mineNow = !!mine;
     if (!state.rec || !startFilm()) return;
     const me = film;
-    if (Plan.active()) { await Plan.playThrough(() => film !== me); if (film === me) stopFilm(); }
+    if (Plan.active()) { await Plan.playThrough(() => film !== me, mine); if (film === me) stopFilm(); }
   }
   function filmFrame(now) {
     if (!film || now - film.last < 30) return;
     film.last = now;
     compose(film.g, film.c.width, film.c.height);
-    const s = '● ' + fmtT((now - film.t0) / 1000) + ' · CLICK TO STOP';
+    const s = '● ' + fmtT((now - film.t0) / 1000) + ' · CLICK HERE' + (Plan.presenting() ? ' OR ESC' : '') + ' TO STOP';
     if ($('filming').textContent !== s) $('filming').textContent = s;
   }
 
@@ -2361,7 +2364,8 @@
   ];
   const SHARE = [
     ['picture', 'SAVE A PICTURE', '', null, () => { picture(); }],
-    ['film', 'RECORD A VIDEO', '', () => !!film, () => { closeMenus(); toggleFilm(); }],
+    ['film', 'RECORD A VIDEO', '', () => !!film && !mineNow, () => { closeMenus(); toggleFilm(); }],
+    ['filmstep', 'RECORD IT AS YOU STEP THROUGH', '', () => !!film && mineNow, () => { closeMenus(); toggleFilm(true); }],
     ['export', 'EXPORT THE PLAN TO A FILE', '', null, () => Plan.export()],
     ['squads', 'PRINT SQUADRON PAGES', '', null, () => Plan.printSquads()],
   ];
@@ -2390,6 +2394,8 @@
       b.querySelector('b').textContent = typeof on === 'string' ? on : on === true ? 'ON' : on === false ? 'OFF' : '';
       if (v[0] === 'tilt') b.disabled = look.flat;
       if (v[0] === 'picture' || v[0] === 'film') b.disabled = !state.rec;
+      if (v[0] === 'film') b.querySelector('span').textContent = Plan.active() ? 'RECORD IT PLAYING BY ITSELF' : 'RECORD A VIDEO';
+      if (v[0] === 'filmstep') b.hidden = !Plan.active();
       if (v[0] === 'export' || v[0] === 'squads') b.disabled = !Plan.active();
     }
     const d = $('toolrail') && $('toolrail').querySelector('button[data-a=debrief]');
@@ -2462,7 +2468,7 @@
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
     map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
-    squadColour: () => COLOR.squad,
+    squadColour: () => COLOR.squad, stopFilm,
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
     sideColour: (side) => {   // as the open recording draws that side
       const f = state.rec && state.rec.friendly;
@@ -2547,6 +2553,12 @@
   map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });
 
+  // The arrows are ours (time, or a plan's steps). MapLibre has its own use for them once the
+  // map's been clicked, panning and turning it: it keeps only + and -
+  if (map.keyboard && map.keyboard.keydown) {
+    const its = map.keyboard.keydown.bind(map.keyboard);
+    map.keyboard.keydown = (e) => (/^Arrow/.test(e.key) ? undefined : its(e));
+  }
   // held with Ctrl, Alt or Cmd: a shortcut of the browser's (but not AltGr, which types [ and ] on many keyboards)
   const withKey = (e) => (e.ctrlKey || e.altKey || e.metaKey) && !(e.getModifierState && e.getModifierState('AltGraph'));
   addEventListener('keydown', (e) => {

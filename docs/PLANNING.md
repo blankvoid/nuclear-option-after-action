@@ -37,7 +37,9 @@ The panel shows only what applies: a unit's settings once one is picked, the ste
 
 Or **DUPLICATE** the plan (or **COPY** beside it in the plan list): the copy opens with its units, steps and drawings, and FOR switches it to the other side.
 
-**PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). F11 for full screen.
+**PRESENT** plays the plan as a briefing: just the map and captions. A click, Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). Dragging still moves the map. F11 for full screen.
+
+**As a video.** **SHARE → RECORD IT PLAYING BY ITSELF** holds each step a few seconds and stops at the end. **RECORD IT AS YOU STEP THROUGH** waits on each step until you click or press →, and saves when you press Esc.
 
 It opens in a way of its own in each look, over five to seven seconds: RETRO's terminal starts up and scans the chart in, FLAT's radar sweeps round, TACTICAL rises off a holo table, SLAB's contours are drawn from the ground up, FUSION resolves out of noise, CASEFILE is inked by hand, COLOUR has a title page whose picture of the map opens out to fill the screen, the BDF logs on to its net, and PALA's has a splash screen. Any key or click skips it, **O** plays it again, and a plan's video starts with it. If your computer is set to show less motion, it's a short fade.
 
