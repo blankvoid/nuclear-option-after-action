@@ -56,9 +56,11 @@ def project_plans(folder=PLANS):
     return out
 
 
-def write_plan(name, body):
+def write_plan(name, body, renamed_from=''):
     """Save a plan to plans/NAME: written beside it first, then put in its place, so a
-    plan is never left half-written. Not over a different plan of the same name."""
+    plan is never left half-written. Not over a different plan of the same name.
+    RENAMED_FROM: the plan's file before it was renamed, removed once the new one is written
+    (only if it's the same plan)."""
     if not PLAN_NAME.match(name):
         return 400, {'error': 'not a plan file name'}
     try:
@@ -76,6 +78,11 @@ def write_plan(name, body):
     with open(tmp, 'w', encoding='utf-8', newline='\n') as fh:
         json.dump(p, fh, indent=1, ensure_ascii=False)
     os.replace(tmp, full)
+    old = os.path.join(PLANS, renamed_from) if renamed_from and renamed_from != name and PLAN_NAME.match(renamed_from) else None
+    if old and os.path.isfile(old):
+        o = read_plan(old)
+        if o is not None and str(o.get('id')) == str(p['id']):
+            os.remove(old)
     return 200, {'file': name}
 
 
@@ -419,7 +426,8 @@ def make_handler(folders, game=None):
                 return self._json(413, {'error': 'too big'})
             body = self.rfile.read(n)
             if url.path == '/api/plan':
-                return self._json(*write_plan(name, body))
+                was = (urllib.parse.parse_qs(url.query).get('was') or [''])[0]
+                return self._json(*write_plan(name, body, was))
             if url.path == '/api/plan/delete':
                 return self._json(*bin_plan(name))
             return self._json(404, {'error': 'not found'})

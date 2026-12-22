@@ -320,8 +320,11 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpick h2.sub { margin-top: 18px; font-size: 15px; }
 #planpick .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 #planpick .plist { list-style: none; padding: 0; margin: 8px 0; }
-#planpick .plist li { padding: 7px 10px; border: 1px solid var(--line); margin-bottom: 5px; cursor: pointer; display: flex; gap: 12px; align-items: center; }
-#planpick .plist li span { flex: 1; }
+/* a plan: its title, its details under it (cut short if they're long), delete on the right */
+#planpick .plist li { padding: 7px 10px; border: 1px solid var(--line); margin-bottom: 5px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; }
+#planpick .plist li span { grid-column: 1; overflow-wrap: anywhere; }
+#planpick .plist li small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; }
+#planpick .plist li .del { grid-column: 2; grid-row: 1 / span 2; }
 #planpick .plist li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #planpick .plist small { color: var(--dim); white-space: nowrap; }
 #planpick .plist li.open { border-color: var(--ui); color: var(--ui-hi); background: var(--wash); }

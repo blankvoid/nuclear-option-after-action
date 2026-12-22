@@ -112,16 +112,19 @@
     return disk;
   }
   // a name for a plan's file, from its title, not one another plan has
+  // its file: named after its title, and renamed with it
   function fileFor(p) {
-    if (disk.files[p.id]) return disk.files[p.id];
-    const base = (String(p.title || 'plan').replace(/[^\w\- .,'()&]+/g, '_').replace(/^[ .]+/, '').slice(0, 60) || 'plan');
-    const taken = new Set(Object.values(disk.files).map((f) => f.toLowerCase()));
+    const base = (String(p.title || 'plan').replace(/[^\w\- .,'()&]+/g, '_').replace(/^[ .]+/, '').slice(0, 60).trim() || 'plan');
+    const had = disk.files[p.id];
+    if (had && new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( \\d+)?\\.plan\\.json$', 'i').test(had)) return had;   // (still its title's)
+    const taken = new Set(Object.entries(disk.files).filter(([k]) => k !== p.id).map(([, f]) => f.toLowerCase()));
     for (let n = 1; ; n++) { const f = base + (n > 1 ? ' ' + n : '') + '.plan.json'; if (!taken.has(f.toLowerCase())) return f; }
   }
   async function writeDisk(p) {
     if (!disk) return false;
     for (let tries = 0; tries < 5; tries++) {
-      const f = fileFor(p), r = await post('api/plan?file=' + encodeURIComponent(f), fileText(p));
+      const f = fileFor(p), was = disk.files[p.id];
+      const r = await post('api/plan?file=' + encodeURIComponent(f) + (was && was !== f ? '&was=' + encodeURIComponent(was) : ''), fileText(p));
       if (r.status === 200) { disk.files[p.id] = f; return true; }
       if (r.status === 409) { disk.files['?' + f] = f; continue; }   // (a plan of that name the list didn't have: another name)
       break;
@@ -985,7 +988,7 @@
     const saved = index();   // (the browser's list at once; the folder's when the server answers)
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
-      '<h2>PLAN</h2><p class="hint">Start from one of the game\'s missions (its units where they start, its objectives and airbases), or a blank map. Plans are kept in this browser; EXPORT saves one to a file to share.</p>' +
+      '<h2>PLAN</h2><p class="hint">Start from one of the game\'s missions (its units where they start, its objectives and airbases), a custom mission, or a blank map. EXPORT saves a plan to a file to share.</p>' +
       '<div id="pp-yours">' + yours(saved, null, mapName) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => '<div class="mgroup"><b>' + esc(mapName(k)).toUpperCase() + '</b>' +
@@ -998,10 +1001,20 @@
       if (!b) return;
       if (b.dataset.del) {
         e.stopPropagation();
-        const t = b.closest('li').querySelector('span').textContent;
-        if (!confirm('Delete ' + t + '?' + (disk ? '\n\nIts file goes to plans/deleted/, to get back from there if you need it.' : '\n\nIt\'s kept only in this browser: deleted, it\'s gone.'))) return;
-        if (plan && plan.id === b.dataset.del) leave();   // (the one open: nothing's open after)
-        remove(b.dataset.del); open(); return;
+        // the list stays open, the row gone, so several can go one after another. A plan with
+        // a file goes to plans/deleted/ (it can come back), so it isn't asked about; one kept
+        // only in this browser is
+        const id = b.dataset.del, li = b.closest('li'), t = li.querySelector('span').textContent.replace(/ · OPEN$/, '');
+        const f = disk && disk.files[id];
+        if (!f && !confirm('Delete ' + t + '?\n\nIt\'s kept only in this browser: deleted, it\'s gone.')) return;
+        if (plan && plan.id === id) leave();   // (the one open: nothing's open after)
+        remove(id);
+        if (disk) disk.list = disk.list.filter((x) => x.id !== id);
+        const ul = li.parentNode; li.remove();
+        if (ul && !ul.children.length) { const h = ul.previousElementSibling; if (h && h.classList.contains('hint')) h.remove(); const h2 = ul.previousElementSibling; if (h2 && h2.tagName === 'H2') h2.remove(); ul.remove(); }
+        el.hidden = false;
+        app.say(f ? t.toUpperCase() + ' DELETED · ITS FILE IS IN plans/deleted/' : t.toUpperCase() + ' DELETED');
+        return;
       }
       if (b.dataset.plan) {
         if (plan && plan.id === b.dataset.plan) { el.hidden = true; return; }   // the one that's open

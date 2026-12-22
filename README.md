@@ -88,7 +88,7 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 
 **PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. F11 for full screen.
 
-**Saving.** Plans save as you go, as files in `plans/` while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page.
+**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page.
 
 **Demos:** `plans/demos/` holds **Operation Dust Curtain** (BDF) and **Operation Iron Sirocco** (PALA). Opening one starts your own copy. They're the only plans git keeps.
 
