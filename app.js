@@ -1371,19 +1371,17 @@
         g.lost.innerHTML = '<span></span><small></small>';
         g.lost.onclick = () => { g.open = !g.open; };
       }
-      // a squadron's units (COBRA 1, COBRA 2: see squadOf) fold into one row, where the
-      // first of them would be; open, they follow it, set in
+      // a squadron's units (COBRA 1, COBRA 2: see squadOf) fold into one row, the
+      // squadrons first, by name, then the rest; open, its units follow it, set in
       const bySq = new Map();
       for (const r of order) { r.el.classList.remove('insq'); const n = squadOf(r.o); if (n) { if (!bySq.has(n)) bySq.set(n, []); bySq.get(n).push(r); } }
       const num = (r) => +(/(\d+)\s*$/.exec(String(r.o.props.CallSign || '')) || [0, 0])[1];
       for (const m of bySq.values()) m.sort((a, b) => num(a) - num(b));   // COBRA 1, 2, 3 in turn
       g.sq = g.sq || new Map();
-      const els = [], done = new Set();
-      for (const r of order) {
-        const n = squadOf(r.o), m = n && bySq.get(n);
-        if (!m || m.length < 2) { els.push(r.el); continue; }
-        if (done.has(n)) continue;
-        done.add(n);
+      const els = [], sqEls = [];
+      for (const r of order) { const n = squadOf(r.o), m = n && bySq.get(n); if (!m || m.length < 2) els.push(r.el); }
+      for (const [n, m] of [...bySq].sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (m.length < 2) continue;
         let q = g.sq.get(n);
         if (!q) {
           q = { open: false, el: document.createElement('div') };
@@ -1396,9 +1394,10 @@
         q.el.firstChild.textContent = (q.open ? '▾ ' : '▸ ') + n;
         q.el.lastChild.textContent = m.length + (up < m.length ? ' · ' + up + ' UP' : '');
         q.el.classList.toggle('grp', m.some((x) => groupKeys.has(gkey(x.o))));
-        els.push(q.el);
-        if (q.open) for (const x of m) { x.el.classList.add('insq'); els.push(x.el); }
+        sqEls.push(q.el);
+        if (q.open) for (const x of m) { x.el.classList.add('insq'); sqEls.push(x.el); }
       }
+      els.unshift(...sqEls);
       if (old.length || (g.open && dead.length)) {
         const by = {};
         for (const r of dead) { const n = shownName(r.o) || r.o.name; by[n] = (by[n] || 0) + 1; }
