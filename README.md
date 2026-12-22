@@ -81,14 +81,14 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 - A picked unit's route shows dashed with a ring in its middle: drag the ring to bend the route, double-click it to straighten it.
 - Drag the knob ahead of a unit's nose, or right-drag the unit, to turn it (Shift: 15° steps).
 - A group (Z, then a box or Shift + click) moves together, its knob or a right-drag on one of it swings it round as a formation, and its routes show and bend together.
-- Callsigns that share a name before a number (COBRA 1, COBRA 2) make a squadron, on either side. In the unit list each squadron folds into one row (click it to open it). The **SQUADRONS** list (bottom right, up while presenting too) picks one and follows the middle of it; so do Tab and Shift + Tab, and double-clicking one of its units picks it. F follows a group's middle; Esc stops.
+- Callsigns that share a name before a number (COBRA 1, COBRA 2) make a squadron, on either side. In the unit list each side's squadrons come first, each folded into one row (click it to open it). The **SQUADRONS** list (bottom right, up while presenting too) picks one and follows the middle of it; so do Tab and Shift + Tab, and double-clicking one of its units picks it. F follows a group's middle; Esc stops.
 - **Ctrl+C** / **Ctrl+V** copies the picked unit or group and puts the copies down at the pointer, from the step on screen; callsigns ending in a number count on.
 
 **Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, or pick the circle beside Y and drag one out from its middle; drag corners or the rim to reshape, a circle's middle to move it, double-click to name. A side's colour shows blue for the side the plan is for and red for its enemy, as the units do. The middle mouse button pans the map under any tool. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
 
 **FOR BDF / FOR PALA** briefs a plan for one side: its own units friendly, the briefing showing only its objectives, and the side's own look. A plan from a mission starts for that mission's side.
 
-**PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. F11 for full screen.
+**PRESENT** plays the plan as a briefing: just the map and captions. Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). F11 for full screen.
 
 **Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page.
 

@@ -289,7 +289,7 @@
     const to = i * STEP, from = app.state.t;
     const arrive = () => { heading = -1; app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
-    const t0 = performance.now(), dur = 2200;
+    const t0 = performance.now(), dur = glideFor(from, to);
     heading = i;
     const go = (now) => {
       const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
@@ -297,6 +297,31 @@
       if (f < 1) glide = requestAnimationFrame(go); else arrive();
     };
     glide = requestAnimationFrame(go);
+  }
+  // How long a glide to the next step takes. Planning, a quick one (you're setting it
+  // up); presenting, 2.2 s, or longer where the units would cross the screen faster
+  // than an eye follows (close in, a move across the map is a blur): none goes faster
+  // than SCREEN_SPEED at the middle of its glide, where it's quickest (twice its mean)
+  const SCREEN_SPEED = 320, GLIDE_MAX = 9000;   // pixels a second; ms
+  function glideFor(from, to) {
+    if (!presenting) return 800;
+    const rec = app.state.rec, map = app.map, N = 12;
+    const W = map ? map.getContainer().clientWidth : 0, H = map ? map.getContainer().clientHeight : 0;
+    const seen = (q) => q.x > -50 && q.y > -50 && q.x < W + 50 && q.y < H + 50;   // (a move off the screen doesn't count)
+    let most = 0;
+    if (rec && map) for (const o of rec.objects) {
+      if (!o.planTok || !o.st || !o.st.length) continue;
+      let px = 0, last = null;
+      for (let k = 0; k <= N; k++) {
+        const t = from + (to - from) * k / N, st = t >= o.t0 && t <= o.t1 ? ACMI.stateAt(o, t) : null;
+        if (!st) { last = null; continue; }
+        const q = map.project([st.lon, st.lat]);
+        if (last && (seen(q) || seen(last))) px += Math.hypot(q.x - last.x, q.y - last.y);
+        last = q;
+      }
+      most = Math.max(most, px);
+    }
+    return Math.min(GLIDE_MAX, Math.max(2200, 2 * most / SCREEN_SPEED * 1000));
   }
   function addStep() {
     const i = cur();
