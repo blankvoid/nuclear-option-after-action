@@ -80,17 +80,30 @@
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : null;
   }
-  // How much bigger than a fighter to draw an aircraft, by the hangar it would spawn
-  // from. The game's own table gives each a size: the small ones (Cricket, Compass,
-  // Chicane, Revoker, Vortex) are 16 to 20 m, the medium (Ifrit, Medusa) 24 to 27, the
-  // large (the Darkreach bomber, the Tarantula transport) 37 and more. A medium one is a
-  // touch bigger; a large one half as big again, with a heavy's mark.
-  const MEDIUM = 22, LARGE = 30, MID = 1.2, BIG = 1.5;
+  // How much bigger than a fighter to draw an aircraft: by the hangar it needs. The
+  // smallest place each spawns from, as the wiki lists them (nuclearoption.wiki.gg,
+  // December 2026): a revetment or hardened shelter (fighter size), a medium hangar (a
+  // touch bigger) or only a large hangar (half as big again, with a heavy's mark).
+  // Helicopters spawn from helipads, which say nothing of size: theirs is the game's own
+  // figure from its table of units (the Tarantula large, the rest small), as is any
+  // aircraft newer than this list
+  const MID = 1.2, BIG = 1.5, MEDIUM = 22, LARGE = 30;
+  const HANGAR = {
+    'CI-22 Cricket': 1, 'T/A-30 Compass': 1, 'VT-7 Vagrant': 1, 'A-19 Brawler': 1, 'FS-12 Revoker': 1,
+    'FS-20 Vortex': 1, 'KR-67 Ifrit': 1, 'Q-4D Hammerhead': 1,
+    'EW-25 Medusa': MID, 'SFB-81 Darkreach': MID, 'Alkyon AB-4': MID,
+    'C-75 Mercator': BIG,
+  };
+  const HELI = { 'UH-90 Ibis': 16 };   // (not in the game's table: its length and width, from the wiki)
   function sizeOf(o) {
     if (o._k === undefined) {
       if (!Game.ready()) return 1;   // (asked again once the game's table is read)
-      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o), st = n && Game.statsOf && Game.statsOf(n), m = (st && st.size) || 0;
-      o._k = m >= LARGE ? BIG : m >= MEDIUM ? MID : 1;
+      const n = (o.kind === 'air' || o.kind === 'heli') && shownName(o);
+      if (n && HANGAR[n]) o._k = HANGAR[n];
+      else {
+        const st = n && Game.statsOf && Game.statsOf(n), m = (st && st.size) || (n && HELI[n]) || 0;
+        o._k = m >= LARGE ? BIG : m >= MEDIUM ? MID : 1;
+      }
     }
     return o._k;
   }
