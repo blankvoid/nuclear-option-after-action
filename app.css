@@ -333,7 +333,9 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpick .mgroup { margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 #planpick .mgroup b { width: 100%; color: var(--dim); font-weight: 400; font-size: 12px; letter-spacing: .1em; }
 #planpick .mgroup button { font-size: 13px; padding: 4px 9px; }
-#planpanel { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-width: calc(100vw - 640px); min-width: 560px; }
+/* the planner: the plan's box (name, steps, phase), and under it the unit's */
+#planpanel { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 640px); min-width: 560px; }
+#planpanel .box { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 #planpanel .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #planpanel button { padding: 4px 9px; font-size: 13px; }
 #planpanel button.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
@@ -352,7 +354,7 @@ body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); }
 #planpanel .sides button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
 #planpanel .sides button i { width: 12px; height: 12px; background: var(--c); }
 #planpanel .sides button.on { background: var(--wash-hi); border-color: var(--ui-hi); }
-#planpanel.editing { box-shadow: inset 0 3px 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
+#planpanel #pl-unit.editing { box-shadow: inset 0 3px 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
 #planpanel .hint { font-size: 12px; letter-spacing: .04em; }
 
 /* ---------- the tour (tour.js) ---------- */

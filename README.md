@@ -80,7 +80,7 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 - A moved unit turns to face the way it went, and travels there between steps.
 - A picked unit's route shows dashed with a ring in its middle: drag the ring to bend the route, double-click it to straighten it.
 - Drag the knob ahead of a unit's nose, or right-drag the unit, to turn it (Shift: 15° steps).
-- A group (Z, then a box or Shift + click) moves together, and its knob or a right-drag on one of it swings it round as a formation.
+- A group (Z, then a box or Shift + click) moves together, its knob or a right-drag on one of it swings it round as a formation, and its routes show and bend together.
 - **Ctrl+C** / **Ctrl+V** copies the picked unit or group and puts the copies down at the pointer, from the step on screen; callsigns ending in a number count on.
 
 **Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, drag corners to reshape, double-click to name. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.

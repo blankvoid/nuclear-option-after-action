@@ -460,7 +460,8 @@
     // aircraft by the hangar they need: small (a shelter), medium, large
     const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS']];
     const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
-    el.innerHTML =
+    // two boxes: the plan's (its name, steps and phases), and under it the unit's
+    el.innerHTML = '<div class="panel box" id="pl-plan">' +
       '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
@@ -469,8 +470,8 @@
       '<div class="row steps"><button id="pl-prev" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" title="Remove this step, and the moves made at it">− STEP</button></div>' +
       '<div class="row"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
-      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div>' +
-      '<div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
+      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div></div>' +
+      '<div class="panel box" id="pl-unit"><div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
       '<span class="sides">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" title="The unit\'s type">' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
         opts.filter((o) => groupOf(o) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
@@ -480,7 +481,7 @@
       '<input id="pl-label" maxlength="24" placeholder="CALLSIGN" title="A name to show on it">' +
       '<button id="pl-last" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button>' +
       '<button id="pl-del" title="Remove the picked unit (Delete)">DELETE</button></div>' +
-      '<div class="hint" id="pl-hint"></div>';
+      '<div class="hint" id="pl-hint"></div></div>';
     $('pl-title').value = plan.title;
     $('pl-title').oninput = () => { plan.title = $('pl-title').value; save(); };
     $('pl-export').onclick = exportPlan;
@@ -611,7 +612,7 @@
     $('pl-hdg').value = Math.round(v.hdg || 0);
     $('pl-label').value = (tk && tk.label) || '';
     $('pl-label').disabled = $('pl-del').disabled = !tk;
-    el.classList.toggle('editing', !!tk);
+    $('pl-unit').classList.toggle('editing', !!tk);
     mark();
   }
   function mark() {
@@ -651,16 +652,25 @@
   }
   function listen() {
     const c = app.map.getCanvasContainer();
+    // A field being edited in the planner (height, heading, callsign, a title) takes its new
+    // value when the pointer goes down anywhere else: the map's own handlers keep the focus
+    // from moving, so it wouldn't otherwise
+    addEventListener('pointerdown', (e) => {
+      const a = document.activeElement;
+      if (plan && a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && a.closest('#planpanel') && !e.target.closest('#planpanel')) a.blur();
+    }, true);
     // right-dragging a unit: no menu after it
     c.addEventListener('contextmenu', (e) => { if (plan && !presenting && (turning || app.unitAt(e))) e.preventDefault(); }, true);
     c.addEventListener('dblclick', (e) => {   // the route handle, double-clicked: straight again
-      if (!plan || presenting || !handle) return;
+      if (!plan || presenting || !handles.length) return;
       const r = app.map.getCanvas().getBoundingClientRect();
       if (!nearHandle(e.clientX - r.left, e.clientY - r.top)) return;
       const { tk, i } = handle;
       e.preventDefault(); e.stopPropagation();
       if (!tk.bend || !tk.bend[plan.steps[i].id]) return;
-      straighten(tk, i); faceAlong(tk, i); rebuild();
+      straighten(tk, i);
+      for (const t of sameBend(tk, i)) faceAlong(t, i);
+      rebuild();
     }, true);
     c.addEventListener('mousedown', (e) => {
       // a token drags whether or not PLACE is on, and with the select tool; the drawing
@@ -713,7 +723,7 @@
         if (turning) { turnTo(x, y, e.shiftKey); return; }
         if (bendDrag) {
           const g = atHeight(x + bendDrag.dx, y + bendDrag.dy, bendDrag.z);
-          if (g) { bendTo(bendDrag.tk, bendDrag.i, g[0], g[1]); bendDrag.moved = true; }
+          if (g) { bendTo(bendDrag.tk, bendDrag.i, g[0], g[1]); sameBend(bendDrag.tk, bendDrag.i); bendDrag.moved = true; }
           return;
         }
       }
@@ -742,7 +752,7 @@
       if (bendDrag) {
         const b = bendDrag; bendDrag = null;
         dragged = true;   // (the click that follows is the handle's, not a pick on the map)
-        if (b.moved) { faceAlong(b.tk, b.i); rebuild(); }
+        if (b.moved) { for (const t of sameBend(b.tk, b.i)) faceAlong(t, b.i); rebuild(); }
         return;
       }
       if (!drag) return;
@@ -766,7 +776,7 @@
   // Drawn dashed from where it stood at the step before; the ring in its middle drags
   // to bend the way (it turns as it goes, and arrives facing along it); double-click
   // the ring to straighten it
-  let handle = null, bendDrag = null, overHandle = false;
+  let handle = null, handles = [], bendDrag = null, overHandle = false;
   function routeZ(env, tk, r) {   // heights along it, as the unit's drawn: above the sea on raised ground, else above the ground
     const up = flies(tk.type), E = env.E, a = r.A.agl || 0, b = r.B.agl || 0;
     if (!env.raised) return (p, f) => (up ? a + (b - a) * f : 0) * E;
@@ -775,7 +785,7 @@
   }
   let lastEnv = null;   // (how units are drawn: for a paste)
   function draw(env) {
-    handle = null; knob = null; lastEnv = env;
+    handle = null; handles = []; knob = null; lastEnv = env;
     if (!plan || presenting || (Tools.active() && Tools.tool() !== 'select')) return;
     drawRoute(env); drawKnob(env);
   }
@@ -909,8 +919,9 @@
     app.setPlaying(false);
     return true;
   }
-  function drawRoute(env) {
-    const tk = picked(), i = cur(), r = tk && routeOf(tk, i);
+  function drawRoute(env) { for (const tk of routed()) drawRouteOf(env, tk); }
+  function drawRouteOf(env, tk) {
+    const i = cur(), r = routeOf(tk, i);
     if (!r) return;
     const { ctx, P } = env, z = routeZ(env, tk, r), L = r.cum[r.cum.length - 1];
     const hi = (env.look.ui && env.look.ui.hi) || '#fff', bg = (env.look.ui && env.look.ui.bg) || '#000';
@@ -923,11 +934,11 @@
     path(); ctx.globalAlpha = 0.9; ctx.setLineDash([7, 5]); ctx.strokeStyle = hi; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
     const fH = r.cum[24] / (L || 1), zH = z(r.H, fH), h = P(r.H[0], r.H[1], zH);
     if (h[2]) {
-      const on = overHandle || bendDrag;
+      const on = (overHandle && handle && handle.tk === tk) || (bendDrag && bendDrag.tk === tk);
       ctx.globalAlpha = 0.75; ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(h[0], h[1], on ? 8 : 6.5, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = hi; ctx.lineWidth = on ? 2.4 : 1.8; ctx.stroke();
       if (r.bent) { ctx.fillStyle = hi; ctx.beginPath(); ctx.arc(h[0], h[1], 2.5, 0, Math.PI * 2); ctx.fill(); }
-      handle = { x: h[0], y: h[1], z: zH, tk, i };
+      handles.push({ x: h[0], y: h[1], z: zH, tk, i });
     }
     ctx.restore();
   }
@@ -947,7 +958,31 @@
     }
     return [lon, lat];
   }
-  const nearHandle = (x, y) => handle && Math.hypot(x - handle.x, y - handle.y) < 11;
+  // the ring under a point, if any (and it's the one acted on)
+  function nearHandle(x, y) {
+    let best = null, bd = 11;
+    for (const h of handles) { const d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; best = h; } }
+    if (best) handle = best;
+    return best;
+  }
+  // the units whose routes are shown: the picked one, or a group's
+  function routed() {
+    const tk = picked();
+    if (tk) return [tk];
+    const g = (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
+    return g.length > 1 ? g : [];
+  }
+  // a route bent (or straightened) at step i: a group's all the same way, so a formation
+  // keeps its shape round the curve
+  function sameBend(tk, i) {
+    const id = plan.steps[i].id, b = tk.bend && tk.bend[id], all = routed();
+    if (!all.includes(tk)) return [tk];
+    for (const t of all) {
+      if (t === tk) continue;
+      if (b) { t.bend = t.bend || {}; t.bend[id] = b.slice(); } else straighten(t, i);
+    }
+    return all;
+  }
   // the handle to a bend: [along, across] of the move from where it was to where it goes
   function bendTo(tk, i, lon, lat) {
     const A = poseAt(tk, i - 1), B = poseAt(tk, i), dx = B.lon - A.lon, dy = B.lat - A.lat, L2 = dx * dx + dy * dy, rx = lon - A.lon, ry = lat - A.lat;
@@ -1181,7 +1216,7 @@
     readDisk();
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
-    const pan = document.createElement('div'); pan.id = 'planpanel'; pan.className = 'panel'; pan.hidden = true;
+    const pan = document.createElement('div'); pan.id = 'planpanel'; pan.hidden = true;
     document.body.appendChild(pan);
     const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
     document.body.appendChild(cap);
