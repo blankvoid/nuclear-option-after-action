@@ -109,7 +109,11 @@ body.bare #gridref { display: none; }
 #roster div.u:hover { background: var(--wash); }
 #roster div.u.pl, #roster div.u.squad { color: var(--row); }
 #roster div.u.sel { background: var(--wash-hi); color: var(--sel); box-shadow: inset 3px 0 0 var(--sel); }
-#roster div.u.grp { box-shadow: inset 3px 0 0 var(--sel); }
+#roster div.u.grp { box-shadow: inset 3px 0 0 var(--squad); }
+/* a squadron folded into one row, and its units under it when it's open */
+#roster div.u.sq { color: var(--ui-hi); font-weight: 600; letter-spacing: .1em; }
+#roster div.u.sq.grp { color: var(--squad); }
+#roster div.u.insq { padding-left: 26px; }
 #card .types { color: var(--ui); font-size: 13px; margin: 2px 0; }
 /* the Select tool's box */
 #selbox { position: fixed; z-index: 6; pointer-events: none; border: 1px dashed var(--sel); background: color-mix(in srgb, var(--sel) 8%, transparent); }
