@@ -104,12 +104,15 @@
   // units being brought in, each the scene's own way: unit(g, u, where, age, colour, its foot, all),
   // from span[0] seconds before it shows to span[1] after
   function units(g, sc, list, t) {
-    const P = app.P(), [before, after] = sc.span;
+    const P = app.P(), [before, after] = sc.span, m = app.big();   // (m: as much bigger as the units are)
     for (const u of list) {
       const age = t - u.at;
       if (age < -before || age > after) continue;
       const q = P(u.lon, u.lat, u.z), b = P(u.lon, u.lat, u.base);
-      if (q[2] && q[0] > -80 && q[1] > -80 && q[0] < W() + 80 && q[1] < H() + 80) sc.unit(g, u, q, age, app.colour(u.o), b, list);
+      if (!q[2] || q[0] < -80 || q[1] < -80 || q[0] > W() + 80 || q[1] > H() + 80) continue;
+      g.save(); g.translate(q[0], q[1]); g.scale(m, m); g.translate(-q[0], -q[1]);
+      sc.unit(g, u, q, age, app.colour(u.o), [q[0] + (b[0] - q[0]) / m, q[1] + (b[1] - q[1]) / m], list);
+      g.restore();
     }
   }
   function corners(g, x, y, r, col, a, w = 1.4) {

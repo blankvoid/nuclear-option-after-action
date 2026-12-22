@@ -404,20 +404,25 @@
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
-    let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0;
+    let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200;
     if (presenting) {
       const v = app.state.follow ? null : viewFor(i, on), all = dur && on && !v && !plan.still ? newAt(i) : [];
       const home = back || (all.length ? viewNow() : null), wide = all.length ? wideFor(all, home, to) : null;
       if (wide) {   // out to what's new as the units move, and back once it's been seen
-        dur = Math.max(2800, atView(wide, () => glideFor(from, to)));
-        camTo(wide, Math.min(1600, dur * 0.5), true);
-        back = home; app.state.touring = true;
+        const far = 500 * Math.max(0, Math.min(1, home.z - wide.z - 1));   // (a big move's given longer)
+        dur = Math.max(2800 + far * 1.5, atView(wide, () => glideFor(from, to)));
+        camTo(wide, Math.min(1600 + far, dur * 0.5), true);
+        back = homeFrom(home, wide); app.state.touring = true;
+        homeward += 500 * Math.max(0, Math.min(1, back.z - wide.z - 1));
         look = 900 + 120 * Math.min(5, all.length);
       } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); }   // (an opening starts from there)
       else if (back) goBack(Math.min(1600, dur || 700));   // (stepped on before it was back)
-      else stopCam();
+      else if (dur && app.state.follow && near && near.z - viewNow().z > 0.1 && followedAt(to)) {   // (nothing new: all the way back in, going along with them)
+        dur = Math.max(dur, 2200); near.at = near.z;
+        camTo(Object.assign(viewNow(), { c: followedAt(to), z: near.z }), dur, true);
+      } else stopCam();
     }
-    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, 1200); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     const t0 = performance.now();
     heading = i;
@@ -493,8 +498,20 @@
     return plan.tokens.filter((tk) => tk.from === id && !hides(tk)).map((tk) => [[tk.lon, tk.lat]])
       .concat(Tools.lines().filter((L) => L.from === id && !hides(L) && L.pts && L.pts.length).map((L) => L.pts));
   }
-  // The view that takes in what's new and what was being looked at, as near as it can be
-  // (never nearer than home); null when it would all be on the screen anyway
+  // Following, the camera doesn't come all the way back from a long way out, only to where
+  // there's SWING times the zoom between the two: it would swing in and out at every step.
+  // near: how near you had it, for when there's less of a way to come
+  const SWING = 1.25;
+  let near = null;   // { z, at }: at, where it was left
+  function homeFrom(home, wide) {
+    if (!home.follow) return home;
+    if (!near || Math.abs(home.z - near.at) > 0.05) near = { z: home.z };   // (zoomed by hand since)
+    near.at = Math.min(near.z, wide.z + SWING);
+    return Object.assign({}, home, { z: near.at });
+  }
+  // The view that takes in what's new, as near as it can be (never nearer than home), and
+  // what was being looked at too if that's hardly any wider; null when it would all be on
+  // the screen anyway
   function wideFor(all, home, to) {
     const m = app.map, box = m.getContainer(), W = box.clientWidth, H = box.clientHeight;
     const x0 = W * 0.06, x1 = W * 0.94, y0 = H * 0.13, y1 = H * 0.76;   // (clear of the title and the caption)
@@ -502,18 +519,21 @@
     const spread = (ps) => { const q = ps.map((p) => m.project(p)), xs = q.map((a) => a.x), ys = q.map((a) => a.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const inside = (b) => b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
     if (atView(Object.assign({}, home, { c: mid }), () => inside(spread(pts)))) return null;
-    pts.push(mid);
-    const lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]), SW = [Math.min(...lon), Math.min(...lat)], NE = [Math.max(...lon), Math.max(...lat)];
-    const cam = m.cameraForBounds([SW, NE], { bearing: home.b, padding: Math.min(W, H) * 0.15 });
-    const v = { c: [(SW[0] + NE[0]) / 2, (SW[1] + NE[1]) / 2], z: Math.min(home.z, cam ? cam.zoom : home.z), p: Math.min(home.p, 45), b: home.b, e: home.e };
-    // a tilted map isn't seen evenly: looked at from there, and put right, a few times over
-    for (let k = 0; k < 6; k++) atView(v, () => {
-      const b = spread(pts), c = m.unproject([W / 2 + (b[0] + b[2]) / 2 - (x0 + x1) / 2, H / 2 + (b[1] + b[3]) / 2 - (y0 + y1) / 2]);
-      const by = Math.max((b[2] - b[0]) / (x1 - x0), (b[3] - b[1]) / (y1 - y0));
-      v.c = [c.lng, c.lat];
-      v.z = Math.max(m.getMinZoom(), Math.min(home.z, v.z - Math.max(-0.5, Math.min(1.5, Math.log2(Math.max(by, 0.01)) + 0.05))));
-    });
-    return v;
+    const fit = (ps) => {
+      const lon = ps.map((p) => p[0]), lat = ps.map((p) => p[1]), SW = [Math.min(...lon), Math.min(...lat)], NE = [Math.max(...lon), Math.max(...lat)];
+      const cam = m.cameraForBounds([SW, NE], { bearing: home.b, padding: Math.min(W, H) * 0.15 });
+      const v = { c: [(SW[0] + NE[0]) / 2, (SW[1] + NE[1]) / 2], z: Math.min(home.z, cam ? cam.zoom : home.z), p: Math.min(home.p, 45), b: home.b, e: home.e };
+      // a tilted map isn't seen evenly: looked at from there, and put right, a few times over
+      for (let k = 0; k < 6; k++) atView(v, () => {
+        const b = spread(ps), c = m.unproject([W / 2 + (b[0] + b[2]) / 2 - (x0 + x1) / 2, H / 2 + (b[1] + b[3]) / 2 - (y0 + y1) / 2]);
+        const by = Math.max((b[2] - b[0]) / (x1 - x0), (b[3] - b[1]) / (y1 - y0));
+        v.c = [c.lng, c.lat];
+        v.z = Math.max(m.getMinZoom(), Math.min(home.z, v.z - Math.max(-0.5, Math.min(1.5, Math.log2(Math.max(by, 0.01)) + 0.05))));
+      });
+      return v;
+    };
+    const both = fit(pts.concat([mid])), only = fit(pts);
+    return only.z - both.z > 0.35 ? only : both;
   }
   // back to the view before, or to the squadron it was following, where that is now
   function goBack(ms) {
@@ -1335,7 +1355,7 @@
     const tks = app.squadUnits().map((o) => o.planTok).filter((tk) => tk && plan.tokens.includes(tk));
     const way = tks.length > 1 && squadPath(env, tks);
     if (!way || way.points.length < 2) return;
-    const times = timesOf(tks, way), { ctx, P } = env, col = app.squadColour(), bg = (env.look.ui && env.look.ui.bg) || '#000', i = cur(), now = app.state.t / STEP;
+    const times = timesOf(tks, way), { ctx, P } = env, col = app.squadColour(), bg = (env.look.ui && env.look.ui.bg) || '#000', i = cur(), now = app.state.t / STEP, m = env.big || 1;
     ctx.save();
     ctx.lineJoin = ctx.lineCap = 'round';
     way.legs.forEach((pts, k) => {
@@ -1344,14 +1364,14 @@
       let on = false;
       for (const q of pts) { const p = P(q[0], q[1], q[2]); if (!p[2]) { on = false; continue; } if (on) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); on = true; }
       ctx.globalAlpha = past ? 0.25 : 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 5; ctx.stroke();
-      ctx.globalAlpha = past ? 0.4 : 0.95; ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.globalAlpha = past ? 0.4 : 0.95; ctx.strokeStyle = col; ctx.lineWidth = 2.2 * m; ctx.stroke();
     });
-    ctx.font = '600 12px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+    ctx.font = '600 ' + 12 * m + 'px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const w of way.points) {
       const p = P(w.at[0], w.at[1], w.at[2]);
       if (!p[2]) continue;
-      const here = w.steps.includes(i), past = !here && w.steps[w.steps.length - 1] < i, d = here ? 8 : 6.5;
+      const here = w.steps.includes(i), past = !here && w.steps[w.steps.length - 1] < i, d = (here ? 8 : 6.5) * m;
       ctx.beginPath(); ctx.moveTo(p[0], p[1] - d); ctx.lineTo(p[0] + d, p[1]); ctx.lineTo(p[0], p[1] + d); ctx.lineTo(p[0] - d, p[1]); ctx.closePath();
       ctx.globalAlpha = 1; ctx.fillStyle = here ? col : bg; ctx.fill();
       ctx.globalAlpha = past ? 0.55 : 1; ctx.strokeStyle = here ? bg : col; ctx.lineWidth = here ? 1.5 : 2; ctx.stroke();
@@ -1360,8 +1380,8 @@
       // under it, when it's there (with a speed on its flight card), and how it came
       const own = w.steps.filter((k) => times[k] && (k === w.steps[0] || times[k].dist > 200));
       const more = [times.set && own.map((k) => clock(times[k].t)).join(', '), own.length === 1 && times[own[0]].dist > 200 && Tools.fmtLen(times[own[0]].dist) + ' · ' + Tools.fmtBrg(times[own[0]].hdg)].filter(Boolean);
-      ctx.save(); ctx.font = '600 10px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
-      more.forEach((m, k) => { ctx.strokeText(m, x, y + 13 + k * 12); ctx.fillText(m, x, y + 13 + k * 12); });
+      ctx.save(); ctx.font = '600 ' + 10 * m + 'px ' + ((env.look.ui && env.look.ui.font) || 'monospace');
+      more.forEach((s, k) => { const yy = y + (13 + k * 12) * m; ctx.strokeText(s, x, yy); ctx.fillText(s, x, yy); });
       ctx.restore();
     }
     ctx.restore();
@@ -1879,7 +1899,7 @@
   function present(on, film) {
     if (on === presenting || !plan) return;
     if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
-    presenting = on; filming = on && film || null;
+    presenting = on; filming = on && film || null; near = null;
     document.body.classList.toggle('presenting', on);
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();

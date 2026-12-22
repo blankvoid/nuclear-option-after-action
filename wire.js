@@ -16,6 +16,7 @@
 (function () {
   'use strict';
 
+  let big = 1;   // how much bigger the writing is: a briefing on a big window (see sizeUp in app.js)
   const DEG = 111319.49;   // metres to a degree in Nuclear Option, both ways
 
   // (lon, lat, metres up) to screen pixels. MapLibre keeps a 3D matrix for this; if a
@@ -199,7 +200,7 @@
     // ground about 220 px across, the patches fixed to the ground (a power of two of grid
     // points), so the labels hold still as the map moves
     const tool = !!look.flat, labels = tool ? new Map() : null;
-    const gpp = 2 * near / Math.hypot(W, H), patch = Math.pow(2, Math.round(Math.log2(Math.max(1, 220 * gpp))));
+    const gpp = 2 * near / Math.hypot(W, H), patch = Math.pow(2, Math.round(Math.log2(Math.max(1, 220 * big * gpp))));
     const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
     const kx = m.size[0] / R.w / DEG, ox = lonOf(R, m, 0), ky = -m.size[1] / R.h / DEG, oy = latOf(R, m, 0);
     for (let L = 0; L < RINGS.length; L++) {
@@ -247,7 +248,7 @@
     else { ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.6 : 0.9) * gd); ctx.stroke(heavy); }   // every fifth: brighter, not wider (same reason)
     if (labels && labels.size) {   // the height along the line, upright, on a patch of the background
       ctx.save();
-      ctx.font = '600 10px ' + look.ui.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 ' + 10 * big + 'px ' + look.ui.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = look.ui.bg; ctx.fillStyle = rgba(look.ui.hi, 0.9);
       const T0 = ctx.getTransform();
       for (const [x, y, a0, h] of labels.values()) {
@@ -351,8 +352,8 @@
     const subPx = 1000 / DEG / 360 * wsG;
     // Each comes in a little closer than it goes, so a zoom right on the edge can't make
     // the small squares (or their labels) flick on and off
-    gridState.subs = gridState.subs ? subPx >= 8 : subPx >= 10;
-    gridState.subLabels = gridState.subLabels ? subPx >= 32 : subPx >= 36;
+    gridState.subs = gridState.subs ? subPx >= 8 * big : subPx >= 10 * big;
+    gridState.subLabels = gridState.subLabels ? subPx >= 32 * big : subPx >= 36 * big;
     const subs = gridState.subs, subLabels = gridState.subLabels;
     const unit = subs ? GRID.size / GRID.sub : GRID.size;
     // samples along the lines: by the zoom (the screen's width looking straight down), not the view
@@ -399,7 +400,7 @@
     // labelled along the top, the other down the left; past about 45° of turn they swap,
     // a little late either way so it can't flicker. Where they crowd, every 2nd, 4th...
     // shows, chosen by the square's own number, so the same ones stay as the view moves.
-    const top = 92, left = 14, lab = subLabels ? GRID.size / GRID.sub : GRID.size;
+    const top = 92 * big, left = 14, lab = subLabels ? GRID.size / GRID.sub : GRID.size;
     const sb = Math.abs(Math.sin(map.getBearing() * Math.PI / 180));
     gridState.swap = gridState.swap ? sb > 0.62 : sb > 0.78;
     const flatAt = (x, z) => P(x / DEG, z / DEG, 0);
@@ -462,7 +463,7 @@
         else { ctx.textAlign = 'left'; ctx.fillText(L[i].txt, a[0] + 2, a[1] + 4); }
       }
     };
-    ctx.font = look.label; ctx.fillStyle = rgba(look.ui.hi, 0.8);
+    ctx.font = look.label.replace(/([\d.]+)px/, (m, n) => n * big + 'px'); ctx.fillStyle = rgba(look.ui.hi, 0.8);
     const seen = new Map();
     family(!gridState.swap, true);    // columns along the top (rows, when turned side on)
     family(gridState.swap, false);    // rows down the left (columns, when turned side on)
@@ -561,6 +562,7 @@
   }
 
   function draw(ctx, map, R, m, look, opt) {
+    big = opt.big || 1;
     const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'wire';
     opt = Object.assign({ raised: !flat, roads: true, bases: true }, opt);
     let used = 0;
@@ -677,7 +679,7 @@
     // and a target of the same name close by shares its neighbour's
     ctx.font = opt.font;
     const taken = [];
-    const free = (x, y, w) => !taken.some((r) => x - w / 2 < r[2] && r[0] < x + w / 2 && Math.abs(r[1] - y) < 13);
+    const free = (x, y, w) => !taken.some((r) => x - w / 2 < r[2] && r[0] < x + w / 2 && Math.abs(r[1] - y) < 13 * big);
     const take = (x, y, w) => taken.push([x - w / 2, y, x + w / 2]);
     const baseAt = (m.bases || []).map((b) => {
       const lon = b.x / DEG, lat = b.z / DEG, p = P(lon, lat, z(heightAt(R, m, lon, lat)));
@@ -688,7 +690,7 @@
 
     // Targets: a mark for each, named when close enough to read
     if (m.targets && m.targets.length) {
-      const zoom = map.getZoom(), named = zoom >= 11.3;
+      const zoom = map.getZoom() - Math.log2(big), named = zoom >= 11.3;
       ctx.textAlign = 'center'; ctx.lineWidth = 1.3;
       const said = [];
       for (const t of m.targets) {
@@ -699,8 +701,8 @@
         if (!(named || ((t.kind === 'dam' || t.kind === 'other') && zoom >= 9.5))) continue;
         if (said.some((q) => q.name === t.name && Math.hypot(q.x - p[0], q.y - p[1]) < 90)) continue;
         const text = t.name.toUpperCase(), w = ctx.measureText(text).width + 6;
-        let y = p[1] + 15;
-        for (let tries = 0; tries < 3 && !free(p[0], y, w); tries++) y += 13;
+        let y = p[1] + 15 * big;
+        for (let tries = 0; tries < 3 && !free(p[0], y, w); tries++) y += 13 * big;
         if (!free(p[0], y, w)) continue;
         take(p[0], y, w); said.push({ name: t.name, x: p[0], y: p[1] });
         ctx.fillStyle = rgba(ui, 0.75);
@@ -731,22 +733,22 @@
     // Summits: a small triangle and the height in metres. In the 2D looks, where the
     // contours are for reading, as many as there's room for; tilted, fewer and fainter
     if (R) {
-      const gap = look.flat ? 70 : 120, a = look.flat ? 0.95 : 0.7, placed = [];
+      const gap = (look.flat ? 70 : 120) * big, a = look.flat ? 0.95 : 0.7, placed = [];
       ctx.save();
-      ctx.font = '600 10px ' + look.ui.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.font = '600 ' + 10 * big + 'px ' + look.ui.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       for (const [c, r, hgt] of summits(R)) {
         if (placed.length >= 40) break;
         const p = P(lonOf(R, m, c), latOf(R, m, r), z(hgt));
         if (!on(p) || p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > Hh) continue;
         if (placed.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < gap)) continue;
         const text = String(hgt), tw = ctx.measureText(text).width + 4;
-        if (!free(p[0] + 7 + tw / 2, p[1] + 1, tw)) continue;
-        take(p[0] + 7 + tw / 2, p[1] + 1, tw); placed.push(p);
-        ctx.beginPath(); ctx.moveTo(p[0], p[1] - 5); ctx.lineTo(p[0] + 4.5, p[1] + 3); ctx.lineTo(p[0] - 4.5, p[1] + 3); ctx.closePath();
+        if (!free(p[0] + 7 * big + tw / 2, p[1] + 1, tw)) continue;
+        take(p[0] + 7 * big + tw / 2, p[1] + 1, tw); placed.push(p);
+        ctx.beginPath(); ctx.moveTo(p[0], p[1] - 5 * big); ctx.lineTo(p[0] + 4.5 * big, p[1] + 3 * big); ctx.lineTo(p[0] - 4.5 * big, p[1] + 3 * big); ctx.closePath();
         ctx.lineWidth = 2.5; ctx.strokeStyle = look.ui.bg; ctx.stroke();
         ctx.fillStyle = rgba(hi, a); ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeText(text, p[0] + 7, p[1] + 1);
-        ctx.fillStyle = rgba(hi, a * 0.9); ctx.fillText(text, p[0] + 7, p[1] + 1);
+        ctx.lineWidth = 3; ctx.strokeText(text, p[0] + 7 * big, p[1] + 1);
+        ctx.fillStyle = rgba(hi, a * 0.9); ctx.fillText(text, p[0] + 7 * big, p[1] + 1);
       }
       ctx.restore();
     }

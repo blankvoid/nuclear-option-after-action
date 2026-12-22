@@ -792,7 +792,7 @@
   }
   function label(env, text, x, y, col, align) {
     const { ctx } = env;
-    ctx.font = env.look.label; ctx.textAlign = align || 'center';
+    ctx.font = env.type || env.look.label; ctx.textAlign = align || 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = env.look.ui.bg; ctx.globalAlpha = 0.85; ctx.strokeText(text, x, y);
     ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillText(text, x, y);
   }
@@ -963,10 +963,10 @@
       const ss = ol.map((p) => P(p[0], p[1], gz(env, p[0], p[1])));
       if (L.name && ss.every((q) => q[2])) {
         const text = L.name.toUpperCase();
-        ctx.font = env.look.label;
+        ctx.font = env.type || env.look.label;
         const w = ctx.measureText(text).width, top = Math.min(...ss.map((q) => q[1])), bottom = Math.max(...ss.map((q) => q[1]));
         // a tab in the zone's colour, hung from its top edge, so the name reads over the map's own
-        const H = 17, tab = (x, y0) => {
+        const H = 17 * (env.big || 1), tab = (x, y0) => {
           ctx.globalAlpha = 0.9; ctx.fillStyle = col; ctx.fillRect(x - w / 2 - 6, y0, w + 12, H);
           ctx.globalAlpha = 1; ctx.fillStyle = (env.look.ui && env.look.ui.bg) || '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(text, x, y0 + H / 2 + 1); ctx.textBaseline = 'alphabetic';

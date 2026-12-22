@@ -398,7 +398,7 @@
       }
     }
     const c = map.getCenter();
-    const sig = [state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, heightE(), !!relief, !!terrainMap].join();
+    const sig = [big, state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, heightE(), !!relief, !!terrainMap].join();
     if (sig === groundSig) return;
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -410,7 +410,7 @@
     markKey(step);
   }
 
-  function wireDraw(g) { return Wire.draw(g, map, relief, terrainMap, look, { mode: state.ground, exag: heightE(), font: look.label, draped, gridLabels: state.gridLabels }); }
+  function wireDraw(g) { return Wire.draw(g, map, relief, terrainMap, look, { mode: state.ground, exag: heightE(), font: typeSize(look.label), big, draped, gridLabels: state.gridLabels }); }
 
   // The contours' key, in the 2D looks, where they're drawn for reading: what the thin
   // and the thick lines are, at the interval in use
@@ -457,6 +457,15 @@
   const cv = $('units'), ctx = cv.getContext('2d');
   const bcv = $('bloom'), bctx = bcv.getContext('2d');
   let dpr = 1;
+  // A briefing's watched from further off, and often as a video, made smaller: on a big
+  // window its units and their names are drawn bigger, so they look the same on any
+  let big = 1;
+  const screenful = () => Math.min(innerWidth / 1600, innerHeight / 900);   // (1: an ordinary laptop's or monitor's)
+  function sizeUp() {
+    const b = document.body.classList.contains('presenting') ? Math.max(1, Math.min(2.4, screenful())) : 1;
+    if (b !== big) { big = b; document.documentElement.style.setProperty('--big', b); }
+  }
+  const typeSize = (font) => (big === 1 ? font : font.replace(/([\d.]+)px/, (m, n) => (n * big).toFixed(1) + 'px'));
   function resize() {
     dpr = window.devicePixelRatio || 1;
     for (const c of [cv, $('groundcv')]) {
@@ -602,13 +611,14 @@
     const rec = state.rec;
     if (!rec) { bloom(); return; }   // (so no glow is left behind)
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
-    const placed = [], zoom = map.getZoom();
+    sizeUp();
+    const placed = [], zoom = map.getZoom() - Math.log2(big), type = typeSize(look.label);
     // Everything goes through one 3D projection. On the raised wireframe, heights are
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
     const P = Wire.projector(map), E = heightE(), raised = !!relief && (state.ground !== 'picture' || draped);
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
     // what the mission and the tools draw with (theirs goes under the units and over)
-    const env = { ctx, P, E, raised, gh, t, look, map, flying: (o) => FLYING.has(o.kind),
+    const env = { ctx, P, E, raised, gh, t, look, map, big, type, flying: (o) => FLYING.has(o.kind),
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
     const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
     Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
@@ -747,11 +757,11 @@
       // first a dark edge in the screen's own colour, so the unit stands off whatever
       // lines run behind it; then the unit itself
       if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
-        edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
+        edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 * big + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
         if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
         edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
       }
-      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * big;
       if (picked || grouped) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(picked ? 8 : 10, look.glow || 0); }
       else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
       if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
@@ -759,37 +769,39 @@
       else if (o.kind !== 'ground' || picked || grouped || !groundUnit(x, y, rot, col)) icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
       ctx.shadowBlur = 0;
       if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
-        ctx.font = '700 ' + Math.round(13 * k) + 'px Rajdhani, sans-serif'; ctx.textAlign = 'center';
-        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.strokeText('?', x - 11 * k, y - 6 * k);
-        ctx.fillStyle = col; ctx.fillText('?', x - 11 * k, y - 6 * k);
+        const m = k * big;
+        ctx.font = '700 ' + Math.round(13 * m) + 'px Rajdhani, sans-serif'; ctx.textAlign = 'center';
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.strokeText('?', x - 11 * m, y - 6 * m);
+        ctx.fillStyle = col; ctx.fillText('?', x - 11 * m, y - 6 * m);
         ctx.textAlign = 'left'; ctx.lineJoin = 'miter'; ctx.lineWidth = 1.5;
       }
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
-        ctx.strokeRect(x - 11 * k, y - 11 * k, 22 * k, 22 * k);
-      } else if (grouped) brackets(x, y, 13 * k, col);   // one of the group
+        ctx.strokeRect(x - 11 * k * big, y - 11 * k * big, 22 * k * big, 22 * k * big);
+      } else if (grouped) brackets(x, y, 13 * k * big, col);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
       // (in a plan, aircraft too: they sit parked in rows at their bases)
       const labelled = o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
       if (state.labels && (labelled || picked || grouped)) {
-        ctx.font = look.label;
+        ctx.font = type;
         const text = label(o), w = ctx.measureText(text).width + 4;
         // Two units side by side would print over each other: move the later label down a line
-        let ly = y - 6;
-        for (let tries = 0; tries < 4 && placed.some((r) => x + 10 < r.x + r.w && r.x < x + 10 + w && Math.abs(r.y - ly) < 24); tries++) ly += 24;
-        placed.push({ x: x + 10, y: ly, w });
+        const lx = x + 10 * big, high = 24 * big;
+        let ly = y - 6 * big;
+        for (let tries = 0; tries < 8 && placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high); tries++) ly += high;
+        placed.push({ x: lx, y: ly, w });
         // written after all the units (so over them, and left out of the bloom)
         labels.push(() => {
-          ctx.font = look.label; ctx.lineWidth = 1;
-          if (ly !== y - 6) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 9, ly - 4); ctx.stroke(); }
+          ctx.font = type; ctx.lineWidth = 1;
+          if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
           // on a dark halo, so it reads over the ground's lines and other labels
           ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
-          ctx.strokeText(text, x + 10, ly);
-          if (flying) ctx.strokeText(fmtAlt(s.alt), x + 10, ly + 12);
+          ctx.strokeText(text, lx, ly);
+          if (flying) ctx.strokeText(fmtAlt(s.alt), lx, ly + 12 * big);
           ctx.lineJoin = 'miter';
           ctx.fillStyle = look.day ? mix(col, COLOR['ui-hi'], 0.45) : col; ctx.globalAlpha = 0.95;   // by day, a deep shade of it: ink on a light halo
-          ctx.fillText(text, x + 10, ly);
-          if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), x + 10, ly + 12); }
+          ctx.fillText(text, lx, ly);
+          if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), lx, ly + 12 * big); }
           ctx.globalAlpha = 1;
         });
       }
@@ -957,22 +969,23 @@
   // times the size. A heavy (k at BIG) gets its mark: a filled shape a second outline
   // around it, and a line arrow a second head behind the first, like a rank chevron.
   function aircraft(at, k) {
-    const shape = SHAPES[look.air] || SHAPES.chevron;
+    const shape = SHAPES[look.air] || SHAPES.chevron, heavy = k >= BIG;
+    k *= big;
     const trace = (pts, m, dy = 0) => pts.forEach((v, i) => { const p = at([v[0] * m, v[1] * m + dy]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (shape.fill) {
       ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
       if (edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
-      if (k >= BIG) {
+      if (heavy) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
-        ctx.lineWidth = 1.2 + edge; ctx.globalAlpha = a * 0.6;
+        ctx.lineWidth = 1.2 * big + edge; ctx.globalAlpha = a * 0.6;
         ctx.beginPath(); trace(shape.fill, k * 1.45); ctx.closePath(); ctx.stroke();
         ctx.lineWidth = lw; ctx.globalAlpha = a;
       }
     } else {
-      ctx.lineWidth = 2 + edge;
+      ctx.lineWidth = 2 * big + edge;
       ctx.beginPath();
       for (const line of shape.lines) trace(line, k);
-      if (k >= BIG) trace(shape.lines[1], k, 5 * k);   // the head again, behind
+      if (heavy) trace(shape.lines[1], k, 5 * k);   // the head again, behind
       ctx.stroke();
     }
   }
@@ -1011,7 +1024,7 @@
       shades.set(key, f);
     }
     if (!f) return false;
-    const c = Math.cos(rot) * 5, s = Math.sin(rot) * 5;
+    const c = Math.cos(rot) * 5 * big, s = Math.sin(rot) * 5 * big;
     ctx.beginPath();
     ctx.moveTo(x - c + s, y - s - c); ctx.lineTo(x + c + s, y + s - c); ctx.lineTo(x + c - s, y + s + c); ctx.lineTo(x - c - s, y - s + c); ctx.closePath();
     ctx.fillStyle = f; ctx.fill();
@@ -1026,6 +1039,7 @@
   let edge = 0;
   function icon(kind, x, y, rot, k = 1) {
     ctx.save(); ctx.translate(x, y);
+    if (big !== 1 && kind !== 'air') { ctx.scale(big, big); ctx.lineWidth /= big; }
     switch (kind) {
       case 'air':   // pointing where it flies, in the look's own shape
         ctx.rotate(rot);
@@ -1804,6 +1818,12 @@
   // (dragging the map, or Esc, lets go). Something not in the air now, or gone, is
   // just shown where it last was.
   let followZoom = null, followAt = 0;
+  // how near to go to what's followed: the same stretch of ground across whatever the
+  // screen's size (null: near enough already)
+  function nearer() {
+    const z = Math.log2(Math.max(0.7, Math.min(3, screenful())));
+    return map.getZoom() < 10.5 + z ? 11.5 + z : null;
+  }
   // While following, the wheel zooms about the aircraft (by the follow's own glide):
   // MapLibre's wheel zoom would close in on the pointer and then be pulled back
   let followWheel = false;
@@ -1969,7 +1989,7 @@
     i = i < 0 ? (back ? qs.length - 1 : 0) : (i + (back ? qs.length - 1 : 1)) % qs.length;
     setGroup(qs[i].units);
     state.follow = true; followAt = 0;
-    followZoom = map.getZoom() < 10.5 ? 11.5 : null;
+    followZoom = nearer();
     setStatus('FOLLOWING SQUADRON ' + qs[i].name + ' · ' + (i + 1) + ' OF ' + qs.length + ' · TAB THE NEXT · ESC STOPS'); setTimeout(() => setStatus(), 3000);
   }
   // where the camera follows: the picked unit, or the middle of the group's units up now
@@ -2019,7 +2039,7 @@
     const q = squadsList[+b.dataset.i]; if (!q) return;
     if (b.classList.contains('on')) { clearGroup(); select(null); updateSquads(); return; }
     setGroup(q.units);
-    state.follow = true; followAt = 0; followZoom = map.getZoom() < 10.5 ? 11.5 : null; lastCard = -1;
+    state.follow = true; followAt = 0; followZoom = nearer(); lastCard = -1;
     updateSquads();
   });
   function clearGroup() { if (state.group.length) { state.group = []; groupKeys = new Set(); tickFor = undefined; rosterKey = ''; lastCard = -1; } }
@@ -2086,7 +2106,7 @@
     state.selected = o;
     state.follow = !!(o && follow && ACMI.stateAt(o, state.t));
     // From the whole map, close in on it too
-    followZoom = state.follow && map.getZoom() < 10.5 ? 11.5 : null;
+    followZoom = state.follow ? nearer() : null;
     followAt = 0;
     if (o && follow && !state.follow) {
       const s = lastState(o);
@@ -2465,7 +2485,7 @@
   $('toolrail').querySelector('button[data-a=book]').onclick = (e) => { closeMenus(); e.currentTarget.blur(); addBook(); };
   $('toolrail').querySelector('button[data-a=debrief]').onclick = (e) => { closeMenus(); toggleDebrief(); e.currentTarget.blur(); };
   // How a briefing opens (opening.js)
-  Opening.init({
+  Opening.init({ big: () => big,
     map, state, look: () => look, relief: () => relief, terrain: () => terrainMap, dpr: () => dpr, E: heightE, P: () => Wire.projector(map), colour: sideColor,
     drawGround: (g) => { g.setTransform(dpr, 0, 0, dpr, 0, 0); if (terrainMap) wireDraw(g); },
     redraw: () => { groundSig = ''; awake = performance.now() + 500; },
