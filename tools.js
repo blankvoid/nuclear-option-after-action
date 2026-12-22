@@ -204,10 +204,15 @@
     return verb + ' · ' + n;
   }
   function sideOfFaction(f) { return FACTION_SIDE[f] || 'neutral'; }
+  // how a side is shown: blue if it's the side the replay or briefing is for, red if it's
+  // their enemy, else its own colour (as the units are, whether or not it has any yet)
+  function dispOf(side) {
+    const f = rec && rec.friendly;
+    return !f || side === 'neutral' || side === 'green' ? side : side === f ? 'blue' : 'red';
+  }
   // the colour the app draws that side in now (blue for yours, red for theirs)
   function factionColour(f) {
-    const side = sideOfFaction(f), o = rec && rec.objects.find((x) => x.side === side && x.disp);
-    return app.colorOf((o && o.disp) || side, true);   // the side's full colour: the mission's marks are few and should read
+    return app.colorOf(dispOf(sideOfFaction(f)), true);   // the side's full colour: the mission's marks are few and should read
   }
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
@@ -793,7 +798,7 @@
   const inkOf = (env) => { const h = env.look.ui.bg || '#000', v = parseInt(h.slice(1, 3), 16) + parseInt(h.slice(3, 5), 16) + parseInt(h.slice(5, 7), 16); return v > 384 ? '#c04a00' : '#ffb02e'; };
   // a named colour for an arrow, as this look draws it
   function colourFor(env, c) {
-    if (c === 'violet' || c === 'orange') { const o = rec && rec.objects.find((x) => x.side === c && x.disp); return app.colorOf((o && o.disp) || c, true); }   // as the map draws that side
+    if (c === 'violet' || c === 'orange') return app.colorOf(dispOf(c), true);   // as the map draws that side
     return env ? inkOf(env) : '#ffb02e';
   }
   // a colour with an alpha, from #rgb, #rrggbb or rgb()
@@ -1024,7 +1029,10 @@
   function swatches(env) {
     const pick = $('axispick');
     if (!pick || pick.hidden) return;
-    for (const b of pick.querySelectorAll('button')) { const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
+    const named = { blue: 'Friendly (yours)', red: 'Hostile (theirs)' };
+    for (const b of pick.querySelectorAll('button')) {
+      if (b.dataset.c !== 'ink') { const d = dispOf(b.dataset.c); b.title = named[d] ? named[d] + ': the ' + b.dataset.c + ' side' : b.dataset.c[0].toUpperCase() + b.dataset.c.slice(1) + ' side'; }
+      const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
   }
   function drawAxes(env) {
     lastEnv = env;

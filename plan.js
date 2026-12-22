@@ -498,7 +498,7 @@
     $('pl-last').onclick = toggleLast;
     $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
     $('pl-for').value = plan.side || '';
-    $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); };
+    $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); sync(true); };
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
@@ -605,7 +605,13 @@
     if (!force && tk === lastSel) return;
     lastSel = tk;
     const at = tk && poseAt(tk, i), v = tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
-    for (const b of el.querySelectorAll('.sides button')) b.classList.toggle('on', b.dataset.side === v.side);
+    // the side buttons in the colours the units are drawn in: blue yours, red theirs
+    const rs = app.state.rec, f = rs && rs.friendly;
+    for (const b of el.querySelectorAll('.sides button')) {
+      b.classList.toggle('on', b.dataset.side === v.side);
+      const sd = (SIDES.find((x) => x[0] === b.dataset.side) || [])[2];
+      b.style.setProperty('--c', 'var(--' + (!f || sd === 'neutral' ? sd : sd === f ? 'blue' : 'red') + ')');
+    }
     $('pl-type').value = v.type;
     $('pl-agl').value = tk && tk.msl != null && i <= fromIdx(tk) ? Math.round(tk.msl) : Math.round(v.agl || 0);
     $('pl-agl').disabled = !flies(v.type);
