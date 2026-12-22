@@ -2153,7 +2153,7 @@
       if (cur !== state.selected) { state.selected = cur; lastCard = -1; followAt = 0; }
     }
     followMode();
-    if (rec && state.follow && (state.selected || state.group.length) && !userMoving()) {
+    if (rec && state.follow && (state.selected || state.group.length) && !state.gliding && !state.touring && !userMoving()) {   // (nor while a briefing's camera looks round at what's new)
       const s = followTarget();
       if (s) {   // a glide onto it over about a quarter of a second, then right with it
         const dt = Math.min(1, (now - (followAt || now)) / 1000), k = followAt ? 1 - Math.exp(-dt / 0.25) : 0.2;
@@ -2468,7 +2468,7 @@
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
     map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
-    squadColour: () => COLOR.squad, stopFilm,
+    squadColour: () => COLOR.squad, stopFilm, held: () => buttonsDown > 0,
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
     sideColour: (side) => {   // as the open recording draws that side
       const f = state.rec && state.rec.friendly;

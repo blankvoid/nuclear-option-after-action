@@ -404,10 +404,22 @@
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
-    if (presenting) camTo(viewFor(i, on), smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : Opening.on() ? 1 : 700);   // (an opening starts from there)
-    const arrive = () => { heading = -1; app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0;
+    if (presenting) {
+      const v = app.state.follow ? null : viewFor(i, on), all = dur && on && !v && !plan.still ? newAt(i) : [];
+      const home = back || (all.length ? viewNow() : null), wide = all.length ? wideFor(all, home, to) : null;
+      if (wide) {   // out to what's new as the units move, and back once it's been seen
+        dur = Math.max(2800, atView(wide, () => glideFor(from, to)));
+        camTo(wide, Math.min(1600, dur * 0.5), true);
+        back = home; app.state.touring = true;
+        look = 1500 + 250 * Math.min(6, all.length);
+      } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); }   // (an opening starts from there)
+      else if (back) goBack(Math.min(1600, dur || 700));   // (stepped on before it was back)
+      else stopCam();
+    }
+    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, 1500); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
-    const t0 = performance.now(), dur = glideFor(from, to);
+    const t0 = performance.now();
     heading = i;
     const go = (now) => {
       const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
@@ -444,7 +456,10 @@
   // A step's own view (st.view): the camera, kept with SET VIEW. Presenting, stepping on
   // to it takes the camera there as the units move; a step without one leaves the camera
   // be, and stepping back or jumping shows the view in force there. Following a squadron,
-  // the camera stays with it
+  // the camera stays with it.
+  // But where a step without one (or any, following) brings units or drawings that would be
+  // off the screen, the camera goes out to take them in, then back to where it was
+  // (AUTO CAMERA, plan.still when it's off)
   function setView() {
     const m = app.map, c = m.getCenter(), box = m.getContainer();
     plan.steps[cur()].view = { c: [+c.lng.toFixed(6), +c.lat.toFixed(6)], z: +m.getZoom().toFixed(3), p: +m.getPitch().toFixed(1), b: +m.getBearing().toFixed(1), w: box.clientWidth, h: box.clientHeight };
@@ -452,27 +467,82 @@
     app.say('STEP ' + (cur() + 1) + ' OPENS ON THIS VIEW WHEN PRESENTED');
   }
   let camJob = 0;
-  function stopCam() { cancelAnimationFrame(camJob); app.state.gliding = false; }
+  let back = null, tourTimer = 0;   // back: the view to go back to, while looking round at what's new
+  function stopCam() { cancelAnimationFrame(camJob); clearTimeout(tourTimer); app.state.gliding = app.state.touring = false; }
+  function endTour() { if (back) { stopCam(); back = null; } }
+  // the camera as it is; e: the height it's about, where it's free of the ground's
+  function viewNow() {
+    const m = app.map, c = m.getCenter(), free = m.getCenterClampedToGround && !m.getCenterClampedToGround();
+    return { c: [c.lng, c.lat], z: m.getZoom(), p: m.getPitch(), b: m.getBearing(), e: free ? m.getCenterElevation() : undefined, follow: !!app.state.follow };
+  }
+  // f() with the camera at a view, and the camera put back: nothing is drawn in between
+  function atView(v, f) {
+    const set = (x) => { const to = { center: x.c, zoom: x.z, pitch: x.p, bearing: x.b }; if (x.e !== undefined) to.elevation = x.e; app.map.jumpTo(to); }, was = viewNow();
+    set(v);
+    try { return f(); } finally { set(was); }
+  }
+  // the middle of what's followed, at a time
+  function followedAt(t) {
+    const g = app.state.group.length ? app.state.group : app.state.selected ? [app.state.selected] : [];
+    const s = g.filter((o) => t >= o.t0 && t <= o.t1).map((o) => ACMI.stateAt(o, t)).filter(Boolean);
+    return s.length ? [s.reduce((a, q) => a + q.lon, 0) / s.length, s.reduce((a, q) => a + q.lat, 0) / s.length] : null;
+  }
+  // what a step brings: each new unit's place, each new drawing's points
+  function newAt(i) {
+    const id = plan.steps[i].id;
+    return plan.tokens.filter((tk) => tk.from === id && !hides(tk)).map((tk) => [[tk.lon, tk.lat]])
+      .concat(Tools.lines().filter((L) => L.from === id && !hides(L) && L.pts && L.pts.length).map((L) => L.pts));
+  }
+  // The view that takes in what's new and what was being looked at, as near as it can be
+  // (never nearer than home); null when it would all be on the screen anyway
+  function wideFor(all, home, to) {
+    const m = app.map, box = m.getContainer(), W = box.clientWidth, H = box.clientHeight;
+    const x0 = W * 0.06, x1 = W * 0.94, y0 = H * 0.13, y1 = H * 0.76;   // (clear of the title and the caption)
+    const mid = home.follow && app.state.follow && followedAt(to) || home.c, pts = all.flat();
+    const spread = (ps) => { const q = ps.map((p) => m.project(p)), xs = q.map((a) => a.x), ys = q.map((a) => a.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+    const inside = (b) => b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
+    if (atView(Object.assign({}, home, { c: mid }), () => inside(spread(pts)))) return null;
+    pts.push(mid);
+    const lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]), SW = [Math.min(...lon), Math.min(...lat)], NE = [Math.max(...lon), Math.max(...lat)];
+    const cam = m.cameraForBounds([SW, NE], { bearing: home.b, padding: Math.min(W, H) * 0.15 });
+    const v = { c: [(SW[0] + NE[0]) / 2, (SW[1] + NE[1]) / 2], z: Math.min(home.z, cam ? cam.zoom : home.z), p: Math.min(home.p, 45), b: home.b, e: home.e };
+    // a tilted map isn't seen evenly: looked at from there, and put right, a few times over
+    for (let k = 0; k < 6; k++) atView(v, () => {
+      const b = spread(pts), c = m.unproject([W / 2 + (b[0] + b[2]) / 2 - (x0 + x1) / 2, H / 2 + (b[1] + b[3]) / 2 - (y0 + y1) / 2]);
+      const by = Math.max((b[2] - b[0]) / (x1 - x0), (b[3] - b[1]) / (y1 - y0));
+      v.c = [c.lng, c.lat];
+      v.z = Math.max(m.getMinZoom(), Math.min(home.z, v.z - Math.max(-0.5, Math.min(1.5, Math.log2(Math.max(by, 0.01)) + 0.05))));
+    });
+    return v;
+  }
+  // back to the view before, or to the squadron it was following, where that is now
+  function goBack(ms) {
+    const v = back;
+    if (!v) return;
+    if (app.state.follow && !v.follow) { endTour(); return; }   // (one picked meanwhile: the camera goes to it by itself)
+    const c = v.follow && app.state.follow && followedAt(heading >= 0 ? heading * STEP : app.state.t);
+    camTo(c ? Object.assign({}, v, { c }) : v, ms, true, () => { back = null; });
+  }
   function viewFor(i, on) {
     if (on) return plan.steps[i].view;
     for (let j = i; j >= 0; j--) if (plan.steps[j].view) return plan.steps[j].view;
     return null;
   }
-  function camTo(v, dur) {
+  function camTo(v, dur, anyway, done) {   // anyway: following or not
     stopCam();
-    if (!v || app.state.follow) return;
+    if (!v || (app.state.follow && !anyway)) return;
     const m = app.map, box = m.getContainer(), a = m.getCenter(), z0 = m.getZoom(), p0 = m.getPitch(), b0 = m.getBearing();
     // on a screen of another size, as much of the map as was seen
     const z1 = v.z + (v.w && v.h ? Math.log2(Math.min(box.clientWidth / v.w, box.clientHeight / v.h)) : 0), turn = ((v.b - b0 + 540) % 360) - 180;
-    const free = m.getCenterClampedToGround && !m.getCenterClampedToGround(), e0 = free ? m.getCenterElevation() : 0, e1 = app.groundZ(v.c[0], v.c[1]);
+    const free = m.getCenterClampedToGround && !m.getCenterClampedToGround(), e0 = free ? m.getCenterElevation() : 0, e1 = v.e !== undefined ? v.e : app.groundZ(v.c[0], v.c[1]);
     const scale = Math.pow(2, z1 - z0), base = z1 > z0 ? Math.min(2, scale) : Math.max(0.5, scale), t0 = performance.now();
     app.state.gliding = true;
     const go = (now) => {
       const f = Math.max(0, Math.min(1, (now - t0) / dur)), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2, k = e * Math.pow(base, 1 - e);
       const to = { center: [a.lng + (v.c[0] - a.lng) * k, a.lat + (v.c[1] - a.lat) * k], zoom: z0 + (z1 - z0) * e, pitch: p0 + (v.p - p0) * e, bearing: b0 + turn * e };
       if (free) to.elevation = e0 + (e1 - e0) * e;
-      m.jumpTo(to);
-      if (f < 1) camJob = requestAnimationFrame(go); else app.state.gliding = false;
+      if (!app.held()) m.jumpTo(to);   // (a press might be the start of a drag, which this would cut short)
+      if (f < 1 || app.held()) camJob = requestAnimationFrame(go); else { app.state.gliding = false; if (done) done(); }
     };
     camJob = requestAnimationFrame(go);
   }
@@ -753,6 +823,7 @@
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
       '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
+      '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
       '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
@@ -816,6 +887,7 @@
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
+    $('pl-still').onclick = () => { $('pl-still').blur(); if (plan.still) delete plan.still; else plan.still = true; save(); sync(true); };
     $('pl-before').onclick = () => { $('pl-before').blur(); addBefore(); };
     $('pl-delstep').onclick = delStep;
     $('pl-undo').onclick = () => { $('pl-undo').blur(); undo(); };
@@ -957,6 +1029,7 @@
     if (see.disabled !== !seers.length) see.disabled = !seers.length;
     const sv = seers.length ? (seers.every((q) => (q.see || '') === (seers[0].see || '')) ? seers[0].see || '' : null) : '';
     if (document.activeElement !== see && (sv === null ? see.selectedIndex !== -1 : see.value !== sv)) { if (sv === null) see.selectedIndex = -1; else see.value = sv; }
+    $('pl-still').classList.toggle('on', !plan.still);
     $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = !plan.steps[i].view;
     $('pl-card').classList.toggle('on', cardOpen); card();
     if (i !== lastStep || force) {
@@ -1562,8 +1635,9 @@
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
-      const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length;
-      while (presenting && performance.now() < until && !cut()) await wait(50);
+      const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length, toured = !!back;
+      while (presenting && (back || performance.now() < until) && !cut()) await wait(50);
+      if (toured && presenting && !cut()) await wait(800);   // (a moment back where it was)
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
       goStep(i + 1, true);
       while (presenting && heading >= 0 && !cut()) await wait(50);
@@ -1817,7 +1891,8 @@
       openUp();
     } else {
       Opening.stop(); app.map.doubleClickZoom.enable();
-      $('plkeys').hidden = true; clearTimeout(endTimer); stopCam();
+      $('plkeys').hidden = true; clearTimeout(endTimer);
+      if (back) goBack(500); else stopCam();
       if (plan.tokens.length && plan.steps.length > 1 && plan.tokens.some((t) => t.keys && Object.keys(t.keys).length)) app.store.set('planGuided', true);   // (the guide's done)
       if (anyHidden()) rebuild();
       sync(true);
@@ -2107,7 +2182,9 @@
     const crd = document.createElement('div'); crd.id = 'plcard'; crd.className = 'panel'; crd.hidden = true;
     crd.addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(e.target.tagName)) { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); } });
     document.body.appendChild(crd);
-    for (const n of ['mousedown', 'wheel']) app.map.getCanvasContainer().addEventListener(n, () => stopCam(), true);   // (your own hand on the map wins)
+    // your own hand on the map wins (but looking round, a press may only be a click to step on)
+    for (const n of ['mousedown', 'wheel']) app.map.getCanvasContainer().addEventListener(n, (e) => { if (back && n === 'mousedown' && !e.button) return; stopCam(); back = null; }, true);
+    app.map.on('dragstart', endTour);
     const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
     document.body.appendChild(cap);
     const cnt = document.createElement('div'); cnt.id = 'plcount'; cnt.hidden = true;

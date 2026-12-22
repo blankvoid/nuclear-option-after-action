@@ -25,7 +25,7 @@ The panel shows only what applies: a unit's settings once one is picked, the ste
 - A group (a box, or Shift + click) moves together, its knob or a right-drag on one of it swings it round as a formation, and its routes show and bend together.
 - Callsigns that share a name before a number (COBRA 1, COBRA 2) make a squadron, on either side. In the unit list each side's squadrons come first, each folded into one row (click it to open it). The **SQUADRONS** list (bottom right, up while presenting too) picks one and follows the middle of it; so do Tab and Shift + Tab, and double-clicking one of its units picks it. F follows a group's middle; Esc stops.
 - A picked squadron shows its waypoints: its whole way through the plan, as the path of its middle (the average of its units, as the camera follows), with a waypoint at each step numbered as the step. Steps where it stays put share one (WP 2-4).
-- **MORE** has the controls you need less often: DUPLICATE, EXPORT, SET VIEW, STEP BEFORE (a new step before the one you're on), FLIGHT CARD, LAST STEP and who sees what.
+- **MORE** has the controls you need less often: DUPLICATE, EXPORT, SET VIEW, AUTO CAMERA, STEP BEFORE (a new step before the one you're on), FLIGHT CARD, LAST STEP and who sees what.
 - **FLIGHT CARD** lists a picked squadron's (or unit's) waypoints: grid, distance, heading and height. Give it a speed, and a time at any one waypoint, and it works out the rest, on the map too; squadrons with a speed are compared at the step on screen. No time is counted for waiting. **PRINT…** puts it on a page of its own. **SHARE → PRINT SQUADRON PAGES** makes a page for every squadron at once: a plain map with its way, its waypoints and who else is flying.
 - **Ctrl+C** / **Ctrl+V** copies the picked unit or group and puts the copies down at the pointer, from the step on screen; callsigns ending in a number count on.
 
@@ -39,9 +39,11 @@ Or **DUPLICATE** the plan (or **COPY** beside it in the plan list): the copy ope
 
 **PRESENT** plays the plan as a briefing: just the map and captions. A click, Space, → or a clicker steps on, ← back, Home / End to the ends, Esc stops. Units glide to each step in about two seconds, slower when you're zoomed in close enough that they'd cross the screen too fast to follow (while planning, steps take under a second). Dragging still moves the map. F11 for full screen.
 
-**As a video.** **SHARE → RECORD IT PLAYING BY ITSELF** holds each step a few seconds and stops at the end. **RECORD IT AS YOU STEP THROUGH** waits on each step until you click or press →, and saves when you press Esc.
+Where a step brings units or drawings that would be off the screen, the camera goes out to show them, then back to the view it had, or to the squadron it was following. A step with its own **SET VIEW** keeps to that instead (unless you're following a squadron), and **MORE → AUTO CAMERA** turns it off for a plan.
 
 It opens in a way of its own in each look, over five to seven seconds: RETRO's terminal starts up and scans the chart in, FLAT's radar sweeps round, TACTICAL rises off a holo table, SLAB's contours are drawn from the ground up, FUSION resolves out of noise, CASEFILE is inked by hand, COLOUR has a title page whose picture of the map opens out to fill the screen, the BDF logs on to its net, and PALA's has a splash screen. Any key or click skips it, **O** plays it again, and a plan's video starts with it. If your computer is set to show less motion, it's a short fade.
+
+**As a video.** **SHARE → RECORD IT PLAYING BY ITSELF** holds each step a few seconds and stops at the end. **RECORD IT AS YOU STEP THROUGH** waits on each step until you click or press →, and saves when you press Esc.
 
 **Views.** **SET VIEW** keeps the camera for a step: presenting, it moves there with the units (× forgets it). A step without one leaves the camera where it is, and following a squadron overrides them.
 

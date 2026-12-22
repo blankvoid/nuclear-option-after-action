@@ -21,21 +21,34 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 ## What it does
 
 - **Replay:** play, scrub, jump kill to kill, click a unit to follow it. Kill feed, a card per unit, and a debrief scoreboard (**Q**).
-- **Plan** (**J**): put units on a map, step them through a mission and present it as a briefing. **[How planning works](docs/PLANNING.md)**.
+- **Plan** (**J**): put units on a map and step them through a mission.
+- **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
-- **SHARE:** save a picture or a video of the map, without the panels.
+- **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
 - **Make it yours:** nine looks (**M**), three grounds (**G**), and **VIEW** for what's shown. Right-click a player to mark them as your squadron.
 
 ## What it looks like
 
-**Plan it, then present it.** Place units, draw the arrows and zones, step through the phases.
+### Plan it, then present it
+
+Place units, draw the arrows and zones, add a step, move things. Then **PRESENT**:
+
+- **It makes an entrance.** Each look opens its own way: Retro boots up, Casefile gets inked by hand, Colour does the corporate slideshow.
+- **Click, Space or →** for the next step. Units fly to where they're going.
+- **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
+- **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you.
+- **Record it** from **SHARE**: let it play by itself, or step through at your own pace.
+
+**[The planning guide](docs/PLANNING.md)** has the rest.
 
 | Planning | Presenting |
 | :---: | :---: |
 | [![A plan being edited: two jets sweeping into a hostile zone](docs/plan.jpg)](docs/plan.jpg) | [![The same plan being presented, at its assault phase](docs/present.jpg)](docs/present.jpg) |
 
-**Same fight, different looks.** Four of the nine; **M** steps through them.
+### Same fight, different looks
+
+Four of the nine; **M** steps through them.
 
 | Fusion | Casefile |
 | :---: | :---: |
@@ -52,7 +65,7 @@ The ones worth knowing; **?** lists them all.
 | Key | |
 | --- | --- |
 | Space | Play / pause |
-| ← → | Back / forward 10 s (Shift: 60 s) |
+| ← → | Back / forward 10 s (Shift: 60 s); in a briefing, a step |
 | , . | Previous / next kill |
 | Click · Esc | Follow a unit · let go |
 | Home | Frame the whole fight |
@@ -96,6 +109,8 @@ The repo holds no game files, so it's safe to share or host: everyone reads thei
 | `wire.js`, `looks.js` | Draw the ground, grid and targets; the looks |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
+| `opening.js` | How a briefing opens in each look |
+| `store.js` | Keeps settings and plans in the browser |
 | `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |
 | `tools/make_release.py` | Packs the Windows zip, with its own Python (a `v…` tag on GitHub runs it) |
