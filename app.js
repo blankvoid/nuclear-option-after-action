@@ -1583,6 +1583,23 @@
   // a right-click that didn't turn the camera marks the unit under it as squadron
   let rightAt = null;
   map.getCanvasContainer().addEventListener('mousedown', (e) => { if (e.button === 2) rightAt = { x: e.clientX, y: e.clientY }; }, true);
+  // the middle button drags the map along, whatever tool is in use (and not the browser's
+  // autoscroll)
+  let midAt = null;
+  map.getCanvasContainer().addEventListener('mousedown', (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    midAt = { x: e.clientX, y: e.clientY };
+    map.getCanvas().style.cursor = 'grabbing';
+  }, true);
+  window.addEventListener('mousemove', (e) => {
+    if (!midAt) return;
+    if (!(e.buttons & 4)) { midAt = null; map.getCanvas().style.cursor = ''; return; }
+    map.panBy([midAt.x - e.clientX, midAt.y - e.clientY], { duration: 0 });
+    midAt = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener('mouseup', (e) => { if (e.button === 1 && midAt) { midAt = null; map.getCanvas().style.cursor = ''; } });
+  map.getCanvasContainer().addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
   map.getCanvasContainer().addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!rightAt || Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) > 5) return;

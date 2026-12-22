@@ -436,6 +436,15 @@
     }
     return zone;
   }
+  // where a shape on the screen crosses the row y: [left, right], or null
+  function spanAt(ss, y) {
+    const xs = [];
+    for (let i = 0; i < ss.length; i++) {
+      const a = ss[i], b = ss[(i + 1) % ss.length];
+      if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+    }
+    return xs.length >= 2 ? [Math.min(...xs), Math.max(...xs)] : null;
+  }
   // the middle of a zone's side i (from corner i to the next, round to the first)
   function side(L, i) { const a = L.pts[i], b = L.pts[(i + 1) % L.pts.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
   // the zone the spot is in, last drawn first
@@ -833,13 +842,25 @@
       ctx.fillStyle = withAlpha(col, 0.18); ctx.globalAlpha = 1; ctx.fill();
       ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
       ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.setLineDash(L.live ? [6, 4] : []); ctx.stroke(); ctx.setLineDash([]);
-      // its name, over its top corner as the map is turned
-      const ss = L.pts.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))).filter((q) => q[2]);
-      if (L.name && ss.length) {
-        const top = ss.reduce((a, b) => (b[1] < a[1] ? b : a)), cx = ss.reduce((a, b) => a + b[0], 0) / ss.length;
-        ctx.font = '600 13px ' + (getComputedStyle(document.body).getPropertyValue('--head') || 'sans-serif');
-        const w = ctx.measureText(L.name.toUpperCase()).width;
-        label(env, L.name.toUpperCase(), Math.max(top[0], cx - w), top[1] - 7, col, 'left');
+      // its name: inside, centred just under its top, where the zone is wide enough there
+      // on screen; else just above it, so a small zone isn't covered by its own name
+      const ss = L.pts.map((p) => P(p[0], p[1], gz(env, p[0], p[1])));
+      if (L.name && ss.every((q) => q[2])) {
+        const text = L.name.toUpperCase();
+        ctx.font = env.look.label;
+        const w = ctx.measureText(text).width, top = Math.min(...ss.map((q) => q[1])), bottom = Math.max(...ss.map((q) => q[1]));
+        // a tab in the zone's colour, hung from its top edge, so the name reads over the map's own
+        const H = 17, tab = (x, y0) => {
+          ctx.globalAlpha = 0.9; ctx.fillStyle = col; ctx.fillRect(x - w / 2 - 6, y0, w + 12, H);
+          ctx.globalAlpha = 1; ctx.fillStyle = (env.look.ui && env.look.ui.bg) || '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(text, x, y0 + H / 2 + 1); ctx.textBaseline = 'alphabetic';
+        };
+        const span = spanAt(ss, top + H + 1);
+        if (span && span[1] - span[0] >= w + 24 && bottom - top >= 2 * H) tab((span[0] + span[1]) / 2, top + 1);
+        else {
+          const hi = ss.filter((q) => q[1] - top < 2), x = hi.reduce((a, q) => a + q[0], 0) / hi.length;
+          tab(x, top - H);
+        }
       }
       if (tool === 'zone' && !L.live) {
         L.pts.forEach((p, i) => {

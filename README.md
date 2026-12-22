@@ -83,7 +83,7 @@ Most of these are buttons too: **VIEW** in the bar holds the on/off switches.
 - A group (Z, then a box or Shift + click) moves together, its knob or a right-drag on one of it swings it round as a formation, and its routes show and bend together.
 - **Ctrl+C** / **Ctrl+V** copies the picked unit or group and puts the copies down at the pointer, from the step on screen; callsigns ending in a number count on.
 
-**Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, drag corners to reshape, double-click to name. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
+**Drawings.** Lines, arrows and zones show from the step they're drawn at. Zones (**Y**): drag a box, drag corners to reshape, double-click to name. A side's colour shows blue for the side the plan is for and red for its enemy, as the units do. The middle mouse button pans the map under any tool. Click an arrow's point and **WIDTH** widens it there. Radar ranges (**E**) and the briefing's layers (**B**) are switched per step too.
 
 **FOR BDF / FOR PALA** briefs a plan for one side: its own units friendly, the briefing showing only its objectives, and the side's own look. A plan from a mission starts for that mission's side.
 
