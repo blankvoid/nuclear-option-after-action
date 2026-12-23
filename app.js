@@ -44,6 +44,16 @@
     style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }] },
     center: [0, 0], zoom: 8, pitch: 50, maxPitch: 75, attributionControl: false, dragRotate: true,
   });
+  // MapLibre's raised ground is in square tiles, each with a skirt hung round it to hide the
+  // cracks between them: kilometres deep, so from low down they hung below the map's edge,
+  // the picture smeared down them. Here they stop at sea level, which is as deep as a crack
+  // goes. There's no setting for it, so that line of its shader is changed on its way to the
+  // graphics card (if a later MapLibre words it otherwise, it's left as it is)
+  const mapGl = map.getCanvas().getContext('webgl2');
+  if (mapGl) {
+    const send = mapGl.shaderSource;
+    mapGl.shaderSource = (s, code) => send.call(mapGl, s, code.replace('projectTileFor3D(a_pos3d.xy,ele-ele_delta)', 'projectTileFor3D(a_pos3d.xy,max(ele-ele_delta,min(ele,0.0)))'));
+  }
   map.on('load', () => { addGrid([[-1, -1], [1, 1]]); boot(); });
 
   function addGrid(bounds) {
