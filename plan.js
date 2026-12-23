@@ -2066,7 +2066,7 @@
     if (!Game.ready()) {
       waiting = true; el.hidden = false; el.onclick = null;
       el.querySelector('.inner').innerHTML = '<h2>PLAN</h2>' + (app.loading() ? '<p class="hint">Reading the game\'s maps and missions. This opens by itself when they\'re in: a few seconds, longer the first time.</p><div class="row">' :
-        '<p class="hint">Planning draws on the game\'s own maps, and they weren\'t found. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser may call it an upload, but nothing leaves this computer.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
+        '<p class="hint">Plans are drawn on the maps from your own copy of the game. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
         '<button class="btn" id="pp-close">CLOSE</button></div>';
       $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (!app.state.rec && !app.loading()) app.showPicker(); };
       return;

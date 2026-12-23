@@ -4,7 +4,7 @@ Replay your **Nuclear Option** flights on the game's own map, and plan new ones.
 
 ![A replay: jets and their trails over the Heartland map, with a card for the picked jet and the kills marked on the timeline](docs/replay.jpg)
 
-An unofficial fan project, not affiliated with Shockfront Studios. Maps and unit names are read from **your own copy** of the game, in your browser. If it says "upload", it's just loading it into the page: nothing leaves your computer.
+An unofficial fan project, not affiliated with Shockfront Studios. Maps and unit names are read from **your own copy** of the game, in your browser. Its "upload" prompt just means letting the page read the folder.
 
 This is AI slop at its finest by the way, it's really something I made for my own amusement.
 
@@ -99,7 +99,7 @@ It's right for most missile and bomb kills. Crashes show as "cause unknown", and
 
 It's plain files, so any web host will do, GitHub Pages included: fork it, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
 
-A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser), opens recordings by hand, and keeps plans in the browser or exports them. Nothing they open is sent anywhere.
+A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser), opens recordings by hand, and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
 
 ## Sharing
 

@@ -177,7 +177,7 @@
 
   async function loadTerrain(rec) {
     terrainMap = Game.mapFor(rec.meta.Theater);
-    layers = null; painted = null; relief = null; groundSig = '';
+    layers = null; painted = null; relief = null; groundSig = ''; groundTried = false;
     showGround();
     if (!terrainMap) return;
     const m = terrainMap;   // (another map opened while this one's read: its own heights come, and these are dropped)
@@ -185,7 +185,7 @@
     try { R = await Game.relief(m, (s) => { if (terrainMap === m) setStatus(s); }); }
     catch (e) { console.error(e); if (terrainMap === m) setStatus('COULD NOT READ THE GROUND: ' + e.message); }
     if (terrainMap !== m || !state.rec) return;
-    relief = R;
+    relief = R; groundTried = true;
     groundSig = ''; setStatus();
     drape();   // the heights are known: MapLibre's camera can use them now
     Plan.reliefReady();
@@ -445,6 +445,7 @@
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)
   async function chooseGame(fileList) {
+    busy = 'READING THE GAME\'S FILES…'; readErr = '';
     try {
       await Game.setFolder([...fileList], (m) => setStatus(m));
       gameNote(); Plan.gameReady();
@@ -452,15 +453,30 @@
       // (not asked to keep them for good, a browser short of room could clear the maps and plans)
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       await Game.keepMaps((i, n, m) => setStatus('KEEPING THE MAPS FOR NEXT TIME: ' + m.name.toUpperCase() + ', ' + i + ' OF ' + n));
-      setStatus();
-    } catch (e) { setStatus(e.message.toUpperCase()); gameNote(e.message); }
+      busy = ''; setStatus();
+    } catch (e) { busy = ''; readErr = e.message; setStatus(e.message.toUpperCase()); gameNote(e.message); }
+  }
+  // A replay opened before the game folder's been chosen is on a plain grid, and someone new
+  // could take that for all there is: a note over it asks for the folder (NOT NOW, and it
+  // isn't asked again this visit). While the maps are read, it says how far that's got
+  let busy = '', readErr = '', notNow = false, groundTried = false;
+  function askGround(msg) {
+    const el = $('noground'), lacking = Game.ready() ? !!terrainMap && groundTried && !relief && !painted && !Game.hasSource() : !terrainMap;
+    if (busy && msg) busy = msg;
+    const say = busy ? '<b>LOADING THE MAPS</b><p>' + esc(busy) + '</p>'
+      : state.rec && !state.rec.isPlan && !loading && lacking && !notNow ? '<b>NO TERRAIN YET</b><p>' + (readErr ? '<em>' + esc(readErr) + '</em> ' : '') +
+        'This replay is on a plain grid. To add the game\'s maps and unit names, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). They\'re kept in this browser for next time. Your browser will ask to "upload" it, which here just means letting this page read it.</p>' +
+        '<div class="row"><label class="btn on" for="game-dir">CHOOSE GAME FOLDER…</label><button class="btn">NOT NOW</button></div>' : '';
+    if (el.dataset.say === say) return;
+    el.dataset.say = say; el.innerHTML = say; el.hidden = !say; el.classList.toggle('busy', !!busy);
+    const no = el.querySelector('button'); if (no) no.onclick = () => { notNow = true; askGround(); };
   }
   function gameNote(err) {
     const el = $('game-note');
     if (!el) return;
     el.textContent = err ? err : Game.ready()
       ? 'Maps and unit names read from ' + (Game.status.source || 'your game files, earlier') + '. Kept in this browser only.'
-      : 'Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) to draw the maps. Your browser may call it an upload, but nothing leaves this computer: it\'s read here, and the maps are kept in this browser.';
+      : 'Maps are drawn from your own copy of the game. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) and they\'re kept in this browser for next time. Your browser will ask to "upload" it, which here just means letting this page read it.';
   }
 
   // The quiet text's colour, brought toward the look's main one until it can be read on the
@@ -2643,7 +2659,7 @@
   markView();
   $('open').onclick = (e) => { e.currentTarget.blur(); if (!Plan.active() || !backToRec()) showPicker(); };
   $('close-picker').onclick = () => { $('picker').hidden = true; };
-  $('game-dir').onchange = () => { if ($('game-dir').files.length) chooseGame($('game-dir').files); };
+  $('game-dir').onchange = () => { if (!$('game-dir').files.length) return; chooseGame($('game-dir').files); $('game-dir').value = ''; };   // (so the same folder can be tried again)
   $('file').onchange = async () => {
     const f = $('file').files[0];
     $('file').value = '';   // (so the same file can be opened again)
@@ -2823,7 +2839,7 @@
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');
     [...$('status').children].forEach((d, i) => { d.textContent = st[i]; });
-    fitRoster();
+    fitRoster(); askGround(msg);
   }
   // the roster starts below the status lines, however many there are
   function fitRoster() { const s = $('status'); const top = Math.max(64, s.offsetTop + s.offsetHeight + 8); $('roster').style.top = top + 'px'; $('roster').style.maxHeight = Math.max(80, innerHeight - top - 84) + 'px'; }

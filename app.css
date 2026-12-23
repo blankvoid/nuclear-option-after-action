@@ -309,6 +309,16 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #toolrail hr { width: 70%; margin: 3px auto; border: 0; border-top: 1px solid var(--line); }
 #toolhint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
 #toolhint[hidden] { display: none; }
+/* (it waits a moment, so the tour's first; .busy, over the picker too, is how the reading's going) */
+#noground { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 7; box-sizing: border-box; width: min(560px, 92vw); padding: 12px 16px; line-height: 1.5; animation: nogrd .3s 1.4s both; }
+#noground.busy { z-index: 11; animation: none; }
+#noground[hidden], body:has(#tourtip) #noground, body.bare #noground, body.presenting #noground { display: none; }
+#noground b { font: 600 15px var(--head); letter-spacing: .1em; color: var(--ui-hi); }
+#noground p { margin: 4px 0 10px; color: var(--ui); } #noground.busy p { margin: 4px 0 0; }
+#noground em { font-style: normal; color: var(--red); }
+#noground .row { display: flex; gap: 8px; }
+#noground .btn.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
+@keyframes nogrd { from { opacity: 0; } }
 #brief { position: absolute; left: 72px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
 #brief[hidden] { display: none; }
 #brief h2 { margin: 0 0 4px; font: 700 16px var(--head); color: var(--ui-hi); letter-spacing: .08em; }
