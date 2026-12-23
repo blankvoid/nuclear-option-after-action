@@ -10,7 +10,7 @@
  * Also the missions the game ships (their objectives, bases and briefings) and its own
  * table of unit values (radar and visual ranges).
  *
- * window.Game = { init, setFolder, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
+ * window.Game = { init, setFolder, keepMaps, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
  */
 (function () {
   'use strict';
@@ -49,6 +49,7 @@
 
   // The local server can hand them over (python server.py finds the game in Steam)
   async function serverSource() {
+    if (window.HOSTED) return null;
     try {
       const r = await fetch('/api/game');
       if (!r.ok) return null;
@@ -802,5 +803,17 @@
   function missions() { return (index && index.missions) || {}; }
   function missionFor(title) { return (index && index.missions && title && index.missions[String(title).trim().toLowerCase()]) || null; }
   function statsOf(shownName) { return (index && index.stats && index.stats[shownName]) || null; }
-  window.Game = { maps, missions, addMission, init, setFolder, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
+  // Every map made and kept now, while the folder's to hand: a page can't open it again by
+  // itself, so on the next visit a map not kept would have no ground
+  async function keepMaps(progress) {
+    const list = Object.values(maps()).filter((m) => m.ground && !/encyclopedia/i.test(m.name || ''));
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i], had = built.has('layers:' + m.key + ':' + index.stamp);
+      progress(i + 1, list.length, m);
+      await relief(m); await layers(m);
+      if (!had) built.delete('layers:' + m.key + ':' + index.stamp);   // (kept in the browser: not held in memory too)
+    }
+  }
+
+  window.Game = { maps, missions, addMission, init, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
 })();

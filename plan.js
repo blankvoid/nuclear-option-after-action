@@ -117,6 +117,7 @@
     } catch (e) { return { status: 0, body: {} }; }
   }
   async function readDisk() {
+    if (window.HOSTED) return null;
     try {
       const r = await fetch('api/plans', { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
@@ -126,6 +127,16 @@
       markHadFile(disk.list.map((p) => p.id).filter(Boolean));
     } catch (e) { disk = null; }
     return disk;
+  }
+  // The demos with no server to list them: on a website they can still be read
+  const DEMOS = ['Operation Dust Curtain.plan.json', 'Operation Iron Sirocco.plan.json'];
+  async function demosHere() {
+    if (disk) return disk.demos;
+    const got = await Promise.all(DEMOS.map(async (file) => {
+      try { const r = await fetch('plans/demos/' + encodeURIComponent(file)); if (!r.ok) return null; const p = await r.json(); return { file, title: p.title, side: p.side, map: p.map, n: p.tokens.length }; }
+      catch (e) { return null; }
+    }));
+    return got.filter(Boolean);
   }
   // its file: named after its title (in any alphabet), not a name another plan has, and
   // renamed with it
@@ -2055,7 +2066,7 @@
     if (!Game.ready()) {
       waiting = true; el.hidden = false; el.onclick = null;
       el.querySelector('.inner').innerHTML = '<h2>PLAN</h2>' + (app.loading() ? '<p class="hint">Reading the game\'s maps and missions. This opens by itself when they\'re in: a few seconds, longer the first time.</p><div class="row">' :
-        '<p class="hint">Planning draws on the game\'s own maps, and they weren\'t found. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). It\'s read here, in this browser.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
+        '<p class="hint">Planning draws on the game\'s own maps, and they weren\'t found. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser may call it an upload, but nothing leaves this computer.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
         '<button class="btn" id="pp-close">CLOSE</button></div>';
       $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (!app.state.rec && !app.loading()) app.showPicker(); };
       return;
@@ -2069,7 +2080,7 @@
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
       '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
-      '<div id="pp-yours">' + yours(saved, null, mapName) + '</div>' +
+      '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
       '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
@@ -2112,8 +2123,9 @@
     customList();
     const relist = async () => {   // the plans/ folder: your plans as files, and the demos
       if (await readDisk()) { await moveToDisk(); await readDisk(); }
+      const demos = await demosHere();
       const box = $('pp-yours');
-      if (box && box.isConnected) box.innerHTML = yours(index(), disk, mapName);
+      if (box && box.isConnected) box.innerHTML = yours(index(), disk, mapName, demos);
       findIn();
     };
     relist();
@@ -2144,7 +2156,7 @@
   // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
   // a plan briefed for a side, in that side's colour
   const rowSide = (p) => (FACTION[p.side] ? ' data-side style="--row: var(--' + FACTION[p.side].toLowerCase() + ')"' : '');
-  function yours(local, d, mapName) {
+  function yours(local, d, mapName, demos) {
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const side = { Boscali: 'FOR BDF · ', Primeva: 'FOR PALA · ' };
     const byId = new Map(local.map((x) => [x.id, x]));
@@ -2153,12 +2165,12 @@
     const list = [...byId.values()].filter((x) => !away.has(x.id)).sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
     const when = (m) => { const t = new Date(m); return isNaN(t) ? '' : ' · ' + t.toLocaleString(); };
     return (list.length ? '<h2 class="sub">YOUR PLANS</h2>' +
-      '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
+      '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : window.HOSTED ? 'Kept in this browser only: EXPORT THE PLAN, under SHARE, saves one as a file, to keep or pass on.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
       '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small>' + (app.state.rec && !plan ? '<button class="over" data-over="' + esc(p.id) + '" title="Its routes and waypoints over the recording that\'s open">OVER REPLAY</button>' : '') + '<button class="dup" data-dup="' + esc(p.id) + '" title="Duplicate this plan, and open the copy">COPY</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
       (gone.length ? '<h2 class="sub">NOT IN plans/</h2><p class="hint">Their files have gone from the plans/ folder: deleted or moved there, or this is a new copy of After Action. This browser still has them. <button class="btn" data-back="*">PUT ' + (gone.length > 1 ? 'ALL ' + gone.length : 'IT') + ' BACK</button></p>' +
         '<ul class="plist">' + gone.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + '</small><button class="over" data-back="' + esc(p.id) + '" title="Save it to plans/ again">PUT BACK</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this browser\'s copy too">×</button></li>').join('') + '</ul>' : '') +
-      (d && d.demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + d.demos.map((p) => '<li data-demo="' + esc(p.file) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' +
+      (demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + demos.map((p) => '<li data-demo="' + esc(p.file) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS</small></li>').join('') + '</ul>' : '');
   }
 
@@ -2168,11 +2180,12 @@
   async function customList() {
     const el = $('pp-custom');
     let list = [];
-    try { const r = await fetch('api/missions'); if (r.ok) list = (await r.json()).missions || []; } catch (e) { /* no server */ }
+    try { const r = window.HOSTED ? {} : await fetch('api/missions'); if (r.ok) list = (await r.json()).missions || []; } catch (e) { /* no server */ }
     if (!el || !el.isConnected) return;
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.innerHTML = list.length
       ? ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<button data-custom="' + esc(m.id) + '">' + esc(m.name) + '</button>').join('') : ''; }).join('')
+      : window.HOSTED ? '<b>OPEN ONE\'S FILE BELOW. THE GAME KEEPS YOURS IN AppData\\LocalLow\\Shockfront\\NuclearOption</b>'
       : '<b>NONE FOUND: MISSIONS YOU MAKE IN THE GAME\'S EDITOR, OR GET FROM THE WORKSHOP, SHOW HERE. OR OPEN ONE\'S FILE BELOW.</b>';
     findIn();
   }

@@ -4,6 +4,7 @@
  * isn't lost at the next edit, and full(name) is told.
  *
  * window.Store = { get(name, otherwise), set(name, value) -> kept?, del(name), names(), full }
+ * window.HOSTED: whether this is a website, rather than someone's own copy
  */
 (function () {
   'use strict';
@@ -26,4 +27,7 @@
     full: null,
   };
   window.Store = Store;
+  // on a website, with no server.py behind it: nothing can find the game, the recordings or
+  // the missions, so it isn't asked. (On this computer, or opened as a file, it may be there)
+  window.HOSTED = /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 })();

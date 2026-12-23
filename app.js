@@ -449,6 +449,10 @@
       await Game.setFolder([...fileList], (m) => setStatus(m));
       gameNote(); Plan.gameReady();
       if (state.rec) { buildRoster(); lastFeed = ''; lastCard = -1; await loadTerrain(state.rec); }
+      // (not asked to keep them for good, a browser short of room could clear the maps and plans)
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      await Game.keepMaps((i, n, m) => setStatus('KEEPING THE MAPS FOR NEXT TIME: ' + m.name.toUpperCase() + ', ' + i + ' OF ' + n));
+      setStatus();
     } catch (e) { setStatus(e.message.toUpperCase()); gameNote(e.message); }
   }
   function gameNote(err) {
@@ -456,7 +460,7 @@
     if (!el) return;
     el.textContent = err ? err : Game.ready()
       ? 'Maps and unit names read from ' + (Game.status.source || 'your game files, earlier') + '. Kept in this browser only.'
-      : 'Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) to draw the maps. It is read here, in this browser, and kept here.';
+      : 'Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) to draw the maps. Your browser may call it an upload, but nothing leaves this computer: it\'s read here, and the maps are kept in this browser.';
   }
 
   // The quiet text's colour, brought toward the look's main one until it can be read on the
@@ -1274,7 +1278,7 @@
   // that name in the game's save folder or its Workshop downloads
   async function customBriefing(rec) {
     const name = String(rec.meta.Title || '').trim(), same = (m) => m.name.trim().toLowerCase() === name.toLowerCase();
-    if (!name || Tools.mission()) return;
+    if (!name || Tools.mission() || window.HOSTED) return;
     try {
       const r = await fetch('/api/missions'), m = r.ok && ((await r.json()).missions || []).find(same);
       if (!m) return;
@@ -2557,7 +2561,7 @@
   $('bugbtn').onclick = async () => {
     if (!listing) await fetchList();   // (a plan opened first: the server hasn't been asked)
     const text = ['After Action ' + VERSION, 'Browser: ' + navigator.userAgent, 'Window: ' + innerWidth + ' x ' + innerHeight + ' at ' + devicePixelRatio,
-      'Server: ' + (listing && !listing.offline ? 'yes' : 'no'), 'Game files: ' + (Game.ready() ? 'read' : 'not found'),
+      'Server: ' + (window.HOSTED ? 'a website' : listing && !listing.offline ? 'yes' : 'no'), 'Game files: ' + (Game.ready() ? 'read' : 'not found'),
       'Showing: ' + (Plan.active() ? 'a plan' : state.rec ? 'a recording' : 'nothing') + (state.rec ? ', ' + state.rec.objects.length + ' objects, map ' + (terrainMap ? terrainMap.name : 'unknown') : ''),
       'Look: ' + state.look + ', ground: ' + state.ground, 'Errors: ' + (faults.length ? '\n  ' + faults.join('\n  ') : 'none seen')].join('\n');
     try { await navigator.clipboard.writeText(text); $('bugbtn').textContent = 'COPIED'; setTimeout(() => { $('bugbtn').textContent = 'COPY DETAILS'; }, 2000); }
@@ -2757,7 +2761,7 @@
     return { name: bare(m ? m[7] : f.name), when: day + ', ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) };
   }
   async function fetchList() {
-    try { const r = await fetch('/api/recordings'); listing = await r.json(); }
+    try { if (window.HOSTED) throw new Error('a website'); const r = await fetch('/api/recordings'); listing = await r.json(); }
     catch (e) { listing = { folders: [], recordings: [], offline: true }; }
     return listing;
   }
@@ -2768,7 +2772,7 @@
     ul.innerHTML = '';
     if (!l.recordings.length) {
       const li = document.createElement('li'); li.className = 'empty';
-      li.textContent = l.offline ? 'The recordings list needs the server: start it with start.bat (or start.sh), or use OPEN A FILE above.' : 'No recordings yet. In the game\'s settings, on the TACVIEW tab, turn on auto-start recording, then fly. Or try the DEMO above.';
+      li.textContent = window.HOSTED ? 'Press OPEN A FILE to choose a recording. They\'re usually in Documents\\Tacview, or in AppData\\LocalLow\\Shockfront\\NuclearOption. Or try the DEMO above.' : l.offline ? 'The recordings list needs the server: start it with start.bat (or start.sh), or use OPEN A FILE above.' : 'No recordings yet. In the game\'s settings, on the TACVIEW tab, turn on auto-start recording, then fly. Or try the DEMO above.';
       ul.appendChild(li);
     }
     // each in its player's side's colour, once it's been opened here; unfinished ones hatched
@@ -2807,7 +2811,7 @@
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
       if (Tools.mission()) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
-      else if (terrainMap && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
+      else if (terrainMap && !relief && !painted && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');

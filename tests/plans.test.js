@@ -192,3 +192,8 @@ test("a mission's phases become a plan's steps, with units there from when they 
   const [ours, late, radar, tank] = p.tokens;
   assert.deepStrictEqual([ours.from, late.from, radar.until, tank.from], [undefined, p.steps[2].id, p.steps[0].id, p.steps[1].id]);
 });
+
+test('the demos a website lists are the ones in plans/demos', () => {
+  const named = /const DEMOS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'plan.js'), 'utf8'))[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
+  assert.deepStrictEqual(named.sort(), fs.readdirSync(path.join(ROOT, 'plans', 'demos')).filter((f) => f.endsWith('.plan.json')).sort());
+});

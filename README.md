@@ -95,6 +95,12 @@ Nuclear Option's recordings don't say who shot whom: there are no kill events, a
 
 It's right for most missile and bomb kills. Crashes show as "cause unknown", and gun kills in a crowded fight can go to the wrong pilot.
 
+## Putting it on a website
+
+It's plain files, so any web host will do, GitHub Pages included: fork it, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
+
+A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser), opens recordings by hand, and keeps plans in the browser or exports them. Nothing they open is sent anywhere.
+
 ## Sharing
 
 The repo holds no game files, so it's safe to share or host: everyone reads their own copy of the game. Settings, squadron marks, drawings and plans are kept per browser.
