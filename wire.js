@@ -276,11 +276,25 @@
     return was && was.R === R && was.sig !== want.sig ? was : want;
   }
 
+  // In a tilted look the ground right by the camera is few lines, far apart, and it goes flat:
+  // the nearer they are the brighter and wider they're drawn, up to CLOSE_IN metres to a
+  // pixel, from CLOSE_OUT (further off than that, as on a zoomed-out map, they're as they
+  // were). Returns what lines.js wants, or null when nothing on the screen is that near
+  const CLOSE_IN = 8, CLOSE_OUT = 28;
+  function closeUp(map, look, css) {
+    const T = map.transform, D = T && T.cameraToCenterDistance;
+    if (look.flat || !D) return null;
+    const mpp = DEG * 360 / T.worldSize, a = map.getPitch() * Math.PI / 180;
+    const nearest = Math.cos(a) / (Math.cos(a) + Math.sin(a) * innerHeight / 2 / D);   // the bottom of the screen's distance, to the middle's
+    if (mpp * nearest * 0.8 > CLOSE_OUT) return null;   // (0.8: hills stand nearer)
+    return [D * CLOSE_IN / mpp, D * CLOSE_OUT / mpp, 0.9, Math.max(0.3, 1.35 * css - 1)];
+  }
+
   // Close to the middle of the screen at the zoom's own detail; further out (only seen
   // when tilted) half of it, then a quarter, and none past RINGS' last.
   const RINGS = [1.5, 3, 6];   // in `near`s
   let lastC = null;
-  function contours(ctx, map, R, m, P, look, raised, E, faint, whole) {
+  function contours(ctx, map, R, m, P, look, raised, E, faint, whole, close) {
     const D = detail(map, R, m, 240), S = smooth(R), { near, cc, cr } = D;
     // the interval, from the land within `near` of the middle: the same however you turn
     const land = [], k = Math.max(1, Math.round(near / 30));
@@ -293,7 +307,8 @@
     const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * R.w - 0.5;   // (each grid point the middle of its cell: see heightAt)
     const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * R.h - 0.5;
     // the blocks in view for a step and an interval, ring by ring
-    const plan = (step, I) => {
+    // (half: with the lines halfway between, in the nearest ring, for the ground close by)
+    const plan = (step, I, half) => {
       const rings = RINGS.map((far, L) => {
         const st = step << L, span = BLOCK * st, rOut = far * near, out = [];
         const c0 = Math.max(0, toC(b.getWest()), cc - rOut), c1 = Math.min(R.w - 1, toC(b.getEast()), cc + rOut);
@@ -301,10 +316,11 @@
         if (c1 > c0 && r1 > r0) for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) out.push([st, bi, bj]);
         return out;
       });
-      return { R, sig: step + '|' + I, step, I, rings, blocks: () => rings.flat().map(([st, bi, bj]) => [contourKey(st, I, bi, bj), () => contourSet(R, S, st, I, bi, bj, m)]) };
+      const make = (list, I) => list.map(([st, bi, bj]) => [contourKey(st, I, bi, bj), () => contourSet(R, S, st, I, bi, bj, m)]);
+      return { R, sig: step + '|' + I + '|' + half, step, I, half, rings, blocks: () => make(rings.flat(), I).concat(half ? make(rings[0], I / 2) : []) };
     };
-    const want = plan(D.step, I0), use = making(R, want, lastC && plan(lastC.step, lastC.I), whole && 1);
-    lastC = use === want ? { step: want.step, I: want.I } : lastC;
+    const want = plan(D.step, I0, !!close && raised), use = making(R, want, lastC && plan(lastC.step, lastC.I, lastC.half), whole && 1);
+    lastC = use === want ? { step: want.step, I: want.I, half: want.half } : lastC;
     const { I, rings } = use;
     const tool = !!look.flat, gd = groundDim(look);
     // The thin ones one pixel of the screen; every fifth brighter. In the 2D looks the
@@ -313,7 +329,8 @@
     const cell = m.size[0] / R.w / DEG / 360, cu = U(lonOf(R, m, cc)), cv = V(latOf(R, m, cr)), sq = (x) => x * x * cell * cell;
     rings.forEach((list, L) => {   // (each piece in exactly one ring, by where its middle is)
       const ring = [cu, cv, L ? sq(RINGS[L - 1] * near) : -1, sq(RINGS[L] * near)];
-      for (const [st, bi, bj] of list) if (kept(R, contourKey(st, I, bi, bj))) Lines.draw(0, contourSet(R, S, st, I, bi, bj, m), { kinds, ring });
+      for (const [st, bi, bj] of list) if (kept(R, contourKey(st, I, bi, bj))) Lines.draw(0, contourSet(R, S, st, I, bi, bj, m), { kinds, ring, close });
+      if (use.half && close && !L) for (const [st, bi, bj] of list) if (kept(R, contourKey(st, I / 2, bi, bj))) Lines.draw(0, contourSet(R, S, st, I / 2, bi, bj, m), { kinds: [[kinds[0][0] * 0.75, 1], [kinds[0][0] * 0.75, 1]], ring, close, extra: true });
     });
     // In the 2D looks every fifth is labelled with its height. One label to a patch of
     // ground about 220 px across, the patches fixed to the ground (a power of two of grid
@@ -351,7 +368,7 @@
   }
   // The wireframe and the coast (which every way of showing the ground has)
   let lastM = null;
-  function ground(map, R, m, look, mesh, whole, css) {
+  function ground(map, R, m, look, mesh, whole, css, close) {
     const V0 = inView(map, R, m, 130, detail(map, R, m, 130), 4);
     if (!V0) return;
     const plan = (step) => {
@@ -367,7 +384,7 @@
     for (const [bi, bj] of use.list) {
       if (!kept(R, meshKey(use.step, bi, bj))) continue;
       const s = meshSet(R, use.step, bi, bj, m);
-      if (mesh) Lines.draw(0, s, { kinds: lines, part: 0 });
+      if (mesh) Lines.draw(0, s, { kinds: lines, part: 0, close });
       for (const k of glow) Lines.draw(1, s, { kinds: [k], part: 1 });
     }
   }
@@ -686,10 +703,11 @@
     Lines.begin(ctx.canvas.width, ctx.canvas.height, css, tr && tr._pixelMatrix3D, tr && tr.worldSize, opt.raised ? E : 0);
     const on = (p) => p[2] && p[0] > -200 && p[1] > -200 && p[0] < W + 200 && p[1] < Hh + 200;
 
+    const close = opt.raised ? closeUp(map, look, css) : null;
     const T = timing, t0 = performance.now();
-    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', opt.whole);
+    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', opt.whole, close);
     const t1 = performance.now();
-    if (opt.raised && R) ground(map, R, m, look, mesh, opt.whole, css);
+    if (opt.raised && R) ground(map, R, m, look, mesh, opt.whole, css, close);
 
     const t2 = performance.now();
     grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh, opt.gridLabels !== false, opt.whole);

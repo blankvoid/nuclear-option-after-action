@@ -21,7 +21,7 @@
   const LINE_V = `#version 300 es
     precision highp float;
     layout(location = 0) in vec3 a; layout(location = 1) in vec3 b; layout(location = 2) in vec2 ks;
-    uniform mat4 M; uniform float E; uniform vec2 res; uniform vec4 ring; uniform float fade; uniform vec2 kinds[8];
+    uniform mat4 M; uniform float E; uniform vec2 res; uniform vec4 ring; uniform float fade; uniform vec4 close; uniform float extra; uniform vec2 kinds[8];
     out vec2 at; out float s; flat out float len, half_, alpha;
     void main() {
       gl_Position = vec4(2., 2., 2., 1.);   // nowhere, unless it's to be drawn
@@ -32,7 +32,9 @@
       vec4 A = M * vec4(a.xy, a.z * E, 1.), B = M * vec4(b.xy, b.z * E, 1.);
       if (A.w <= 0. || B.w <= 0.) return;   // behind the camera
       vec2 p = A.xy / A.w, q = B.xy / B.w;
-      half_ = style.y * .5;
+      float by = 1. - smoothstep(close.x, close.y, (A.w + B.w) * .5);   // how near the camera, 0 to 1
+      if (extra > 0. && by <= 0.) return;
+      half_ = style.y * (1. + close.w * by) * .5;
       float ext = half_ + 1.;
       if (max(p.x, q.x) < -ext || max(p.y, q.y) < -ext || min(p.x, q.x) > res.x + ext || min(p.y, q.y) > res.y + ext) return;
       vec2 d = q - p; len = length(d); d = len > 1e-4 ? d / len : vec2(1., 0.);
@@ -40,7 +42,7 @@
       at = vec2(end * len + (end * 2. - 1.) * ext, side * ext);
       vec2 o = p + d * at.x + vec2(-d.y, d.x) * at.y;
       s = ks.y + length(b.xy - a.xy) * end;
-      alpha = style.x * (fade > 0. ? 1. - smoothstep(.7, 1., sqrt(d2 / ring.w)) : 1.);
+      alpha = min(1., style.x * (1. + close.z * by)) * (extra > 0. ? by : 1.) * (fade > 0. ? 1. - smoothstep(.7, 1., sqrt(d2 / ring.w)) : 1.);
       gl_Position = vec4(o.x / res.x * 2. - 1., 1. - o.y / res.y * 2., 0., 1.);
     }`;
   const LINE_F = `#version 300 es
@@ -78,7 +80,7 @@
     // (kept after it's shown, so a picture or a video can be taken of it at any time)
     gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
     if (!gl) return;
-    line = program(LINE_V, LINE_F, ['M', 'E', 'res', 'ring', 'fade', 'kinds', 'dash']);
+    line = program(LINE_V, LINE_F, ['M', 'E', 'res', 'ring', 'fade', 'close', 'extra', 'kinds', 'dash']);
     mix = program(MIX_V, MIX_F, ['one', 'two', 'col']);
     gl.disable(gl.DEPTH_TEST);
     targets = []; W = H = 0; gen++;
@@ -146,7 +148,9 @@
   }
   // opt: kinds, [how strong, how many pixels wide] for each; ring, [u, v, from, to]: only
   // pieces that far from a point (squared), and fade, thinning out toward the far side;
-  // dash, [period, share drawn]; part, 0 or 1: only what's before or after the split
+  // close, [from, to, brighter, wider]: lines nearer the camera than `to` drawn stronger, by
+  // so many times more, in full from `from` in (as MapLibre counts distance: in pixels), and
+  // extra, lines only there that near; dash, [period, share drawn]; part, 0 or 1: only what's before or after the split
   function draw(layer, s, opt) {
     if (!open || !s.n) return;
     const from = opt.part === 1 ? s.split : 0, n = (opt.part === 0 ? s.split : s.n) - from;
@@ -160,6 +164,8 @@
     gl.uniform2fv(line.at.kinds, kinds);
     if (r) gl.uniform4f(line.at.ring, r[0], r[1], r[2], r[3]); else gl.uniform4f(line.at.ring, 0, 0, -1, 1e9);
     gl.uniform1f(line.at.fade, opt.fade ? 1 : 0);
+    const c = opt.close;
+    gl.uniform4f(line.at.close, c ? c[0] : 0, c ? c[1] : 1, c ? c[2] : 0, c ? c[3] : 0); gl.uniform1f(line.at.extra, opt.extra ? 1 : 0);
     gl.uniform2f(line.at.dash, d ? d[0] : 0, d ? d[1] : 1);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
   }
