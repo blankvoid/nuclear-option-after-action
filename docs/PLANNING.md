@@ -59,7 +59,8 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 
 - **Anyone with the link can see the plan**, so make one for each side.
 - **It's the plan as it was when you copied it.** After a change, copy a new one.
-- **Long plans make long links.** The demos come to about 2,000 characters, the most an ordinary Discord message holds; the panel tells you the length. Over that, put it behind a button on a web page, or send the file.
+- **Best for small briefings.** The demos come to about 1,300 characters, and an ordinary Discord message holds 2,000; the panel tells you the length before you copy. For anything longer, send the file, or put the link behind a button on a web page.
+- **Positions are kept to about a metre**, heights to a metre and headings to a degree. The file keeps them exactly.
 
 A plan open in two tabs stays the same in both. If plans go missing from `plans/` (a new version of After Action, say), the list shows the ones this browser still has under **NOT IN plans/**, to put back.
 

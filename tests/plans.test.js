@@ -2,6 +2,7 @@
  * the server and the map. Run: node --test tests/plans.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const zlib = require('node:zlib');
 const ROOT = path.join(__dirname, '..');
 
 // an element that takes whatever is done to it
@@ -225,25 +226,55 @@ test('a plan goes into a link, and opens from it as it was', async () => {
   const w = page(), L = w.PlanLink, demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'plans', 'demos', 'Operation Dust Curtain.plan.json'), 'utf8')); await wait(5);
   demo.tokens[0].pace = { spd: 200, at: 3600, wp: 's2' }; demo.tokens[1].see = 'Primeva'; demo.steps[1].view = { c: [0.123456789, 0.2], z: 9, p: 40, b: 0, w: 1000, h: 800 };
   const link = await L.pack(demo), p = JSON.parse(JSON.stringify(await L.read(new URL(link).hash)));
-  assert.ok(/^https:\/\/map\.skyeaterstudio\.com\/#plan=[\w-]+$/.test(link) && link.length < 2500, link.length + ' long');
+  assert.ok(/^https:\/\/map\.skyeaterstudio\.com\/#plan=2\.[\w-]+$/.test(link) && link.length < 1400, link.length + ' long');
   const flat = (v) => JSON.stringify(v, (k, x) => (x === null || x === '' ? undefined : typeof x === 'number' ? +x.toFixed(5) : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
-  for (const k of ['title', 'map', 'side', 'steps', 'lines', 'tokens']) assert.strictEqual(flat(p[k]), flat(demo[k]), k);
+  // (steps and units are numbered afresh in a link; heights and headings are whole numbers)
+  const name = (q) => { const s = new Map(q.steps.map((x, i) => [x.id, 's' + (i + 1)])), by = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [s.get(k), v])), ends = (o) => { for (const k of ['from', 'until', 'wp']) if (o && o[k]) o[k] = s.get(o[k]); };
+    q = JSON.parse(JSON.stringify(q)); for (const x of q.steps) x.id = s.get(x.id);
+    q.tokens.forEach((x, i) => { x.id = 't' + (i + 1); ends(x); ends(x.pace); if (x.keys) x.keys = by(x.keys); if (x.bend) x.bend = by(x.bend); for (const k of [x, ...Object.values(x.keys || {})]) for (const a of ['agl', 'hdg']) if (k[a] !== undefined) k[a] = Math.round(k[a]); });
+    q.lines.forEach(ends); return q; };
+  const a = name(p), b = name(demo);
+  for (const k of ['title', 'map', 'side', 'steps', 'lines', 'tokens']) assert.strictEqual(flat(a[k]), flat(b[k]), k);
+  assert.strictEqual(await L.pack(p), link);   // (packed again, it's the same link: how two plans are told to be the same)
   // clicked: it opens, and clicked again it's the same plan, not a second
   w.location.hash = new URL(link).hash;
   assert.strictEqual(await w.Plan.fromLink(), true); await wait(20); await w.Plan.fromLink(); w.Plan.leave(true); await wait(20);
   assert.deepStrictEqual([...w.files.keys()], ['OPERATION DUST CURTAIN.plan.json']);
 });
 
+const old = (o) => '#plan=' + zlib.deflateRawSync(JSON.stringify(o)).toString('base64url');   // as links were on their first day
+test('the first links made still open', async () => {
+  const w = page(), p = await w.PlanLink.read(old(plan({ title: 'Early', id: 'early' })));
+  assert.strictEqual(p.title + p.id + p.map, 'Earlyearlyterrain1');
+  assert.strictEqual(await w.PlanLink.pack(p), await w.PlanLink.pack(plan({ title: 'Early', id: 'early' })));
+});
+
+test('your own link opens your own plan, not a copy of it', async () => {
+  const w = page(); await wait(5);
+  const p = plan({ title: 'Mine', id: 'mine1', steps: [{ id: 'sabc', title: 'One' }, { id: 'sdef', title: 'Two' }] });
+  Object.assign(p.tokens[0], { id: 'tx9', lon: 0.123456789, keys: { sdef: { lon: 0.2, lat: 0.2, agl: 10.4, hdg: 3 } } });
+  w.location.hash = old(p); await w.Plan.fromLink(); await wait(20); w.Plan.leave(true); await wait(20);
+  const before = [...w.files.entries()].map(String);
+  w.location.hash = new URL(await w.PlanLink.pack(p)).hash; await w.Plan.fromLink(); await wait(20);
+  assert.strictEqual(w.Plan.active(), true); assert.strictEqual(w.files.size, 1);
+  p.tokens[0].lat += 0.5; w.location.hash = new URL(await w.PlanLink.pack(p)).hash; await w.Plan.fromLink(); await wait(20); w.Plan.leave(true); await wait(20);
+  assert.strictEqual(w.files.size, 2);   // (a different one is a copy, beside it)
+  assert.strictEqual(before.length, 1);
+});
+
 test('a link takes in only what a plan can have', async () => {
   const w = page(), L = w.PlanLink; await wait(5);
   const bad = '<img src=x onerror=alert(1)>', enc = async (o) => new URL(await L.pack(o)).hash;
-  const p = await L.read(await enc({ id: bad, title: 'T', map: 'terrain1', side: bad, extra: bad, steps: [{ id: bad }, { id: 's1', title: 'ok', show: { radar: bad, routes: true }, view: { c: [bad, 1] } }],
+  const p = await L.read(old({ id: bad, title: 'T', map: 'terrain1', side: bad, extra: bad, steps: [{ id: bad }, { id: 's1', title: 'ok', show: { radar: bad, routes: true }, view: { c: [bad, 1] } }],
     tokens: [{ id: bad, type: 'jet', side: bad, cat: bad, lon: 1, lat: 1, agl: bad, keys: { [bad]: { lon: 2 }, s1: { lon: bad, lat: 3 } }, bend: { s1: [bad, 1] }, pace: { spd: bad, at: bad, wp: bad } }, { type: 'jet', lon: 'x', lat: 1 }, null],
     lines: [{ pts: [[0, 0], [bad, 1], [1, 1]], kind: bad, color: bad }, { pts: 5 }] }));
   assert.ok(!JSON.stringify(p).includes('<'));
   assert.deepStrictEqual(JSON.parse(JSON.stringify([p.id, p.side, p.tokens.length, p.tokens[0].side, p.tokens[0].keys, p.steps, p.lines])), [undefined, undefined, 1, 'Grey', { s1: { lat: 3 } }, [{ id: 's1', title: 'ok', show: { routes: true } }], [{ pts: [[0, 0], [1, 1]] }]].map((x) => (x === undefined ? null : x)));
   const good = await enc(plan());
-  for (const h of ['#plan=', '#plan=!!', good.slice(0, -20), await enc({ hello: 1 }), await enc({ map: 'terrain1', tokens: [], title: 'x'.repeat(9 << 20) })]) await assert.rejects(L.read(h), undefined, h.slice(0, 20));
+  const z = (b) => zlib.deflateRawSync(b), b64 = (b) => '#plan=2.' + b.toString('base64url'), nums = z(Buffer.from([0, 0, 255, 255, 255, 255, 255, 255, 127])), of = (n, w) => b64(Buffer.concat([Buffer.from([n.length >> 16, n.length >> 8 & 255, n.length & 255]), n, w]));
+  await assert.rejects(L.pack({ hello: 1 }));
+  for (const h of ['#plan=', '#plan=2.', '#plan=!!', '#plan=3.' + good.slice(8), good.slice(0, -20), good.slice(0, 40), old({ hello: 1 }), old({ map: 'terrain1', tokens: [], title: 'x'.repeat(9 << 20) }),
+    b64(Buffer.alloc(40, 7)), of(nums, z('a\nb\nterrain1\n')), of(z(Buffer.alloc(9 << 20)), z('')), of(z(''), z('x'))]) await assert.rejects(L.read(h), undefined, h.slice(0, 20));
 });
 
 test('a link opened before the game folder is chosen waits for the maps', async () => {

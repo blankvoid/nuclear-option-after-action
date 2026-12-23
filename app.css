@@ -437,7 +437,9 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 #planpanel .hint:empty { display: none; }
 /* the panels' own scrollbars, in the look's colours */
 .panel, #picker .inner, #planpick .inner { scrollbar-color: var(--dim) transparent; scrollbar-width: thin; }
-#planpanel .gap, #picker .gap { flex: 1; }
+#planpanel .gap, #picker .gap, #planpick .gap { flex: 1; }
+.hub { align-self: center; color: var(--ui); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.hub:hover, .hub:focus-visible { color: var(--ui-hi); text-decoration: underline; }
 /* only what applies: .many needs a second step; .ed a unit picked or being placed, .solo
    not a group, .one a unit or a group picked, .any anything picked; .xtra the MORE button */
 body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none; }

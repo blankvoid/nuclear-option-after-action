@@ -12,13 +12,6 @@
   const LONGEST = 400000, MOST = 8 << 20;   // characters in a link; bytes in the plan it opens out to
   const can = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
 
-  // to about a metre, and nothing that's empty
-  function trim(o) {
-    if (typeof o === 'number') return +o.toFixed(5);
-    if (Array.isArray(o)) return o.map(trim);
-    if (o && typeof o === 'object') return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, trim(v)]));
-    return o;
-  }
   async function all(stream, most) {
     const r = stream.getReader(), parts = []; let n = 0;
     for (;;) {
@@ -30,17 +23,115 @@
     for (const p of parts) { out.set(p, at); at += p.length; }
     return out;
   }
+  // ---------- packing ----------
+  // A plan file writes "lon", "lat", "hdg" beside every number. A link has only the values,
+  // in a fixed order that write() and unwrite() both keep to: numbers in one run, words in
+  // another, each squeezed. A place is written as how far it is from the one before, in
+  // steps of about a metre, so most numbers are small, and small ones take one byte.
+  // Steps and units go by their order: their ids aren't in it.
+  // Change the order and NOW has to change too, or links people already have go wrong.
+  const NOW = '2.', FINE = 1e5, SIDES = ['Grey', 'Violet', 'Orange'], CATS = ['aircraft', 'vehicle', 'ship'], COLS = ['violet', 'orange'], KINDS = ['axis', 'zone'];
+  function writer() {
+    const nums = [], words = []; let x = 0, y = 0;
+    const num = (v) => {   // seven bits to a byte, the smallest first; the sign goes in the lowest bit
+      v = Math.max(-1e12, Math.min(1e12, Math.round(v || 0))); v = v < 0 ? -v * 2 - 1 : v * 2;
+      while (v > 127) { nums.push(v % 128 + 128); v = Math.floor(v / 128); }
+      nums.push(v);
+    };
+    const lon = (v) => { v = Math.round(v * FINE); num(v - x); x = v; }, lat = (v) => { v = Math.round(v * FINE); num(v - y); y = v; };
+    return { nums, words, num, lon, lat, word: (v) => words.push(v || ''), from: (a, b) => { x = Math.round(a * FINE); y = Math.round(b * FINE); } };
+  }
+  function reader(nums, words) {
+    let i = 0, j = 0, x = 0, y = 0;
+    const num = () => { let v = 0, k = 1, b; do { if (i >= nums.length) throw new Error('cut short'); b = nums[i++]; v += (b & 127) * k; k *= 128; } while (b > 127); return v % 2 ? -(v + 1) / 2 : v / 2; };
+    return { num, lon: () => (x += num()) / FINE, lat: () => (y += num()) / FINE, from: (a, b) => { x = Math.round(a * FINE); y = Math.round(b * FINE); },
+      word: () => { if (j >= words.length) throw new Error('cut short'); return words[j++]; }, times: (n, f) => { const l = []; for (let k = 0; k < n; k++) l.push(f(k)); return l; } };
+  }
+  function write(p) {   // (p has been through clean)
+    const w = writer(), { num, word, lon, lat } = w, nth = (id) => num(p.steps.findIndex((s) => s.id === id) + 1), which = (v, of) => num(of.indexOf(v) + 1);
+    const types = [...new Set(p.tokens.map((t) => t.type))];
+    word(p.id); word(p.title); word(p.map); word(p.mission); which(p.side, SEES); num(p.still ? 1 : 0);
+    num(types.length); types.forEach(word);
+    num(p.steps.length);
+    for (const s of p.steps) {
+      word(s.title); word(s.phase);
+      const show = Object.entries(s.show || {}); num(show.length); for (const [k, v] of show) { word(k); num(v ? 1 : 0); }
+      num(s.aims ? s.aims.length + 1 : 0); (s.aims || []).forEach(word);
+      const v = s.view; num(v ? 1 : 0); if (v) { lon(v.c[0]); lat(v.c[1]); num(v.z * 100); num(v.p * 10); num(v.b * 10); num(v.w); num(v.h); }
+    }
+    num(p.tokens.length);
+    for (const t of p.tokens) {
+      num(types.indexOf(t.type)); num(SIDES.indexOf(t.side)); word(t.label); lon(t.lon); lat(t.lat); num(t.agl); num(t.hdg);
+      which(t.cat, CATS); which(t.see, SEES); nth(t.from); nth(t.until);
+      num(t.msl === undefined ? 0 : 1); if (t.msl !== undefined) num(t.msl);
+      const c = t.pace; num(c ? 1 : 0); if (c) { nth(c.wp); num(c.spd === undefined ? 0 : c.spd * 100 + 1); num(c.at === undefined ? 0 : 1); if (c.at !== undefined) num(c.at); }
+      let up = Math.round(t.agl), to = Math.round(t.hdg);   // (heights and headings too are written as the change)
+      for (const s of p.steps) {
+        const k = (t.keys || {})[s.id] || {}, b = (t.bend || {})[s.id];
+        num((k.lon !== undefined ? 1 : 0) + (k.lat !== undefined ? 2 : 0) + (k.agl !== undefined ? 4 : 0) + (k.hdg !== undefined ? 8 : 0) + (b ? 16 : 0));
+        if (k.lon !== undefined) lon(k.lon); if (k.lat !== undefined) lat(k.lat);
+        if (k.agl !== undefined) { num(Math.round(k.agl) - up); up = Math.round(k.agl); } if (k.hdg !== undefined) { num(Math.round(k.hdg) - to); to = Math.round(k.hdg); }
+        if (b) { num(b[0] * FINE); num(b[1] * FINE); }
+      }
+      w.from(t.lon, t.lat);   // (the next unit is likelier to be near where this one began than where it ends)
+    }
+    num(p.lines.length);
+    for (const L of p.lines) {
+      which(L.kind, KINDS); num(L.shape ? 1 : 0); which(L.color, COLS); word(L.name); nth(L.from); nth(L.until); which(L.see, SEES);
+      num(L.pts.length); for (const q of L.pts) { lon(q[0]); lat(q[1]); }
+      num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
+    }
+    return w;
+  }
+  function unwrite(nums, words) {   // (what comes out still goes through clean)
+    const r = reader(nums, words), { num, word, lon, lat, times } = r, nth = () => { const n = num(); return n ? 's' + n : undefined; }, which = (of) => of[num() - 1];
+    const p = { id: word(), title: word(), map: word(), mission: word(), side: which(SEES), still: num() === 1 }, types = times(num(), word);
+    p.steps = times(num(), (i) => {
+      const s = { id: 's' + (i + 1), title: word(), phase: word(), show: Object.fromEntries(times(num(), () => [word(), num() === 1])) }, n = num();
+      if (n) s.aims = times(n - 1, word);
+      if (num()) s.view = { c: [lon(), lat()], z: num() / 100, p: num() / 10, b: num() / 10, w: num(), h: num() };
+      return s;
+    });
+    p.tokens = times(num(), (i) => {
+      const t = { id: 't' + (i + 1), type: types[num()], side: SIDES[num()], label: word(), lon: lon(), lat: lat(), agl: num(), hdg: num(), cat: which(CATS), see: which(SEES), from: nth(), until: nth(), keys: {}, bend: {} };
+      if (num()) t.msl = num();
+      if (num()) { t.pace = { wp: nth() }; const v = num(); if (v) t.pace.spd = (v - 1) / 100; if (num()) t.pace.at = num(); }
+      let up = t.agl, to = t.hdg;
+      for (const s of p.steps) {
+        const has = num(), k = {};
+        if (has & 1) k.lon = lon(); if (has & 2) k.lat = lat(); if (has & 4) k.agl = up += num(); if (has & 8) k.hdg = to += num();
+        if (has & 15) t.keys[s.id] = k;
+        if (has & 16) t.bend[s.id] = [num() / FINE, num() / FINE];
+      }
+      r.from(t.lon, t.lat);
+      return t;
+    });
+    p.lines = times(num(), () => {
+      const L = { kind: which(KINDS), shape: num() ? 'circle' : undefined, color: which(COLS), name: word(), from: nth(), until: nth(), see: which(SEES), pts: times(num(), () => [lon(), lat()]) };
+      if (num()) L.w = L.pts.map(() => num() / 100);
+      return L;
+    });
+    return p;
+  }
+
+  const squeeze = (b) => all(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw')), Infinity);
+  const open = (b) => all(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MOST);
   async function pack(p) {
-    const b = await all(new Blob([JSON.stringify(trim(p))]).stream().pipeThrough(new CompressionStream('deflate-raw')), Infinity);
+    const w = write(clean(p)), nums = await squeeze(Uint8Array.from(w.nums)), words = await squeeze(new TextEncoder().encode(w.words.join('\n')));
+    const b = new Uint8Array(3 + nums.length + words.length);   // how long the numbers are, then them, then the words
+    b[0] = nums.length >> 16; b[1] = nums.length >> 8 & 255; b[2] = nums.length & 255; b.set(nums, 3); b.set(words, 3 + nums.length);
     let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-    return (window.HOSTED ? location.origin + location.pathname : SITE) + MARK + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return (window.HOSTED ? location.origin + location.pathname : SITE) + MARK + NOW + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   const has = (hash) => String(hash || '').startsWith(MARK);
   async function read(hash) {
-    const s = String(hash).slice(MARK.length).replace(/\s+/g, '');
+    let s = String(hash).slice(MARK.length).replace(/\s+/g, '');
+    const now = s.startsWith(NOW); if (now) s = s.slice(NOW.length);
     if (!s || s.length > LONGEST || /[^\w-]/.test(s)) throw new Error('not a plan link');
-    const b = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-    return clean(JSON.parse(new TextDecoder().decode(await all(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MOST))));
+    const b = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)), text = (x) => new TextDecoder().decode(x);
+    if (!now) return clean(JSON.parse(text(await open(b))));   // (the first links, of 23 December 2026: the plan as its file has it)
+    const n = b[0] * 65536 + b[1] * 256 + b[2];
+    return clean(unwrite(await open(b.subarray(3, 3 + n)), text(await open(b.subarray(3 + n))).split('\n')));
   }
 
   // ---------- only what a plan can have ----------

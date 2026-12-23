@@ -1185,7 +1185,7 @@
     const did = [plan.tokens.length > 0, plan.steps.length > 1, plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), app.store.get('planShown', false), false], at = did.indexOf(false), sig = did.join() + placing;
     if (sig === guideSig) return;
     guideSig = sig; el.hidden = false;
-    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends', 'Press EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK to send, or SAVE THE FILE' : 'SAVE THE FILE')];
+    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends', 'Press EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK (best for small briefings) or SAVE THE FILE' : 'SAVE THE FILE')];
     el.innerHTML = '<div class="row"><b>YOUR FIRST PLAN</b><span class="gap"></span><button id="pl-noguide" title="Shut this (? then PLAN brings it back)">×</button></div><ol>' +
       ['Place a unit', 'Add a step', 'Move it', 'Show it', 'Share it'].map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
     $('pl-noguide').onclick = () => { app.store.set('planGuided', true); guide(); };
@@ -2063,6 +2063,15 @@
     if (!Game.maps()[p.map]) { noLink('It\'s on a map your copy of the game doesn\'t have.'); return; }
     await readDisk();
     $('picker').hidden = true;
+    // the one you have already, if it's the same: a link leaves out ids, so the two are compared as links
+    if (plan && plan.id === p.id) save(true);
+    const mine = plan && plan.id === p.id ? plan : p.id && await readSaved(p.id);
+    const whole = (q) => Object.assign({}, q, { lines: Array.isArray(q.lines) ? q.lines : app.store.get(linesKey(q), []) });
+    if (mine && await PlanLink.pack(whole(mine)).catch(() => 0) === await PlanLink.pack(p)) {
+      history.replaceState(null, '', location.pathname); $('planpick').hidden = true;
+      if (mine !== plan) await openSaved(p.id);
+      return;
+    }
     await importPlan(p, p.title, false, true);
   }
   function noLink(why) {
@@ -2106,7 +2115,7 @@
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
       '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
-      '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button></div>';
+      '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
     el.hidden = false;
     $('pp-find').oninput = findIn;
     $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
@@ -2291,6 +2300,7 @@
         h += part('TITLES AND NAMES ' + us + ' WILL SEE', [...new Set(said)].map(esc).join(' · ') + '<small>These are never hidden, so check that none of them gives ' + them + '\'s plans away.</small>');
       }
       el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button>' + (PlanLink.can ? '<button class="btn" data-link="1" title="A link with the plan inside it: whoever opens it sees the plan, with no file to send">COPY A LINK</button>' : '') + '<button class="btn" data-shut="1">CLOSE</button></div><p class="hint" id="xp-link"></p></div>';
+      const mine = $('xp-link'); if (PlanLink.can) linkSize(who, () => $('xp-link') === mine && !mine.textContent);
     };
     el.onclick = (e) => {
       const b = e.target.closest('[data-for],[data-save],[data-link],[data-shut]');
@@ -2307,17 +2317,26 @@
   }
   function shared() { if (app.store.get('planShown', false) && !app.store.get('planGuided', false)) { app.store.set('planGuided', true); guide(); } }   // (the guide's last step)
   const DISCORD = 2000;   // the most characters in a message there
+  const linkFor = (who) => PlanLink.pack(who === '*' ? Object.assign({}, plan, { lines: app.store.get(linesKey(plan), []) }) : copyFor(who));
+  async function linkSize(who, still) {   // under the buttons, before one's pressed: is a link a good idea for this one?
+    const link = await linkFor(who).catch(() => null), el = $('xp-link');
+    if (!el || !still()) return;
+    const n = link && link.length.toLocaleString() + ' characters';
+    el.textContent = !link ? 'This plan can\'t go in a link: save the file.' : link.length > DISCORD ?
+      'Links are best for small briefings. This one\'s would be ' + n + ', too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '), so SAVE THE FILE is the better choice.' :
+      'Links are best for small briefings, like this one: ' + n + ', short enough for a Discord message (' + DISCORD.toLocaleString() + ').';
+  }
   async function copyLink(who, name) {
     if (!plan) return;
     save(true);
     const say = (t) => { const el = $('xp-link'); if (el) el.textContent = t; };
     let link;
-    try { link = await PlanLink.pack(who === '*' ? Object.assign({}, plan, { lines: app.store.get(linesKey(plan), []) }) : copyFor(who)); }
+    try { link = await linkFor(who); }
     catch (e) { console.warn('Plan link:', e); say('Couldn\'t make a link: save the file instead.'); return; }
     try { await navigator.clipboard.writeText(link); } catch (e) { prompt('Copy this link:', link); }
     shared();
     say('Link copied' + (name ? ', for ' + name : ', with everything in it') + ': ' + link.length.toLocaleString() + ' characters. ' +
-      (link.length > DISCORD ? 'That\'s too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '): put it behind a button or a word on a web page, or send the file. ' : '') +
+      (link.length > DISCORD ? 'That\'s too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '): send the file instead, or put the link behind a button on a web page. ' : '') +
       'Anyone who has it can open the plan, as it is now: after a change, copy a new one.');
   }
   async function importFile(f) {
