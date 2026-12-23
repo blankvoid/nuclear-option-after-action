@@ -716,7 +716,7 @@
   // faction, or 'none'). It's in the plan while you plan, tagged; presented (or saved as a
   // picture) it's there only for the side the plan is for. For ALL SIDES, only what
   // everyone sees
-  const SEES = [['', 'SEEN BY ALL'], ['Boscali', 'BDF ONLY'], ['Primeva', 'PALA ONLY'], ['none', 'PLANNER ONLY']];
+  const SEES = [['', 'ALL'], ['Boscali', 'BDF ONLY'], ['Primeva', 'PALA ONLY'], ['none', 'PLANNER ONLY']];
   let audience = false;   // the plan shown as its audience sees it, for a picture
   const hidden_ = (it) => !!it.see && it.see !== plan.side;   // kept from the briefing as it's set now
   const hides = (it) => !!plan && (presenting || audience) && hidden_(it);
@@ -904,7 +904,7 @@
       '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
       '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Leave the plan: back to the recording you had open, or the list of them">EXIT</button></div>' +
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
-      '<button id="pl-export" title="Save the plan to a file, to keep or share">EXPORT</button>' +
+      '<button id="pl-export" title="Save the plan to a file: all of it, or only what one side is to see">EXPORT</button>' +
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
       '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
       '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button>' +
@@ -923,7 +923,7 @@
       '<button id="pl-ccw" class="ed solo" title="Turn left 15°">⟲</button><button id="pl-cw" class="ed solo" title="Turn right 15°">⟳</button>' +
       '<input id="pl-label" class="one" maxlength="24" placeholder="CALLSIGN" title="A name to show on it (a group: one name, and each gets a number after it)">' +
       '<button id="pl-del" class="any" title="Remove the picked unit, or group (Delete)">DELETE</button></div>' +
-      '<div class="row xtra any"><select id="pl-see" title="Who sees the picked unit, group or drawing when the plan is presented: everyone, one side\'s briefing, or only you while planning">' + SEES.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('') + '</select>' +
+      '<div class="row xtra any"><label id="pl-seeby">SEEN BY <select id="pl-see" title="Who sees the picked unit, group or drawing when the plan is presented: everyone, one side\'s briefing, or only you while planning">' + SEES.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('') + '</select></label>' +
       '<button id="pl-card" title="The picked squadron\'s (or unit\'s) flight card: its waypoints, distances, headings and times">FLIGHT CARD</button>' +
       '<button id="pl-last" class="many" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button></div>' +
       '<div class="hint" id="pl-hint"></div></div>' +
@@ -2206,22 +2206,81 @@
   }
 
   // ---------- sharing: a file ----------
-  function exportPlan() {
-    if (!plan) return;
-    save(true);
-    const out = Object.assign({ app: 'After Action plan' }, plan, { lines: app.store.get(linesKey(plan), []) });
-    const n = plan.tokens.filter(hidden_).length + out.lines.filter(hidden_).length;
-    if (n && confirm(n + ' unit(s) or drawing(s) are hidden from the briefing as it\'s set now, but whoever opens the file could see them.\n\nOK leaves them out, for sharing. Cancel keeps everything, for a copy of your own.')) {
-      out.tokens = out.tokens.filter((t) => !hidden_(t)); out.lines = out.lines.filter((L) => !hidden_(L));
-      out.id = newId();   // (a plan of its own: opened here, it mustn't replace the whole one)
-    }
-    const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+  // A copy of the plan for one side (who: a faction), with nothing in it
+  // that they aren't to see: not hidden, as when presenting, but never written. Only what's
+  // named here goes in, so anything added to plans later stays out until it's thought about
+  function copyFor(who) {
+    const kept = (it) => !it.see || it.see === who, lines = app.store.get(linesKey(plan), []);
+    const m = plan.mission && Game.missions()[plan.mission.toLowerCase()], aims = m && new Map((m.objectives || []).map((o) => [o.id, o.faction]));
+    const out = { app: 'After Action plan', id: newId(), title: plan.title, map: plan.map, mission: plan.mission || '', side: who, created: new Date().toISOString(), v: plan.v };   // (an id of its own: opened here, it mustn't replace the whole one)
+    if (plan.still) out.still = true;
+    out.steps = plan.steps.map((s) => {
+      const t = {};
+      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims']) if (s[k] !== undefined) t[k] = s[k];
+      if (t.aims) { if (aims) t.aims = t.aims.filter((id) => !FACTION[aims.get(id)] || aims.get(id) === who); else delete t.aims; }   // (not what the enemy is after)
+      return t;
+    });
+    // a unit's moves only while it's there: ones at steps since deleted, or after it's gone, stay behind in the plan
+    const there = (tk, moves) => Object.fromEntries(plan.steps.filter((s, i) => i > fromIdx(tk) && i <= untilIdx(tk) && moves[s.id]).map((s) => [s.id, moves[s.id]]));
+    out.tokens = plan.tokens.filter(kept).map((tk, n) => {
+      const t = { id: 't' + (n + 1) };   // (numbered afresh: a gap would say something was there)
+      for (const k of ['type', 'cat', 'side', 'label', 'lon', 'lat', 'msl', 'agl', 'hdg', 'from', 'until', 'pace']) if (tk[k] !== undefined) t[k] = tk[k];
+      for (const k of ['keys', 'bend']) if (tk[k]) { const v = there(tk, tk[k]); if (Object.keys(v).length) t[k] = v; }
+      return t;
+    });
+    out.lines = lines.filter(kept).map((L) => { const q = Object.assign({}, L); delete q.see; return q; });
+    return JSON.parse(JSON.stringify(out));
+  }
+  function saveFile(out, name) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName(plan.title) + '.plan.json';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+    a.download = fileName(name) + '.plan.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     app.say('PLAN SAVED TO ' + a.download.toUpperCase());
+  }
+  // EXPORT: who it's for, and before it's saved, what's hidden from them, what of the
+  // enemy's they'll still see, and the titles, which nothing can check for you
+  const FOR = [['Boscali', 'FOR BDF', 'BDF'], ['Primeva', 'FOR PALA', 'PALA'], ['*', 'FULL PLAN', '']], FEW = 8;
+  function exportPlan() {
+    if (!plan) { app.say('OPEN A PLAN FIRST'); return; }
+    if (presenting) return;
+    const el = $('planpick'), lines = app.store.get(linesKey(plan), []);
+    let who = FACTION[plan.side] ? plan.side : '*';
+    const unit = (t) => t.label || typeOf(t.type).name, drawn = (L) => L.name || (L.kind === 'axis' ? 'an arrow' : L.kind === 'zone' ? 'a zone' : 'a line');
+    // names, the same ones counted ("Linebreaker × 4"); past the first few, the rest unfold
+    const names = (l) => {
+      const n = new Map(); for (const x of l) n.set(x, (n.get(x) || 0) + 1);
+      const all = [...n].map(([x, c]) => esc(x) + (c > 1 ? ' × ' + c : '')), few = all.length > FEW + 2 ? FEW : all.length;
+      return all.slice(0, few).join(' · ') + (few < all.length ? '<details><summary>AND ' + (all.length - few) + ' MORE</summary>' + all.slice(few).join(' · ') + '</details>' : '');
+    };
+    const part = (title, body, warn) => '<h3' + (warn ? ' class="warn"' : '') + '>' + title + '</h3><div>' + body + '</div>';
+    const show = () => {
+      const us = who === 'Boscali' ? 'BDF' : 'PALA', them = who === 'Boscali' ? 'PALA' : 'BDF', full = who === '*';
+      const out = (x) => !!x.see && x.see !== who, gone = plan.tokens.filter(out).map(unit).concat(lines.filter(out).map(drawn));
+      let h = '<h2>EXPORT THE PLAN</h2><p class="hint">Who is this file for? (' + (full ? 'the full plan hides nothing: for your own copy, or a fellow planner' : 'hides anything marked as seen by ' + them + ' only, or by the planner only') + ')</p><div class="row fors">' +
+        FOR.map(([v, t]) => '<button data-for="' + v + '"' + (v === who ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>';
+      if (full) { if (gone.length) h += part('ITEMS ONLY SOME SHOULD SEE (' + gone.length + ')', names(gone) + '<small>Marked as seen by BDF, PALA or PLANNER ONLY. Whoever opens this file can see them.</small>', true); }
+      else {
+        const foe = plan.tokens.filter((t) => !out(t) && t.side !== 'Grey' && t.side !== FACTION[who]).map(unit);
+        const said = [plan.title].concat(plan.steps.flatMap((s) => [s.phase, s.title]), lines.filter((L) => !out(L)).map((L) => L.name)).filter(Boolean);
+        h += part('HIDDEN FROM ' + us + ' (' + gone.length + ')', gone.length ? names(gone) : '<small>You haven\'t marked anything to be hidden from ' + us + '.</small>');
+        if (foe.length) h += part(them + ' UNITS ' + us + ' WILL SEE (' + foe.length + ')', names(foe) + '<small>To hide one, pick it on the map and change SEEN BY, under MORE.</small>', true);
+        h += part('TITLES AND NAMES ' + us + ' WILL SEE', [...new Set(said)].map(esc).join(' · ') + '<small>These are never hidden, so check that none of them gives ' + them + '\'s plans away.</small>');
+      }
+      el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button><button class="btn" data-shut="1">CLOSE</button></div></div>';
+    };
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-for],[data-save],[data-shut]');
+      if (!b) return;
+      if (b.dataset.for) { who = b.dataset.for; show(); return; }
+      el.hidden = true;
+      if (!b.dataset.save || !plan) return;
+      save(true);
+      if (who === '*') saveFile(Object.assign({ app: 'After Action plan' }, plan, { lines: app.store.get(linesKey(plan), []) }), plan.title);
+      else saveFile(copyFor(who), plan.title.slice(0, 48) + ' (' + FOR.find((f) => f[0] === who)[2] + ')');
+    };
+    show(); el.hidden = false;
   }
   async function importFile(f) {
     let p;
@@ -2286,7 +2345,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

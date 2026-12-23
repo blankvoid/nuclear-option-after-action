@@ -35,7 +35,7 @@ The panel shows only what applies: a unit's settings once one is picked, the ste
 
 **FOR BDF / FOR PALA** briefs a plan for one side: its own units friendly, the briefing showing only its objectives, and the side's own look. A plan from a mission starts for that mission's side.
 
-**Keeping things back.** A picked unit, group or drawing can be **BDF ONLY**, **PALA ONLY** or **PLANNER ONLY**. It stays on your map, tagged, but PRESENT, pictures and videos leave it out unless the plan is for that side (for ALL SIDES, only what everyone sees shows). So one plan briefs both sides: switch FOR and present again. Titles and phases aren't hidden. EXPORT asks whether to leave hidden things out, as whoever opens the file could see them.
+**Keeping things back.** A picked unit, group or drawing can be **BDF ONLY**, **PALA ONLY** or **PLANNER ONLY**. It stays on your map, tagged, but PRESENT, pictures and videos leave it out unless the plan is for that side (for ALL SIDES, only what everyone sees shows). So one plan briefs both sides: switch FOR and present again. Titles and phases aren't hidden. EXPORT leaves them out of the file too (below).
 
 Or **DUPLICATE** the plan (or **COPY** beside it in the plan list): the copy opens with its units, steps and drawings, and FOR switches it to the other side.
 
@@ -53,7 +53,7 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 
 **Coming back.** Close the page with a plan open and it opens there next time, at the same step. **REPLAY** and **PLAN** at the bottom switch between the recording and the plan you have open, each as you left it; click the lit one to choose another. **O** and **J** bring up the two lists from anywhere.
 
-**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** writes a `.plan.json` to share; open it with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
+**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** (or **SHARE → EXPORT THE PLAN TO A FILE**) writes a `.plan.json` to share, and asks who it's for: **BDF**, **PALA**, or the **full plan**. For a side, whatever is kept from them isn't in the file at all, and neither are the enemy's objectives at each step. Before you save, it lists what's hidden from them, which enemy units they'll still see (anything SEEN BY ALL), and the titles and names, which are never hidden, so check they give nothing away. If the plan came from a mission, its name goes in too, and anyone with that mission can look it up. The **full plan** hides nothing: it's for your own copy, or a fellow planner. Open a file with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
 
 A plan open in two tabs stays the same in both. If plans go missing from `plans/` (a new version of After Action, say), the list shows the ones this browser still has under **NOT IN plans/**, to put back.
 

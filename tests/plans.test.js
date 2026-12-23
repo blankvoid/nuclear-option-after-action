@@ -197,3 +197,26 @@ test('the demos a website lists are the ones in plans/demos', () => {
   const named = /const DEMOS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'plan.js'), 'utf8'))[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
   assert.deepStrictEqual(named.sort(), fs.readdirSync(path.join(ROOT, 'plans', 'demos')).filter((f) => f.endsWith('.plan.json')).sort());
 });
+
+test("a copy for one side has nothing in it of what's kept from them", async () => {
+  const w = page(); await wait(5);
+  const at = { type: 'jet', lon: 0, lat: 0, agl: 0, hdg: 0 }, mark = (n) => ({ lon: n, lat: n, agl: 0, hdg: 0 });
+  w.Game.missions = () => ({ raid: { objectives: [{ id: 'Ours aim', faction: 'Boscali' }, { id: 'THEIR AIM', faction: 'Primeva' }, { id: 'Any aim', faction: '' }] } });
+  await w.open(plan({ mission: 'Raid', side: 'Primeva', later: 'SECRET FIELD', steps: [{ id: 's1', title: 'Start', aims: ['Ours aim', 'THEIR AIM', 'Any aim'], notes: 'SECRET NOTE' }, { id: 's2', title: '' }, { id: 's3', title: '' }],
+    tokens: [Object.assign({ id: 'a', side: 'Orange', label: 'AMBUSH', see: 'Primeva' }, at), Object.assign({ id: 'b', side: 'Violet', label: 'VIPER 1', see: 'Boscali' }, at), Object.assign({ id: 'c', side: 'Grey', label: 'MUSING', see: 'none' }, at),
+      Object.assign({ id: 'd', side: 'Orange', label: 'SAM', until: 's2', keys: { s2: mark(1), s3: mark(77.7), gone: mark(88.8) }, bend: { s2: [0.5, 0.1], s3: [0.123, 0] } }, at)],
+    lines: [{ pts: [[0, 0], [1, 1]], name: 'TRAP', kind: 'zone', see: 'Primeva' }, { pts: [[0, 0], [1, 1]], name: 'FRONT', kind: 'zone' }] })); await wait(5);
+  const bdf = w.Plan.copyFor('Boscali'), text = JSON.stringify(bdf);
+  for (const no of ['AMBUSH', 'MUSING', 'TRAP', 'THEIR AIM', 'SECRET', '77.7', '88.8', '0.123', '"see"']) assert.ok(!text.includes(no), no + ' is in it');
+  assert.equal(bdf.side, 'Boscali');
+  assert.deepStrictEqual([...bdf.tokens.map((t) => t.id + ' ' + t.label)], ['t1 VIPER 1', 't2 SAM']);
+  assert.deepStrictEqual([...bdf.steps[0].aims], ['Ours aim', 'Any aim']);
+  assert.equal(bdf.tokens[1].keys.s2.lon, 1);
+  assert.deepStrictEqual([...w.Plan.copyFor('Primeva').tokens.map((t) => t.label)], ['AMBUSH', 'SAM']);
+  // and it opens again, as a plan of its own beside the whole one
+  const v = page(); await wait(5);
+  await v.open(bdf); v.Plan.leave(true); await wait(20);
+  assert.equal(onFile(v, 'Strike').tokens.length, 2);
+  w.Plan.leave(true); await wait(20);
+  assert.equal(onFile(w, 'Strike').tokens.length, 4);   // (yours still has it all)
+});

@@ -374,6 +374,12 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 #planpick .plist li.open { border-color: var(--ui); color: var(--ui-hi); background: var(--wash); }
 #planpick .plist .del { padding: 0 8px; background: none; border-color: transparent; color: var(--dim); }
 #planpick .plist .del:hover { color: var(--red); }
+#planpick .fors .on { background: var(--ui); border-color: var(--ui); color: var(--bg, #000); }
+#planpick .xport h3 { margin: 14px 0 2px; font-size: 13px; font-weight: 400; letter-spacing: .1em; color: var(--dim); }
+#planpick .xport h3.warn { color: var(--red); }
+#planpick .xport h3 + div { overflow-wrap: anywhere; }
+#planpick .xport summary { cursor: pointer; color: var(--dim); font-size: 12px; letter-spacing: .1em; }
+#planpick .xport small { display: block; color: var(--dim); }
 #planpick .mgroup { margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 #planpick .mgroup b { width: 100%; color: var(--dim); font-weight: 400; font-size: 12px; letter-spacing: .1em; }
 #planpick .mgroup button { font-size: 13px; padding: 4px 9px; }

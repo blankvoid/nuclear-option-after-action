@@ -37,7 +37,7 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 - **It makes an entrance.** Each look opens its own way: Retro boots up, Casefile gets inked by hand, Colour does the corporate slideshow.
 - **Click, Space or →** for the next step. Units fly to where they're going.
 - **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
-- **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you.
+- **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. **EXPORT** can save a file for one side, with the other side's things left out of it.
 - **Record it** from **SHARE**: let it play by itself, or step through at your own pace.
 
 **[The planning guide](docs/PLANNING.md)** has the rest.
