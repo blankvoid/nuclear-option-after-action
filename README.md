@@ -10,6 +10,10 @@ This is AI slop at its finest by the way, it's really something I made for my ow
 
 ## Start
 
+**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, or choose your game folder once for the maps, then open a recording or make a plan.
+
+**Or on your own computer**, where it finds the game and your flights by itself:
+
 1. **Get it.** On Windows, the `windows` zip from [Releases](https://github.com/blankvoid/nuclear-option-after-action/releases) needs nothing else, if there is one. Otherwise **Code → Download ZIP** here, and have [Python](https://www.python.org/downloads/) 3.7 or newer (on Windows, tick *Add python.exe to PATH*).
 2. **Unzip it and run it.** Windows: double-click `start.bat`. Linux, Steam Deck, macOS: `./start.sh`. It opens in your browser (Chrome, Edge or Firefox).
 3. **Press TRY THE DEMO**, or pick one of your flights.
@@ -97,7 +101,7 @@ It's right for most missile and bomb kills. Crashes show as "cause unknown", and
 
 ## Putting it on a website
 
-It's plain files, so any web host will do, GitHub Pages included: fork it, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
+[map.skyeaterstudio.com](https://map.skyeaterstudio.com/) is this repo on GitHub Pages. For your own, it's plain files, so any web host will do: fork it, delete `CNAME`, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
 
 A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser), opens recordings by hand, and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
 

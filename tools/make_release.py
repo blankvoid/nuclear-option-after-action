@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # https://www.python.org/ftp/python/<version>/windows-<version>.json): change both together
 PYTHON = '3.14.11'
 SHA256 = '516a66eb4ac3e0ae7d3ec16ae637f7857b4e7e50bfd7655a66a3c483cfbc8c47'
-LEAVE = ('.github/', 'tools/', 'tests/', '.gitignore', '.gitattributes', '.nojekyll', 'start.sh')
+LEAVE = ('.github/', 'tools/', 'tests/', '.gitignore', '.gitattributes', '.nojekyll', 'CNAME', 'start.sh')
 
 
 def version():
