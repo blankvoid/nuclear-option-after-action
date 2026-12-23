@@ -168,7 +168,7 @@
           id, props: {}, kind: 'other', t0: t, t1: null, destroyedAt: null,
           // the last full T, so an empty field means "unchanged"
           cur: [NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN], flat: false,
-          st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], series: {},
+          st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], spitch: [], series: {},
           // everything worked out later, here from the start, so all objects keep one
           // shape and the draw loop's reads of them stay quick
           name: '', side: '', disp: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
@@ -197,8 +197,9 @@
       const hdg = !isNaN(c[8]) ? c[8] : c[5];
       const n = o.st.length;
       const roll = isNaN(c[3]) ? 0 : c[3];   // degrees, right wing down positive
-      if (n && o.st[n - 1] === t) { o.slon[n - 1] = lon; o.slat[n - 1] = lat; o.salt[n - 1] = c[2]; o.shdg[n - 1] = hdg; o.sroll[n - 1] = roll; return; }
-      o.st.push(t); o.slon.push(lon); o.slat.push(lat); o.salt.push(isNaN(c[2]) ? 0 : c[2]); o.shdg.push(hdg); o.sroll.push(roll);
+      const pitch = isNaN(c[4]) ? 0 : c[4];   // nose up positive
+      if (n && o.st[n - 1] === t) { o.slon[n - 1] = lon; o.slat[n - 1] = lat; o.salt[n - 1] = c[2]; o.shdg[n - 1] = hdg; o.sroll[n - 1] = roll; o.spitch[n - 1] = pitch; return; }
+      o.st.push(t); o.slon.push(lon); o.slat.push(lat); o.salt.push(isNaN(c[2]) ? 0 : c[2]); o.shdg.push(hdg); o.sroll.push(roll); o.spitch.push(pitch);
       if (t < tMin) tMin = t;
     }
 
@@ -287,7 +288,7 @@
       // standing still (exporters skip objects that haven't moved), so it stays.
       if (o.t1 === null) o.t1 = ['missile', 'bomb', 'shell', 'decoy'].includes(o.kind) ? o.st[o.st.length - 1] : o.kind === 'explosion' ? o.st[0] + 3 : tMax;
       o.st = Float64Array.from(o.st); o.slon = Float64Array.from(o.slon); o.slat = Float64Array.from(o.slat);
-      o.salt = Float32Array.from(o.salt); o.shdg = Float32Array.from(o.shdg); o.sroll = Float32Array.from(o.sroll);
+      o.salt = Float32Array.from(o.salt); o.shdg = Float32Array.from(o.shdg); o.sroll = Float32Array.from(o.sroll); o.spitch = Float32Array.from(o.spitch);
       // No heading recorded: take it from the movement
       for (let i = 0; i < o.st.length; i++) {
         if (!isNaN(o.shdg[i])) continue;
@@ -391,7 +392,7 @@
     }
     while (i + 1 < n && st[i + 1] <= t) i++;
     o._i = i;
-    if (i + 1 >= n || t <= st[i]) return { lon: o.slon[i], lat: o.slat[i], alt: o.salt[i], hdg: o.shdg[i], roll: o.sroll[i], spd: speedAt(o, i) };
+    if (i + 1 >= n || t <= st[i]) return { lon: o.slon[i], lat: o.slat[i], alt: o.salt[i], hdg: o.shdg[i], roll: o.sroll[i], pitch: o.spitch[i], spd: speedAt(o, i) };
     const f = (t - st[i]) / (st[i + 1] - st[i]);
     let dh = o.shdg[i + 1] - o.shdg[i];
     if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
@@ -401,6 +402,7 @@
       alt: o.salt[i] + (o.salt[i + 1] - o.salt[i]) * f,
       hdg: (o.shdg[i] + dh * f + 360) % 360,
       roll: turn(o.sroll[i], o.sroll[i + 1], f),
+      pitch: o.spitch[i] + (o.spitch[i + 1] - o.spitch[i]) * f,
       spd: speedAt(o, i),
     };
   }
@@ -448,12 +450,12 @@
     for (let i = lo; i < st.length && st[i] <= t; i++) out.push([o.slon[i], o.slat[i]]);
     return out;
   }
-  // The same, with each point's height, heading and roll, for ribbons along the wings
+  // The same, with each point's height, heading, roll and pitch, for ribbons along the wings
   function track(o, from, t) {
     const out = [], st = o.st;
     let lo = 0, hi = st.length - 1;
     while (lo < hi) { const m = (lo + hi) >> 1; if (st[m] < from) lo = m + 1; else hi = m; }
-    for (let i = lo; i < st.length && st[i] <= t; i++) out.push({ lon: o.slon[i], lat: o.slat[i], alt: o.salt[i], hdg: o.shdg[i], roll: o.sroll[i] });
+    for (let i = lo; i < st.length && st[i] <= t; i++) out.push({ lon: o.slon[i], lat: o.slat[i], alt: o.salt[i], hdg: o.shdg[i], roll: o.sroll[i], pitch: o.spitch[i] });
     return out;
   }
 

@@ -885,22 +885,22 @@
     const zNow = !flying ? baseZ : raised ? Math.max(now.alt, Math.max(0, Wire.heightAt(relief, terrainMap, now.lon, now.lat))) * E : Math.max(0, now.alt - ground) * E;
     const c0 = P(now.lon, now.lat, zNow), ce = P(now.lon + 50 / D, now.lat, zNow), cn = P(now.lon, now.lat + 50 / D, zNow);
     const back = tailPx() * k * 50 / Math.max(1e-6, Math.hypot(ce[0] - c0[0], ce[1] - c0[1]), Math.hypot(cn[0] - c0[0], cn[1] - c0[1]));   // metres
-    const far = (p) => Math.hypot((p.lon - now.lon) * D, (p.lat - now.lat) * D) >= back;
+    const far = (p) => Math.hypot((p.lon - now.lon) * D, (p.lat - now.lat) * D, (p.alt - now.alt) * E) >= back;
     while (pts.length && !far(pts[pts.length - 1])) pts.pop();
-    const hn = now.hdg * Math.PI / 180;
-    pts.push({ lon: now.lon - Math.sin(hn) * back / D, lat: now.lat - Math.cos(hn) * back / D, alt: now.alt, hdg: now.hdg, roll: now.roll || 0 });
+    const { nose } = attitude(now, E);
+    pts.push({ lon: now.lon - nose[0] * back / D, lat: now.lat - nose[1] * back / D, z: zNow - nose[2] * back, hdg: now.hdg, roll: now.roll, pitch: now.pitch });
     if (pts.length < 2) return;
     // As wide as the look's arrow, wingtip to wingtip, wherever it is on screen
     const span = look.ribbon * k;
     const gh = (lon, lat) => Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat));
     const L = [], R = [];
     for (const p of pts) {
-      const z = !flying ? baseZ : raised ? Math.max(p.alt, gh(p.lon, p.lat)) * E : Math.max(0, p.alt - ground) * E;
-      const h = p.hdg * Math.PI / 180, r = p.roll * Math.PI / 180;
+      const z = p.z !== undefined ? p.z : !flying ? baseZ : raised ? Math.max(p.alt, gh(p.lon, p.lat)) * E : Math.max(0, p.alt - ground) * E;
+      const { wing } = attitude(p, E);
       const o0 = P(p.lon, p.lat, z), oe = P(p.lon + 50 / D, p.lat, z), on = P(p.lon, p.lat + 50 / D, z);
       const pxm = Math.max(Math.hypot(oe[0] - o0[0], oe[1] - o0[1]), Math.hypot(on[0] - o0[0], on[1] - o0[1])) / 50;
       const hw = span / Math.max(1e-6, pxm);   // metres
-      const ex = Math.cos(h) * Math.cos(r) * hw, ny = -Math.sin(h) * Math.cos(r) * hw, up = -Math.sin(r) * hw;   // right wing tip
+      const ex = wing[0] * hw, ny = wing[1] * hw, up = wing[2] * hw;   // right wing tip
       R.push(P(p.lon + ex / D, p.lat + ny / D, z + up));
       L.push(P(p.lon - ex / D, p.lat - ny / D, z - up));
     }
@@ -927,7 +927,7 @@
     if (notch && R[n - 1][2] && L[n - 1][2]) {
       // the V's point is on the centre line, so the bank doesn't move it
       const fwd = (tailPx() - notch[1]) * back / tailPx();   // (k cancels: both scale)   // metres from the back line forward to it
-      const v = P(pts[n - 1].lon + Math.sin(hn) * fwd / D, pts[n - 1].lat + Math.cos(hn) * fwd / D, zNow);
+      const v = P(pts[n - 1].lon + nose[0] * fwd / D, pts[n - 1].lat + nose[1] * fwd / D, pts[n - 1].z + nose[2] * fwd);
       if (v[2]) {
         const A = R[n - 1], B = L[n - 1];
         const area = (A[0] - v[0]) * (B[1] - v[1]) - (B[0] - v[0]) * (A[1] - v[1]);
@@ -958,21 +958,34 @@
     const sh = SHAPES[look.air] || SHAPES.chevron;
     return Math.max(...(sh.fill || sh.lines.flat()).map((v) => v[1]));
   }
-  // The arrow laid in 3D like the ribbon behind it: along the heading, its wings across
-  // at the recorded roll, the same size on screen as the flat one, then projected. So a
-  // bank tips one wing up and the other down, the way the trail twists.
+  // Which way a plane's nose and its right wing point, as [east, north, up] a unit long,
+  // from its heading, pitch and roll. Heights are drawn E times as tall, so a climb looks
+  // steeper by as much: the nose is raised the same, to stay along its trail
+  function attitude(s, E) {
+    const h = s.hdg * Math.PI / 180, r = (s.roll || 0) * Math.PI / 180, p = (s.pitch || 0) * Math.PI / 180;
+    const a = Math.atan2(Math.sin(p) * E, Math.cos(p)), sh = Math.sin(h), ch = Math.cos(h), sa = Math.sin(a), ca = Math.cos(a), sr = Math.sin(r), cr = Math.cos(r);
+    return { nose: [sh * ca, ch * ca, sa], wing: [ch * cr + sh * sa * sr, -sh * cr + ch * sa * sr, -ca * sr] };
+  }
+  // The arrow laid in 3D like the ribbon behind it: its nose along the recorded heading
+  // and pitch, its wings across at the roll, the same size on screen as the flat one, then
+  // projected. So a climb lifts the nose, and a bank tips one wing up and the other down,
+  // the way the trail twists.
   function plane3d(s, z, P, k = 1) {
     const D = Wire.DEG, o0 = P(s.lon, s.lat, z);
     if (!o0[2]) return;
     const oe = P(s.lon + 50 / D, s.lat, z), on = P(s.lon, s.lat + 50 / D, z);
     const mpp = 50 / Math.max(1e-6, Math.hypot(oe[0] - o0[0], oe[1] - o0[1]), Math.hypot(on[0] - o0[0], on[1] - o0[1]));
-    const h = s.hdg * Math.PI / 180, r = (s.roll || 0) * Math.PI / 180;
-    const fx = Math.sin(h), fy = Math.cos(h);                                                  // nose: east, north
-    const rx = Math.cos(h) * Math.cos(r), ry = -Math.sin(h) * Math.cos(r), rz = -Math.sin(r);   // right wing
+    const { nose, wing } = attitude(s, heightE());
     aircraft(([px, py]) => {
       const f = -py * mpp, w = px * mpp;
-      return P(s.lon + (fx * f + rx * w) / D, s.lat + (fy * f + ry * w) / D, z + rz * w);
+      return P(s.lon + (nose[0] * f + wing[0] * w) / D, s.lat + (nose[1] * f + wing[1] * w) / D, z + nose[2] * f + wing[2] * w);
     }, k);
+  }
+  // seen edge on (diving straight away from you, say), there's next to nothing to fill
+  function thin(pts, area) {
+    let a = 0;
+    pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; });
+    return Math.abs(a) / 2 < area;
   }
   // The look's aircraft through at(), which takes its px (nose up) to the screen; k
   // times the size. A heavy (k at BIG) gets its mark: a filled shape a second outline
@@ -984,6 +997,7 @@
     if (shape.fill) {
       ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
       if (edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
+      else if (thin(shape.fill.map(([x, y]) => at([x * k, y * k])), 14 * k * k)) { const lw = ctx.lineWidth; ctx.lineWidth = 1.5 * big; ctx.stroke(); ctx.lineWidth = lw; }
       if (heavy) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
         ctx.lineWidth = 1.2 * big + edge; ctx.globalAlpha = a * 0.6;

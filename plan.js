@@ -768,13 +768,15 @@
         const r = si + 1 < p.steps.length ? routeOf(tk, si + 1) : null;
         if (!r) return;   // (staying put: no turning)
         const [alt2, agl2] = altOf(tk, r.B, si + 1);
+        // its nose up or down along the way, level again at the step
+        const slope = flies(tk.type) ? (Math.atan2(alt2 - alt, r.cum[r.cum.length - 1] * DEG) * 180 / Math.PI).toFixed(1) : 0;
         // along a straight way the two turns are enough; a bent one, every few seconds, facing along it
         const fs = [TURN / STEP];
         if (r.bent) for (let t = TURN + 3; t < STEP - TURN; t += 3) fs.push(t / STEP);
         fs.push(1 - TURN / STEP);
         for (const f of fs) {
           const q = along(r, f);
-          put(si * STEP + f * STEP, id + ',T=' + q.lon.toFixed(7) + '|' + q.lat.toFixed(7) + '|' + (alt + (alt2 - alt) * f).toFixed(1) + '|0|0|' + q.hdg + ',AGL=' + (agl + (agl2 - agl) * f).toFixed(1));
+          put(si * STEP + f * STEP, id + ',T=' + q.lon.toFixed(7) + '|' + q.lat.toFixed(7) + '|' + (alt + (alt2 - alt) * f).toFixed(1) + '|0|' + slope + '|' + q.hdg + ',AGL=' + (agl + (agl2 - agl) * f).toFixed(1));
         }
       });
     });
