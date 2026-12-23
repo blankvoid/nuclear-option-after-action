@@ -1926,9 +1926,10 @@
   }
   // Turning and tilting with a right-drag (or Ctrl+left) is done here, not by MapLibre,
   // whose rates are fixed when the map is made: this way they follow the sensitivity
-  // setting. It feels the same as MapLibre's: far from the middle you drag the map round
-  // it, near the middle side to side turns it; up and down tilts. While following, the
-  // turn goes into the follow's own camera move, about the aircraft, so nothing cuts it.
+  // setting. Side to side turns, up and down tilts, half a degree a pixel for both, the
+  // same wherever the pointer is. (MapLibre's own swings the map round the middle of the
+  // screen: slower the further out you are, and the other way above it.) While following,
+  // the turn goes into the follow's own camera move, about the aircraft, so nothing cuts it.
   let turning = null, turnBy = { bearing: 0, pitch: 0 };
   map.dragRotate.disable();
   map.getCanvasContainer().addEventListener('mousedown', (e) => {
@@ -1940,16 +1941,8 @@
   }, true);
   window.addEventListener('mousemove', (e) => {
     if (!turning) return;
-    const r = map.getCanvas().getBoundingClientRect(), k = state.sensitivity;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let db;
-    if (Math.abs(e.clientY - cy) > 100) {   // round the middle, as if holding the map there
-      const a0 = Math.atan2(turning.y - cy, turning.x - cx), a1 = Math.atan2(e.clientY - cy, e.clientX - cx);
-      let d = (a1 - a0) * 180 / Math.PI;
-      if (d > 180) d -= 360; else if (d < -180) d += 360;
-      db = -d * k;
-    } else db = (e.clientX - turning.x) * 0.8 * k * (e.clientY < cy ? -1 : 1);
-    const dp = look.flat ? 0 : (e.clientY - turning.y) * -0.5 * k;   // a flat look stays straight down
+    const k = 0.5 * state.sensitivity;
+    const db = (e.clientX - turning.x) * k, dp = look.flat ? 0 : (turning.y - e.clientY) * k;   // (a flat look stays straight down)
     turning = { x: e.clientX, y: e.clientY };
     if (followWheel) { turnBy.bearing += db; turnBy.pitch += dp; return; }
     map.jumpTo({ bearing: map.getBearing() + db, pitch: Math.max(0, Math.min(map.getMaxPitch(), map.getPitch() + dp)) });
