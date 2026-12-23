@@ -460,11 +460,16 @@
   // could take that for all there is: a note over it asks for the folder (NOT NOW, and it
   // isn't asked again this visit). While the maps are read, it says how far that's got
   let busy = '', readErr = '', notNow = false, groundTried = false;
+  // The game a recording says it's from, when that isn't Nuclear Option ("DCS 2.9.1" -> DCS)
+  function otherGame(rec) {
+    const s = String(rec.meta.DataSource || '');
+    return !s || rec.isPlan || /NuclearOption/i.test(s + rec.meta.Theater) ? '' : s.replace(/\s+v?\d.*$/i, '');
+  }
   function askGround(msg) {
     const el = $('noground'), lacking = Game.ready() ? !!terrainMap && groundTried && !relief && !painted && !Game.hasSource() : !terrainMap;
     if (busy && msg) busy = msg;
     const say = busy ? '<b>LOADING THE MAPS</b><p>' + esc(busy) + '</p>'
-      : state.rec && !state.rec.isPlan && !loading && lacking && !notNow ? '<b>NO TERRAIN YET</b><p>' + (readErr ? '<em>' + esc(readErr) + '</em> ' : '') +
+      : state.rec && !state.rec.isPlan && !otherGame(state.rec) && !loading && lacking && !notNow ? '<b>NO TERRAIN YET</b><p>' + (readErr ? '<em>' + esc(readErr) + '</em> ' : '') +
         'This replay is on a plain grid. To add the game\'s maps and unit names, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). They\'re kept in this browser for next time. Your browser will ask to "upload" it, which here just means letting this page read it.</p>' +
         '<div class="row"><label class="btn on" for="game-dir">CHOOSE GAME FOLDER…</label><button class="btn">NOT NOW</button></div>' : '';
     if (el.dataset.say === say) return;
@@ -2648,7 +2653,7 @@
   // shows its list, to choose another (as O and J do from either)
   $('planbtn').onclick = (e) => { e.currentTarget.blur(); if (Plan.active()) Plan.open(); else Plan.goBack(); };
   $('planfrom').onclick = () => { $('picker').hidden = true; Plan.open(); };
-  $('recfind').oninput = () => { const q = $('recfind').value.trim().toLowerCase(); for (const li of $('files').children) li.hidden = !li.textContent.toLowerCase().includes(q); };
+  $('recfind').oninput = sift;
   $('recfind').onkeydown = (e) => { if (e.key === 'Escape') $('picker').hidden = true; };
   $('tourbtn').onclick = () => Tour.start();
   // the demo: a made-up fight (tools/make_demo.py), so there's something to look at
@@ -2780,6 +2785,16 @@
     const day = at.toLocaleDateString(undefined, Object.assign({ day: 'numeric', month: 'short' }, at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
     return { name: bare(m ? m[7] : f.name), when: day + ', ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) };
   }
+  // Documents\Tacview is shared: DCS and others record there too, as Tacview-<when>-DCS-<mission>.
+  // Any file whose name hasn't that shape (renamed, say) counts as Nuclear Option's
+  const fromOther = (f) => /^Tacview-\d{8}-\d{6}-(?!NuclearOption\b)/i.test(f.name) && !/NuclearOption/i.test(f.folder || '');
+  // The rows to show: what's searched for, whoever's it is; or else all but the other games',
+  // which wait behind a row of their own
+  let others = false;
+  function sift() {
+    const q = $('recfind').value.trim().toLowerCase();
+    for (const li of $('files').children) li.hidden = q ? li.classList.contains('fold') || !li.textContent.toLowerCase().includes(q) : li.classList.contains('other') && !others;
+  }
   async function fetchList() {
     try { if (window.HOSTED) return listing = Object.assign(await Replays.list(), { offline: true }); const r = await fetch('/api/recordings'); listing = await r.json(); }
     catch (e) { listing = { folders: [], recordings: [], offline: true }; }
@@ -2816,8 +2831,16 @@
     }
     // each in its player's side's colour, once it's been opened here; unfinished ones hatched
     const sides = store.get('recSides', {});
-    for (const f of l.recordings) {
-      const li = document.createElement('li');
+    const theirs = l.recordings.filter(fromOther), ours = l.recordings.filter((f) => !fromOther(f));
+    if (theirs.length && !ours.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No Nuclear Option recordings here yet, only other games\'.'; ul.appendChild(li); }
+    for (const f of ours.concat(theirs)) {
+      if (f === theirs[0]) {
+        const b = document.createElement('li'); b.className = 'fold';
+        const say = () => { b.textContent = (others ? '▾ HIDE ' : '▸ SHOW ') + theirs.length + ' FROM OTHER GAMES'; };
+        b.title = 'They play, on a plain grid: the maps and unit names here are Nuclear Option\'s'; b.onclick = () => { others = !others; say(); sift(); };
+        say(); ul.appendChild(b);
+      }
+      const li = document.createElement('li'); if (theirs.includes(f)) li.classList.add('other');
       li.innerHTML = '<span></span><small></small>';
       const side = sides[f.name];
       if (side) { li.classList.add('sided'); li.style.setProperty('--row', 'var(--' + side + ')'); }
@@ -2829,7 +2852,7 @@
       li.onclick = () => openFromServer(f);
       ul.appendChild(li);
     }
-    $('recfind').hidden = l.recordings.length < 9; $('recfind').value = '';
+    $('recfind').hidden = l.recordings.length < 9; $('recfind').value = ''; sift();
     // the folders searched, folded away: only those that are there (all of them from an older server)
     const fl = $('folders'); fl.textContent = '';
     const there = l.folders.filter((x, i) => x && (!l.exists || l.exists[i]));
@@ -2851,12 +2874,13 @@
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
       if (Tools.mission()) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
+      else if (otherGame(state.rec)) st.push('RECORDED IN ' + otherGame(state.rec).toUpperCase() + ' · NO MAP FOR IT · GRID 10 KM');
       else if (terrainMap && !relief && !painted && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
       else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
-      if (state.rec.meta.Theater && !terrainMap) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
+      if (state.rec.meta.Theater && !terrainMap && !otherGame(state.rec)) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());
       // (W is kept between visits, so a stray press would otherwise hide them for good)
       if (!state.weapons) st.push('WEAPONS AND FLARES HIDDEN · W TO SHOW');
       st.push('? FOR KEYS');

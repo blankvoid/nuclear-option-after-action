@@ -83,6 +83,7 @@ The ones worth knowing; **?** lists them all.
 
 - **It can't find the game:** press **REPLAY → CHOOSE GAME FOLDER…**, or start it with `python server.py --open --game "D:/…/Nuclear Option"`.
 - **Recordings somewhere unusual:** `--recordings "D:/my recordings"`.
+- **Other games' recordings** (DCS keeps its in the same `Documents\Tacview` folder) are folded away at the bottom of the list. They play, on a plain grid.
 - **No Python, and no Windows zip:** open `index.html` itself, drop a recording on it and choose the game folder. Everything works but the recordings list, plans saved as files, and huge unfinished recordings.
 - **Windows warns about the download:** it isn't signed. **More info → Run anyway**, if you trust it.
 - **Updating:** copy your `plans/` folder into the new version's. If you forget, the **PLAN** list offers back the plans your browser still has.

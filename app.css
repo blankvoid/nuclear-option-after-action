@@ -257,6 +257,7 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #files li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #files li small { color: var(--dim); white-space: nowrap; }
 #files li.empty { cursor: default; color: var(--dim); }
+#files li.fold { justify-content: flex-start; border-color: transparent; color: var(--ui); }
 #files li.ask { border-color: var(--ui); color: var(--ui-hi); }
 #files li.ask small { white-space: normal; text-align: right; }
 #recdir[hidden] { display: none; }
