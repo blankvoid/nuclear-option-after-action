@@ -14,11 +14,11 @@ function element() {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // a browser (its storage) and a server (its files), either of which can be carried over to the next page
-function page({ kept = new Map(), files = new Map(), room = Infinity, others = [] } = {}) {
+function page({ kept = new Map(), files = new Map(), room = Infinity, others = [], hash = '' } = {}) {
   const said = [], els = new Map(), on = {};
-  const w = { console, setTimeout, clearTimeout, performance, URL, TextEncoder, TextDecoder, Blob, Map, Set, encodeURIComponent, decodeURIComponent,
+  const w = { console, setTimeout, clearTimeout, performance, URL, CompressionStream, DecompressionStream, btoa, atob, Uint8Array, TextEncoder, TextDecoder, Blob, Map, Set, encodeURIComponent, decodeURIComponent,
     requestAnimationFrame: () => 0, cancelAnimationFrame() {}, confirm: () => true, prompt: () => null, getSelection: () => '', innerWidth: 1000, innerHeight: 800,
-    location: { pathname: '/' }, history: { replaceState() {} } };
+    location: { pathname: '/', hash }, history: { replaceState() {} } };
   w.window = w;
   w.addEventListener = (n, f) => { (on[n] = on[n] || []).push(f); };
   w.document = { getElementById: (id) => { if (!els.has(id)) els.set(id, element()); return els.get(id); }, createElement: element, body: element(), activeElement: null, querySelector: () => element(), addEventListener() {} };
@@ -43,7 +43,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Game = { ready: () => true, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
   let lines = [];
   vm.createContext(w);
-  for (const f of ['store.js', 'acmi.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  for (const f of ['store.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
   w.Opening = { on: () => false, start() {}, stop() {} };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
@@ -219,6 +219,40 @@ test("a copy for one side has nothing in it of what's kept from them", async () 
   assert.equal(onFile(v, 'Strike').tokens.length, 2);
   w.Plan.leave(true); await wait(20);
   assert.equal(onFile(w, 'Strike').tokens.length, 4);   // (yours still has it all)
+});
+
+test('a plan goes into a link, and opens from it as it was', async () => {
+  const w = page(), L = w.PlanLink, demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'plans', 'demos', 'Operation Dust Curtain.plan.json'), 'utf8')); await wait(5);
+  demo.tokens[0].pace = { spd: 200, at: 3600, wp: 's2' }; demo.tokens[1].see = 'Primeva'; demo.steps[1].view = { c: [0.123456789, 0.2], z: 9, p: 40, b: 0, w: 1000, h: 800 };
+  const link = await L.pack(demo), p = JSON.parse(JSON.stringify(await L.read(new URL(link).hash)));
+  assert.ok(/^https:\/\/map\.skyeaterstudio\.com\/#plan=[\w-]+$/.test(link) && link.length < 2500, link.length + ' long');
+  const flat = (v) => JSON.stringify(v, (k, x) => (x === null || x === '' ? undefined : typeof x === 'number' ? +x.toFixed(5) : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+  for (const k of ['title', 'map', 'side', 'steps', 'lines', 'tokens']) assert.strictEqual(flat(p[k]), flat(demo[k]), k);
+  // clicked: it opens, and clicked again it's the same plan, not a second
+  w.location.hash = new URL(link).hash;
+  assert.strictEqual(await w.Plan.fromLink(), true); await wait(20); await w.Plan.fromLink(); w.Plan.leave(true); await wait(20);
+  assert.deepStrictEqual([...w.files.keys()], ['OPERATION DUST CURTAIN.plan.json']);
+});
+
+test('a link takes in only what a plan can have', async () => {
+  const w = page(), L = w.PlanLink; await wait(5);
+  const bad = '<img src=x onerror=alert(1)>', enc = async (o) => new URL(await L.pack(o)).hash;
+  const p = await L.read(await enc({ id: bad, title: 'T', map: 'terrain1', side: bad, extra: bad, steps: [{ id: bad }, { id: 's1', title: 'ok', show: { radar: bad, routes: true }, view: { c: [bad, 1] } }],
+    tokens: [{ id: bad, type: 'jet', side: bad, cat: bad, lon: 1, lat: 1, agl: bad, keys: { [bad]: { lon: 2 }, s1: { lon: bad, lat: 3 } }, bend: { s1: [bad, 1] }, pace: { spd: bad, at: bad, wp: bad } }, { type: 'jet', lon: 'x', lat: 1 }, null],
+    lines: [{ pts: [[0, 0], [bad, 1], [1, 1]], kind: bad, color: bad }, { pts: 5 }] }));
+  assert.ok(!JSON.stringify(p).includes('<'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([p.id, p.side, p.tokens.length, p.tokens[0].side, p.tokens[0].keys, p.steps, p.lines])), [undefined, undefined, 1, 'Grey', { s1: { lat: 3 } }, [{ id: 's1', title: 'ok', show: { routes: true } }], [{ pts: [[0, 0], [1, 1]] }]].map((x) => (x === undefined ? null : x)));
+  const good = await enc(plan());
+  for (const h of ['#plan=', '#plan=!!', good.slice(0, -20), await enc({ hello: 1 }), await enc({ map: 'terrain1', tokens: [], title: 'x'.repeat(9 << 20) })]) await assert.rejects(L.read(h), undefined, h.slice(0, 20));
+});
+
+test('a link opened before the game folder is chosen waits for the maps', async () => {
+  const w = page({ hash: new URL(await page().PlanLink.pack(plan({ title: 'Later' }))).hash }); await wait(5);   // (there from the start, as when it's clicked)
+  let ready = false; w.Game.ready = () => ready;
+  assert.strictEqual(await w.Plan.fromLink(), true); assert.strictEqual(w.Plan.active(), false);
+  ready = true; assert.strictEqual(w.Plan.gameReady(), true); await wait(20);
+  assert.strictEqual(w.Plan.active(), true); w.Plan.leave(true); await wait(20);
+  assert.ok(w.files.has('Later.plan.json'));
 });
 
 require('./replays.test.js');   // (the release's checks run this file: these go with it)

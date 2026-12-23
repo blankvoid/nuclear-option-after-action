@@ -2519,7 +2519,7 @@
     ['picture', 'SAVE A PICTURE', '', null, () => { picture(); }],
     ['film', 'RECORD A VIDEO', '', () => !!film && !mineNow, () => { closeMenus(); toggleFilm(); }],
     ['filmstep', 'RECORD IT AS YOU STEP THROUGH', '', () => !!film && mineNow, () => { closeMenus(); toggleFilm(true); }],
-    ['export', 'EXPORT THE PLAN TO A FILE', '', null, () => Plan.export()],
+    ['export', 'EXPORT THE PLAN: A FILE OR A LINK', '', null, () => Plan.export()],
     ['squads', 'PRINT SQUADRON PAGES', '', null, () => Plan.printSquads()],
   ];
   $('looks').insertAdjacentHTML('beforeend', '<hr><div id="lookx"></div>');
@@ -2877,6 +2877,7 @@
     gameNote();
     setStatus();
     const asked = new URLSearchParams(location.search).get('id'), want = asked || store.get('last', null);
+    if (await Plan.fromLink()) return;   // the address has a plan in it
     if (Plan.gameReady()) return;   // PLAN was pressed while the files were read
     if (state.rec || Plan.active()) return;   // (or a file dropped)
     // a plan open when the page was last closed: back to it

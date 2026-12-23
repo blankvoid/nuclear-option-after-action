@@ -1,6 +1,6 @@
 # Planning
 
-The short version: **PLAN** (**J**), pick a blank map, **+ PLACE** some units, **+ STEP**, drag them to where they go next, **PRESENT**. A guide in the corner walks you through the first one; **?** → **PLAN** → **SHOW ME HOW** brings it back.
+The short version: **PLAN** (**J**), pick a blank map, **+ PLACE** some units, **+ STEP**, drag them to where they go next, **PRESENT**, then **EXPORT** to share it. A guide in the corner walks you through the first one; **?** → **PLAN** → **SHOW ME HOW** brings it back.
 
 ![A plan at its third step](plan.jpg)
 
@@ -53,7 +53,13 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 
 **Coming back.** Close the page with a plan open and it opens there next time, at the same step. **REPLAY** and **PLAN** at the bottom switch between the recording and the plan you have open, each as you left it; click the lit one to choose another. **O** and **J** bring up the two lists from anywhere.
 
-**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** (or **SHARE → EXPORT THE PLAN TO A FILE**) writes a `.plan.json` to share, and asks who it's for: **BDF**, **PALA**, or the **full plan**. For a side, whatever is kept from them isn't in the file at all, and neither are the enemy's objectives at each step. Before you save, it lists what's hidden from them, which enemy units they'll still see (anything SEEN BY ALL), and the titles and names, which are never hidden, so check they give nothing away. If the plan came from a mission, its name goes in too, and anyone with that mission can look it up. The **full plan** hides nothing: it's for your own copy, or a fellow planner. Open a file with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
+**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** (or **SHARE → EXPORT THE PLAN: A FILE OR A LINK**) writes a `.plan.json` to share, or copies a link, and asks who it's for: **BDF**, **PALA**, or the **full plan**. For a side, whatever is kept from them isn't in the file at all, and neither are the enemy's objectives at each step. Before you do, it lists what's hidden from them, which enemy units they'll still see (anything SEEN BY ALL), and the titles and names, which are never hidden, so check they give nothing away. If the plan came from a mission, its name goes in too, and anyone with that mission can look it up. The **full plan** hides nothing: it's for your own copy, or a fellow planner. Open a file with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
+
+**Links.** In the same panel, **COPY A LINK** puts the plan inside a web address for [the website](https://map.skyeaterstudio.com/), for the side you've chosen. There's no file to host: the plan is the part after the `#`, which browsers don't send to the site. Whoever opens it gets their own copy, and needs the game folder chosen once for the map, as always.
+
+- **Anyone with the link can see the plan**, so make one for each side.
+- **It's the plan as it was when you copied it.** After a change, copy a new one.
+- **Long plans make long links.** The demos come to about 2,000 characters, the most an ordinary Discord message holds; the panel tells you the length. Over that, put it behind a button on a web page, or send the file.
 
 A plan open in two tabs stays the same in both. If plans go missing from `plans/` (a new version of After Action, say), the list shows the ones this browser still has under **NOT IN plans/**, to put back.
 

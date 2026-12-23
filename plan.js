@@ -1175,23 +1175,23 @@
     const n = pickedAll().length, d = Tools.picked().length;
     for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasd', !!d], ['hasany', !!(n || d)]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
   }
-  // A first plan, a line at a time: each ticked off as it's done. Up until it's presented
+  // A first plan, a line at a time: each ticked off as it's done. Up until it's shared
   // once, or shut; SHOW ME HOW in the help brings it back
-  let guideSig = '', shownOff = false;
+  let guideSig = '';
   function guide() {
     const el = $('pl-guide'); if (!el) return;
     const off = app.store.get('planGuided', false);
     if (off) { if (!el.hidden) el.hidden = true; guideSig = ''; return; }
-    const did = [plan.tokens.length > 0, plan.steps.length > 1, plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), shownOff], at = did.indexOf(false), sig = did.join() + placing;
+    const did = [plan.tokens.length > 0, plan.steps.length > 1, plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), app.store.get('planShown', false), false], at = did.indexOf(false), sig = did.join() + placing;
     if (sig === guideSig) return;
     guideSig = sig; el.hidden = false;
-    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends'];
+    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends', 'Press EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK to send, or SAVE THE FILE' : 'SAVE THE FILE')];
     el.innerHTML = '<div class="row"><b>YOUR FIRST PLAN</b><span class="gap"></span><button id="pl-noguide" title="Shut this (? then PLAN brings it back)">×</button></div><ol>' +
-      ['Place a unit', 'Add a step', 'Move it', 'Show it'].map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
+      ['Place a unit', 'Add a step', 'Move it', 'Show it', 'Share it'].map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
     $('pl-noguide').onclick = () => { app.store.set('planGuided', true); guide(); };
   }
   function showGuide() {   // from the help
-    app.store.set('planGuided', false); shownOff = false; guideSig = '';
+    app.store.set('planGuided', false); app.store.set('planShown', false); guideSig = '';
     if (plan) sync(true); else open();
   }
   function mark() {
@@ -1974,7 +1974,6 @@
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
-      shownOff = true;
       cancelAnimationFrame(glide); heading = -1; placing = false; Tools.stop();
       if (!filming || !(app.state.group.length || app.state.follow)) app.select(null);   // (a video keeps the squadron picked for it, and follows it if it was followed)
       if (anyHidden()) rebuild();   // (without what this side isn't to see)
@@ -1984,7 +1983,7 @@
       Opening.stop(); app.map.doubleClickZoom.enable();
       $('plkeys').hidden = true; clearTimeout(endTimer);
       if (back) goBack(500); else stopCam();
-      if (plan.tokens.length && plan.steps.length > 1 && plan.tokens.some((t) => t.keys && Object.keys(t.keys).length)) app.store.set('planGuided', true);   // (the guide's done)
+      if (plan.tokens.length && plan.steps.length > 1 && plan.tokens.some((t) => t.keys && Object.keys(t.keys).length)) app.store.set('planShown', true);   // (the guide goes on to sharing it)
       if (anyHidden()) rebuild();
       sync(true);
     }
@@ -2045,8 +2044,32 @@
   // plan too: EXIT in the panel is what leaves)
   let waiting = false;   // PLAN was pressed before the game's files were read
   function gameReady() {   // they have been, or can't be found: true if the list took over
+    if (linked && Game.ready()) { openLinked(); return true; }
     if (!waiting || $('planpick').hidden) { waiting = false; return false; }
     waiting = false; open(); return true;
+  }
+  // A plan in the page's own address (links.js): opened, once there are maps to draw it on.
+  // True if there was one, whether or not it could be read
+  let linked = null;
+  async function fromLink() {
+    if (!PlanLink.has(location.hash)) return false;
+    try { linked = await PlanLink.read(location.hash); }
+    catch (e) { console.warn('Plan link:', e); noLink('It may have been cut short on its way to you: long links sometimes are. Ask for it again, or for the plan as a file.'); return true; }
+    if (Game.ready()) await openLinked(); else { $('planpick').hidden = true; $('picker').hidden = true; open(); }
+    return true;
+  }
+  async function openLinked() {
+    const p = linked; linked = null; waiting = false;
+    if (!Game.maps()[p.map]) { noLink('It\'s on a map your copy of the game doesn\'t have.'); return; }
+    await readDisk();
+    $('picker').hidden = true;
+    await importPlan(p, p.title, false, true);
+  }
+  function noLink(why) {
+    const el = $('planpick'); app.closeMenus(); history.replaceState(null, '', location.pathname);
+    el.querySelector('.inner').innerHTML = '<h2>THAT PLAN LINK DIDN\'T OPEN</h2><p class="hint">' + esc(why) + '</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>';
+    el.hidden = false; el.onclick = null;
+    $('pp-close').onclick = () => { el.hidden = true; if (!app.state.rec && !app.loading()) app.showPicker(); };
   }
   // The plan that was open when the page was last closed, at its step: false if there wasn't one
   async function resume() {
@@ -2065,10 +2088,10 @@
     const el = $('planpick');
     if (!Game.ready()) {
       waiting = true; el.hidden = false; el.onclick = null;
-      el.querySelector('.inner').innerHTML = '<h2>PLAN</h2>' + (app.loading() ? '<p class="hint">Reading the game\'s maps and missions. This opens by itself when they\'re in: a few seconds, longer the first time.</p><div class="row">' :
-        '<p class="hint">Plans are drawn on the maps from your own copy of the game. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
+      el.querySelector('.inner').innerHTML = '<h2>' + (linked ? esc(linked.title.toUpperCase()) : 'PLAN') + '</h2>' + (app.loading() ? '<p class="hint">Reading the game\'s maps and missions. This opens by itself when they\'re in: a few seconds, longer the first time.</p><div class="row">' :
+        '<p class="hint">' + (linked ? 'This plan opens as soon as there\'s a map to draw it on. ' : '') + 'Plans are drawn on the maps from your own copy of the game. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label>') +
         '<button class="btn" id="pp-close">CLOSE</button></div>';
-      $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (!app.state.rec && !app.loading()) app.showPicker(); };
+      $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (linked) { linked = null; history.replaceState(null, '', location.pathname); } if (!app.state.rec && !app.loading()) app.showPicker(); };
       return;
     }
     const maps = Object.fromEntries(Object.entries(Game.maps()).filter(([, m]) => !/encyclopedia/i.test(m.name || '')));   // (not the game's unit viewer)
@@ -2077,7 +2100,6 @@
     const byMap = new Map();
     for (const m of missions) { const k = mapKey(m.map); if (!byMap.has(k)) byMap.set(k, []); byMap.get(k).push(m); }
     const saved = index();   // (the browser's list at once; the folder's when the server answers)
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     el.querySelector('.inner').innerHTML =
       '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
       '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
@@ -2258,9 +2280,9 @@
     const show = () => {
       const us = who === 'Boscali' ? 'BDF' : 'PALA', them = who === 'Boscali' ? 'PALA' : 'BDF', full = who === '*';
       const out = (x) => !!x.see && x.see !== who, gone = plan.tokens.filter(out).map(unit).concat(lines.filter(out).map(drawn));
-      let h = '<h2>EXPORT THE PLAN</h2><p class="hint">Who is this file for? (' + (full ? 'the full plan hides nothing: for your own copy, or a fellow planner' : 'hides anything marked as seen by ' + them + ' only, or by the planner only') + ')</p><div class="row fors">' +
+      let h = '<h2>EXPORT THE PLAN</h2><p class="hint">Who is this for? (' + (full ? 'the full plan hides nothing: for your own copy, or a fellow planner' : 'hides anything marked as seen by ' + them + ' only, or by the planner only') + ')</p><div class="row fors">' +
         FOR.map(([v, t]) => '<button data-for="' + v + '"' + (v === who ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>';
-      if (full) { if (gone.length) h += part('ITEMS ONLY SOME SHOULD SEE (' + gone.length + ')', names(gone) + '<small>Marked as seen by BDF, PALA or PLANNER ONLY. Whoever opens this file can see them.</small>', true); }
+      if (full) { if (gone.length) h += part('ITEMS ONLY SOME SHOULD SEE (' + gone.length + ')', names(gone) + '<small>Marked as seen by BDF, PALA or PLANNER ONLY. Whoever opens it can see them.</small>', true); }
       else {
         const foe = plan.tokens.filter((t) => !out(t) && t.side !== 'Grey' && t.side !== FACTION[who]).map(unit);
         const said = [plan.title].concat(plan.steps.flatMap((s) => [s.phase, s.title]), lines.filter((L) => !out(L)).map((L) => L.name)).filter(Boolean);
@@ -2268,19 +2290,35 @@
         if (foe.length) h += part(them + ' UNITS ' + us + ' WILL SEE (' + foe.length + ')', names(foe) + '<small>To hide one, pick it on the map and change SEEN BY, under MORE.</small>', true);
         h += part('TITLES AND NAMES ' + us + ' WILL SEE', [...new Set(said)].map(esc).join(' · ') + '<small>These are never hidden, so check that none of them gives ' + them + '\'s plans away.</small>');
       }
-      el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button><button class="btn" data-shut="1">CLOSE</button></div></div>';
+      el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button>' + (PlanLink.can ? '<button class="btn" data-link="1" title="A link with the plan inside it: whoever opens it sees the plan, with no file to send">COPY A LINK</button>' : '') + '<button class="btn" data-shut="1">CLOSE</button></div><p class="hint" id="xp-link"></p></div>';
     };
     el.onclick = (e) => {
-      const b = e.target.closest('[data-for],[data-save],[data-shut]');
+      const b = e.target.closest('[data-for],[data-save],[data-link],[data-shut]');
       if (!b) return;
       if (b.dataset.for) { who = b.dataset.for; show(); return; }
+      if (b.dataset.link) { copyLink(who, FOR.find((f) => f[0] === who)[2]); return; }
       el.hidden = true;
       if (!b.dataset.save || !plan) return;
-      save(true);
+      save(true); shared();
       if (who === '*') saveFile(Object.assign({ app: 'After Action plan' }, plan, { lines: app.store.get(linesKey(plan), []) }), plan.title);
       else saveFile(copyFor(who), plan.title.slice(0, 48) + ' (' + FOR.find((f) => f[0] === who)[2] + ')');
     };
     show(); el.hidden = false;
+  }
+  function shared() { if (app.store.get('planShown', false) && !app.store.get('planGuided', false)) { app.store.set('planGuided', true); guide(); } }   // (the guide's last step)
+  const DISCORD = 2000;   // the most characters in a message there
+  async function copyLink(who, name) {
+    if (!plan) return;
+    save(true);
+    const say = (t) => { const el = $('xp-link'); if (el) el.textContent = t; };
+    let link;
+    try { link = await PlanLink.pack(who === '*' ? Object.assign({}, plan, { lines: app.store.get(linesKey(plan), []) }) : copyFor(who)); }
+    catch (e) { console.warn('Plan link:', e); say('Couldn\'t make a link: save the file instead.'); return; }
+    try { await navigator.clipboard.writeText(link); } catch (e) { prompt('Copy this link:', link); }
+    shared();
+    say('Link copied' + (name ? ', for ' + name : ', with everything in it') + ': ' + link.length.toLocaleString() + ' characters. ' +
+      (link.length > DISCORD ? 'That\'s too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '): put it behind a button or a word on a web page, or send the file. ' : '') +
+      'Anyone who has it can open the plan, as it is now: after a change, copy a new one.');
   }
   async function importFile(f) {
     let p;
@@ -2324,11 +2362,15 @@
     app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) { changed(); toDisk(); } };
     readDisk();
     addEventListener('storage', heard);
+    addEventListener('hashchange', () => { if (!app.loading()) fromLink(); });   // (a link pasted into a page that's already open)
     for (const k of app.store.names()) if (k.startsWith('lines.plan:') && !app.store.get('plan.' + k.slice(11), null)) app.store.del(k);   // (the drawings of plans long deleted)
     if (index().length > 1 && app.store.get('planGuided', null) === null) app.store.set('planGuided', true);   // (planned before: no need of the guide)
     addEventListener('pagehide', () => { if (plan) flush(true); if (plan) app.store.set('lastPlan', { id: plan.id, step: cur() }); });
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
+    if (PlanLink.has(location.hash)) {   // come by a plan link: the maps are read first, so say what's going on
+      pick.querySelector('.inner').innerHTML = '<h2>OPENING A PLAN…</h2><p class="hint">Getting the maps ready: a few seconds, longer the first time.</p>'; pick.hidden = false;
+    }
     const pan = document.createElement('div'); pan.id = 'planpanel'; pan.hidden = true;
     document.body.appendChild(pan);
     const crd = document.createElement('div'); crd.id = 'plcard'; crd.className = 'panel'; crd.hidden = true;
@@ -2345,7 +2387,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

@@ -42,6 +42,7 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 - **Click, Space or →** for the next step. Units fly to where they're going.
 - **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
 - **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. **EXPORT** can save a file for one side, with the other side's things left out of it.
+- **Send it as a link.** **EXPORT** → **COPY A LINK** puts the whole plan inside a web address: whoever opens it goes straight to your plan. Fine for most plans; a big one can be too long for a Discord message, so send the file.
 - **Record it** from **SHARE**: let it play by itself, or step through at your own pace.
 
 **[The planning guide](docs/PLANNING.md)** has the rest.
