@@ -106,7 +106,7 @@ The repo holds no game files, so it's safe to share or host: everyone reads thei
 | `server.py` | Serves the page; lists recordings and custom missions |
 | `acmi.js` | Reads Tacview recordings |
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
-| `wire.js`, `looks.js` | Draw the ground, grid and targets; the looks |
+| `wire.js`, `lines.js`, `looks.js` | Draw the ground, grid and targets; its lines on the graphics card; the looks |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
 | `opening.js` | How a briefing opens in each look |

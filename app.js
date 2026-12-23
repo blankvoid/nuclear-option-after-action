@@ -221,9 +221,19 @@
   // made here on request (nothing is fetched). PICTURE lies over it; in the other modes
   // it's unseen, there so the camera knows where the raised ground is.
   let draped = false;
+  function setTerrain(source) {
+    map.setTerrain({ source, exaggeration: heightE() });
+    // What's under the pointer, MapLibre finds by drawing the ground once more and asking
+    // the graphics card what's there: that waits for the card, 11 ms on every move of the
+    // mouse while the map's moving. The heights are here, so it's worked out from them
+    if (map.terrain) map.terrain.pointCoordinate = (p) => {
+      const q = relief && terrainMap ? Wire.under(map, relief, terrainMap, p.x, p.y, heightE()) : null;
+      return q && new maplibregl.MercatorCoordinate(q[0], q[1], q[2]);
+    };
+  }
   maplibregl.addProtocol('aar-dem', async (params) => {
     const [z, x, y] = params.url.split('/').slice(-3).map(Number);
-    const S = 256, can = new OffscreenCanvas(S, S), c2 = can.getContext('2d'), img = c2.createImageData(S, S);
+    const S = 256, img = new ImageData(S, S);
     const n = Math.pow(2, z);
     for (let j = 0; j < S; j++) {
       const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + 0.5) / S) / n))) * 180 / Math.PI;
@@ -234,8 +244,7 @@
         img.data[k] = Math.floor(v / 256); img.data[k + 1] = Math.floor(v) % 256; img.data[k + 2] = Math.floor((v % 1) * 256); img.data[k + 3] = 255;
       }
     }
-    c2.putImageData(img, 0, 0);
-    return { data: await (await can.convertToBlob({ type: 'image/png' })).arrayBuffer() };
+    return { data: await createImageBitmap(img) };
   });
   function drape() {
     // In every mode, not only PICTURE: MapLibre then knows the raised ground, so a zoom at
@@ -253,7 +262,7 @@
     if (!map.getSource(id)) {
       map.addSource(id, { type: 'raster-dem', tiles: ['aar-dem://' + terrainMap.key + '/{z}/{x}/{y}'], tileSize: 256, encoding: 'terrarium', maxzoom: 13 });
     }
-    map.setTerrain({ source: id, exaggeration: heightE() });
+    setTerrain(id);
     if (map.setCenterClampedToGround) map.setCenterClampedToGround(true);   // its own ground is real here
     draped = true;
   }
@@ -288,7 +297,7 @@
         const g = f.getContext('2d');
         g.fillStyle = look.ui.bg; g.fillRect(0, 0, f.width, f.height);   // the map's own is see-through
         g.drawImage(map.getCanvas(), 0, 0, f.width, f.height);
-        g.drawImage($('groundcv'), 0, 0, f.width, f.height);
+        for (const c of [Lines.canvas, gcv]) g.drawImage(c, 0, 0, f.width, f.height);
         g.drawImage(cv, 0, 0, f.width, f.height);
         f.style.transition = 'none'; f.style.opacity = 1;
         void f.offsetWidth;
@@ -350,7 +359,7 @@
   }
   // Heights as drawn: laid flat in a flat look, so all sits right over where it is
   function heightE() { return look.flat ? 0 : state.exag; }
-  function setTerrainHeight() { if (draped) map.setTerrain({ source: 'dem-' + terrainMap.key, exaggeration: heightE() }); }
+  function setTerrainHeight() { if (draped) setTerrain('dem-' + terrainMap.key); }
   function cycleExag() {
     const E = [1, 2, 4];
     state.exag = E[(E.indexOf(state.exag) + 1) % E.length];
@@ -378,7 +387,7 @@
   function drawGround(now = performance.now()) {
     if (Opening.on()) {   // a briefing opening: it draws the ground, its own way
       groundSig = '';
-      gctx.setTransform(dpr, 0, 0, dpr, 0, 0); gctx.clearRect(0, 0, innerWidth, innerHeight);
+      Lines.clear(); gctx.setTransform(dpr, 0, 0, dpr, 0, 0); gctx.clearRect(0, 0, innerWidth, innerHeight);
       Opening.ground(gctx); return;
     }
     // The camera turns about the raised ground under the middle of the screen, not sea
@@ -403,14 +412,16 @@
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gctx.clearRect(0, 0, innerWidth, innerHeight);
-    if (!terrainMap) return;
-    const r = wireDraw(gctx);
+    if (!terrainMap) { Lines.clear(); return; }
+    const r = wireDraw(gctx, { whole: !!film });   // (a video doesn't wait for detail to come in)
+    if (r.more) { groundSig = ''; awake = Math.max(awake, now + 100); }
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
     markKey(step);
   }
 
-  function wireDraw(g) { return Wire.draw(g, map, relief, terrainMap, look, { mode: state.ground, exag: heightE(), font: typeSize(look.label), big, draped, gridLabels: state.gridLabels }); }
+  Lines.back = () => { groundSig = ''; };
+  function wireDraw(g, how) { return Wire.draw(g, map, relief, terrainMap, look, Object.assign({ mode: state.ground, exag: heightE(), font: typeSize(look.label), big, draped, gridLabels: state.gridLabels }, how)); }
 
   // The contours' key, in the 2D looks, where they're drawn for reading: what the thin
   // and the thick lines are, at the interval in use
@@ -468,7 +479,7 @@
   const typeSize = (font) => (big === 1 ? font : font.replace(/([\d.]+)px/, (m, n) => (n * big).toFixed(1) + 'px'));
   function resize() {
     dpr = window.devicePixelRatio || 1;
-    for (const c of [cv, $('groundcv')]) {
+    for (const c of [cv, Lines.canvas, gcv]) {
       c.width = innerWidth * dpr; c.height = innerHeight * dpr;
       c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
     }
@@ -622,6 +633,21 @@
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
     const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
     Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
+    // Buildings never move and are only faint dots (there are more than a thousand of them
+    // on Inverno): drawn solid on the empty canvas, then all thinned at once, so where they
+    // crowd they don't add up
+    const dots = new Map(), dot = (o) => o.kind === 'building' && o !== state.selected && !o.planTok;   // (a picked one, or a plan's, is drawn in full)
+    for (const o of live) {
+      if (!dot(o) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t) || t < o.t0 || t > o.t1) continue;
+      const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n], q = P(lon, lat, raised ? gh(lon, lat) * E : 0);
+      if (!q[2]) continue;
+      if (q[0] > -3 && q[0] < innerWidth + 3 && q[1] > -3 && q[1] < innerHeight + 3) { const col = sideColor(o), l = dots.get(col); if (l) l.push(q); else dots.set(col, [q]); }
+      shown.push({ o, x: q[0], y: q[1] });
+    }
+    if (dots.size) {
+      for (const [col, l] of dots) { ctx.fillStyle = col; for (const q of l) ctx.fillRect(q[0] - 1.5, q[1] - 1.5, 3, 3); }
+      ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalCompositeOperation = 'source-over';
+    }
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)
@@ -650,28 +676,10 @@
     }
 
     const order = state.selected && live.includes(state.selected) ? live.filter((o) => o !== state.selected).concat(state.selected) : live;   // the picked one on top
-    // Buildings never move and are only faint dots: one path for the lot, no state
-    // to work out (there are more than a thousand of them on Inverno)
-    const dots = new Map();
     const labels = [];
     for (const o of order) {
       if (Opening.hides(o)) continue;
-      if (o.kind === 'building' && o !== state.selected && !o.planTok) {   // (a picked one, or a plan's, is drawn in full)
-        if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
-        if (t < o.t0 || t > o.t1) continue;
-        const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n];
-        const q = P(lon, lat, raised ? gh(lon, lat) * E : 0);
-        if (!q[2]) continue;
-        if (q[0] > -3 && q[0] < innerWidth + 3 && q[1] > -3 && q[1] < innerHeight + 3) {
-          const col = sideColor(o);
-          let path = dots.get(col);
-          if (!path) dots.set(col, path = new Path2D());
-          path.rect(q[0] - 1.5, q[1] - 1.5, 3, 3);
-        }
-        shown.push({ o, x: q[0], y: q[1] });
-        continue;
-      }
-      if (o.kind === 'marker') continue;
+      if (dot(o) || o.kind === 'marker') continue;
       if (WEAPON.has(o.kind) && !state.weapons) continue;
       if (o.destroyedAt !== null && o.destroyedAt <= t && !WEAPON.has(o.kind)) continue;
       const s = ACMI.stateAt(o, t);
@@ -754,20 +762,22 @@
       }
       const x = tp[0], y = tp[1];
       const rot = (s.hdg - bearing) * Math.PI / 180;
-      // first a dark edge in the screen's own colour, so the unit stands off whatever
+      // a ground unit is stamped; anything else (or a picked one) drawn: first a dark edge in the screen's own colour, so the unit stands off whatever
       // lines run behind it; then the unit itself
-      if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
-        edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 * big + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
-        if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
-        edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
+      if (o.kind !== 'ground' || picked || grouped || !groundUnit(x, y, rot, col)) {
+        if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
+          edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 * big + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
+          if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
+          edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
+        }
+        ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * big;
+        if (picked || grouped) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(picked ? 8 : 10, look.glow || 0); }
+        else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
+        if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
+        else if (o.kind === 'shell') { ctx.globalAlpha = 0.7; ctx.fillRect(x - 1, y - 1, 2, 2); ctx.globalAlpha = 1; }
+        else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
+        ctx.shadowBlur = 0;
       }
-      ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * big;
-      if (picked || grouped) { ctx.shadowColor = col; ctx.shadowBlur = Math.max(picked ? 8 : 10, look.glow || 0); }
-      else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
-      if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
-      else if (o.kind === 'shell') { ctx.globalAlpha = 0.7; ctx.fillRect(x - 1, y - 1, 2, 2); ctx.globalAlpha = 1; }
-      else if (o.kind !== 'ground' || picked || grouped || !groundUnit(x, y, rot, col)) icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
-      ctx.shadowBlur = 0;
       if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
         const m = k * big;
         ctx.font = '700 ' + Math.round(13 * m) + 'px Rajdhani, sans-serif'; ctx.textAlign = 'center';
@@ -813,15 +823,10 @@
       shown.push({ o, x, y });
     }
 
-    ctx.globalAlpha = 0.3;
-    for (const [col, path] of dots) { ctx.fillStyle = col; ctx.fill(path); }
-    ctx.globalAlpha = 1;
-
     // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
     // Missiles get a fainter one to their target.
     if (state.locks) {
       const where = new Map(shown.map((s) => [s.o.id, s]));
-      ctx.setLineDash([4, 5]); ctx.lineWidth = 1;
       for (const s of shown) {
         const o = s.o;
         const isWeapon = o.kind === 'missile' || o.kind === 'bomb';
@@ -830,11 +835,10 @@
         if (!isWeapon && mode !== null && !(+mode > 0)) continue;
         const tgt = where.get(ACMI.valueAt(o, 'LockedTarget', t));
         if (!tgt || tgt.o === o) continue;
-        ctx.strokeStyle = sideColor(o);
         ctx.globalAlpha = isWeapon ? 0.25 : (o === state.selected || tgt.o === state.selected ? 0.8 : 0.35);
-        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
+        dashes(s.x, s.y, tgt.x, tgt.y, sideColor(o));
       }
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1;
     }
     Opening.arrive(ctx);
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
@@ -1016,25 +1020,65 @@
     ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
   }
 
-  // A ground unit as icon() draws it, for the hundreds there can be: its two shades as
-  // the one colour they come to, its square and barrel in one stroke. False when the
-  // colour isn't one it can mix (icon() draws it then)
-  const shades = new Map();
-  function groundUnit(x, y, rot, col) {
-    const key = col + COLOR.bg;
-    let f = shades.get(key);
-    if (f === undefined) {
-      const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null), a = hex(COLOR.bg), b = hex(col);
-      f = a && b ? 'rgba(' + a.map((v, i) => Math.round((v * 0.42 + b[i] * 0.3) / 0.72)).join() + ',0.72)' : null;   // (0.6 of the screen's, then 0.3 of its own over it)
-      shades.set(key, f);
+  // A dashed line a pixel wide, 4 on and 5 off, laid down from a strip of dashes and only
+  // where it's on the screen: a dozen long ones drawn as dashes took longer than all the
+  // units together
+  const DASHES = 576, strips = new Map();   // (a whole number of dashes)
+  function dashes(x0, y0, x1, y1, col) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    let f0 = 0, f1 = 1;
+    for (const [d, a, max] of [[dx, x0, innerWidth], [dy, y0, innerHeight]]) {   // the share of it on the screen
+      if (!d) { if (a < 0 || a > max) return; continue; }
+      const p = -a / d, q = (max - a) / d;
+      f0 = Math.max(f0, Math.min(p, q)); f1 = Math.min(f1, Math.max(p, q));
     }
-    if (!f) return false;
-    const c = Math.cos(rot) * 5 * big, s = Math.sin(rot) * 5 * big;
-    ctx.beginPath();
-    ctx.moveTo(x - c + s, y - s - c); ctx.lineTo(x + c + s, y + s - c); ctx.lineTo(x + c - s, y + s + c); ctx.lineTo(x - c - s, y - s + c); ctx.closePath();
-    ctx.fillStyle = f; ctx.fill();
-    ctx.moveTo(x + s, y - c); ctx.lineTo(x + 2 * s, y - 2 * c);
-    ctx.stroke();
+    if (len < 1 || f0 >= f1) return;
+    const key = col + dpr;
+    let im = strips.get(key);
+    if (!im) {
+      if (strips.size > 40) strips.clear();
+      strips.set(key, im = document.createElement('canvas')); im.width = Math.ceil(DASHES * dpr); im.height = Math.ceil(3 * dpr);
+      const g = im.getContext('2d'); g.scale(im.width / DASHES, im.height / 3); g.fillStyle = col;
+      for (let x = 0; x < DASHES; x += 9) g.fillRect(x, 1, 4, 1);
+    }
+    const c = dx / len * dpr, s = dy / len * dpr, end = f1 * len;
+    ctx.setTransform(c, s, -s, c, x0 * dpr, y0 * dpr);
+    for (let at = Math.floor(f0 * len / DASHES) * DASHES; at < end; at += DASHES) { const w = Math.min(DASHES, end - at); ctx.drawImage(im, 0, 0, w / DASHES * im.width, im.height, at, -1.5, w, 3); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // A ground unit as icon() draws it, for the hundreds there can be: drawn once a colour
+  // (twice the size, so it's clean at any turn), then stamped, which the browser does many
+  // times faster than drawing each. False when the colour isn't one it can mix (icon()
+  // draws it then)
+  const stamps = new Map(), STAMP = 28;   // its square of the page, the unit in the middle
+  function stamp(col) {
+    const key = [col, COLOR.bg, big, dpr, !!look.edge].join('|');
+    let c = stamps.get(key);
+    if (c !== undefined) return c;
+    if (stamps.size > 60) stamps.clear();
+    const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null), a = hex(COLOR.bg), b = hex(col);
+    c = null;
+    if (a && b) {
+      const size = STAMP * big, g = (c = document.createElement('canvas')).getContext('2d');
+      c.width = c.height = Math.ceil(size * dpr * 2);
+      g.scale(c.width / STAMP, c.height / STAMP); g.translate(STAMP / 2, STAMP / 2);
+      const shape = () => { g.beginPath(); g.rect(-5, -5, 10, 10); g.moveTo(0, -5); g.lineTo(0, -10); g.stroke(); };
+      if (look.edge) { g.strokeStyle = COLOR.bg; g.lineWidth = 1.5 + 3 / big; g.lineJoin = 'round'; g.globalAlpha = 0.8; shape(); g.globalAlpha = 1; g.lineJoin = 'miter'; }
+      g.fillStyle = 'rgba(' + a.map((v, i) => Math.round((v * 0.42 + b[i] * 0.3) / 0.72)).join() + ',0.72)';   // (0.6 of the screen's, then 0.3 of its own over it)
+      g.fillRect(-5, -5, 10, 10);
+      g.strokeStyle = col; g.lineWidth = 1.5; shape();
+    }
+    stamps.set(key, c);
+    return c;
+  }
+  function groundUnit(x, y, rot, col) {
+    const im = stamp(col);
+    if (!im) return false;
+    const c = Math.cos(rot) * dpr, s = Math.sin(rot) * dpr, h = STAMP * big / 2;
+    ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
+    ctx.drawImage(im, -h, -h, h * 2, h * 2);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return true;
   }
 
@@ -1653,7 +1697,7 @@
   function compose(g, W, H) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.fillStyle = look.ui.bg; g.fillRect(0, 0, W, H);
-    for (const c of [shotMap, gcv, cv]) if (c && c.width) g.drawImage(c, 0, 0, W, H);
+    for (const c of [shotMap, Lines.canvas, gcv, cv]) if (c && c.width) g.drawImage(c, 0, 0, W, H);
     if (look.fx.bloom && bcv.width > 1) {
       g.save(); g.filter = 'blur(' + (5 * W / innerWidth) + 'px) brightness(1.6)'; g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, look.fx.bloom);
       g.drawImage(bcv, 0, 0, W, H); g.restore();
@@ -2525,7 +2569,7 @@
   // How a briefing opens (opening.js)
   Opening.init({ big: () => big,
     map, state, look: () => look, relief: () => relief, terrain: () => terrainMap, dpr: () => dpr, E: heightE, P: () => Wire.projector(map), colour: sideColor,
-    drawGround: (g) => { g.setTransform(dpr, 0, 0, dpr, 0, 0); if (terrainMap) wireDraw(g); },
+    drawGround: (g) => { g.setTransform(dpr, 0, 0, dpr, 0, 0); if (terrainMap) wireDraw(g, { whole: true, onto: true }); },
     redraw: () => { groundSig = ''; awake = performance.now() + 500; },
     units: () => (state.rec ? state.rec.liveAt(state.t) : []).filter((o) => o.kind !== 'marker').map((o) => {   // each with its height as drawn, and the ground's under it (as in draw())
       const s = ACMI.stateAt(o, state.t), up = FLYING.has(o.kind), g = relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, s ? s.lon : 0, s ? s.lat : 0)) : 0;

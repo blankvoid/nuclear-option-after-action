@@ -10,8 +10,9 @@
  *   contour  raised contour lines, every 10 to 500 m by what's in view, each fifth heavier
  *   picture  faint contours over the map picture (draped over the heights when MapLibre can)
  * and in every one the game's own map grid, lettered and numbered as the game does it.
+ * The lines are the graphics card's (lines.js); the writing and the marks, a canvas's over them.
  *
- * window.Wire = { projector(map), heightAt(R, m, lon, lat), draw(ctx, map, R, m, look, opt) }
+ * window.Wire = { projector(map), heightAt(R, m, lon, lat), under(map, R, m, x, y, E), draw(ctx, map, R, m, look, opt) }
  */
 (function () {
   'use strict';
@@ -47,6 +48,32 @@
     const fc = Math.max(0, Math.min(1, c - c0)), fr = Math.max(0, Math.min(1, r - r0)), H = R.heights, i = r0 * R.w + c0;
     const a = H[i] + (H[i + 1] - H[i]) * fc, b = H[i + R.w] + (H[i + R.w + 1] - H[i + R.w]) * fc;
     return a + (b - a) * fr;
+  }
+
+  // The ground under a point of the screen, heights drawn E times as tall: [x, y, metres up]
+  // (x and y as shares of the world's width), or null for the sky. Every point seen there is
+  // on one line in space, straight in height; it's followed down until it's under the ground
+  function under(map, R, m, px, py, E) {
+    const T = map.transform, M = T && T._pixelMatrix3D, ws = T && T.worldSize;
+    if (!M || !ws) return null;
+    const a = M[0] - px * M[3], b = M[4] - px * M[7], c = M[1] - py * M[3], d = M[5] - py * M[7], det = a * d - b * c;
+    const at = (z) => {
+      const e = px * (M[11] * z + M[15]) - M[8] * z - M[12], f = py * (M[11] * z + M[15]) - M[9] * z - M[13];
+      const x = (e * d - b * f) / det, y = (a * f - c * e) / det;
+      return [x, y, z, M[3] * x + M[7] * y + M[11] * z + M[15]];
+    };
+    const end = at(0);
+    if (!det || !(end[3] > 0)) return null;   // over the horizon
+    let top = at(Math.max(1, R.hi) * E);
+    if (top[3] <= 0) { const f = end[3] / (end[3] - top[3]) * 0.999; top = at(top[2] * f); }   // (from the camera itself, when it's lower than the highest ground)
+    const lonAt = (x) => x / ws * 360 - 180, latAt = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / ws))) * 180 / Math.PI;
+    const p = (f) => { const z = top[2] * (1 - f), x = top[0] + (end[0] - top[0]) * f, y = top[1] + (end[1] - top[1]) * f; return [x, y, z, z - Math.max(0, heightAt(R, m, lonAt(x), latAt(y))) * E]; };
+    const cell = ws * m.size[0] / R.w / DEG / 360, n = Math.max(1, Math.min(600, Math.ceil(Math.hypot(end[0] - top[0], end[1] - top[1]) / cell)));
+    let lo = 0, hi = 1;
+    for (let i = 1; i <= n; i++) if (p(i / n)[3] <= 0) { lo = (i - 1) / n; hi = i / n; break; }
+    for (let i = 0; i < 12; i++) { const f = (lo + hi) / 2; if (p(f)[3] <= 0) hi = f; else lo = f; }
+    const q = p(hi);
+    return [q[0] / ws, q[1] / ws, q[2]];
   }
 
   // The grid's heights eased a little, for contours: bins of mesh vertices are noisy
@@ -88,7 +115,7 @@
     const cs = [], rs = [];
     for (let c = c0 - (c0 % step); c <= c1; c += step) cs.push(c);
     for (let r = r0 - (r0 % step); r <= r1; r += step) rs.push(r);
-    return { cs, rs, step };
+    return { cs, rs, step, c0, c1, r0, r1 };
   }
   // A grid point is the middle of its cell (the heights are the mean of the ground in
   // each of w × h cells), as heightAt reads them and as the map picture lies
@@ -114,7 +141,7 @@
   // step between the grid points used, the middle of the screen in grid points, and
   // `near`, half the diagonal of the screen as it would be looking straight down.
   function detail(map, R, m, most) {
-    const W = map.getCanvas().clientWidth || innerWidth, H = map.getCanvas().clientHeight || innerHeight;
+    const W = innerWidth, H = innerHeight;
     const ws = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
     const mpp = DEG * 360 / ws, cell = m.size[0] / R.w;   // metres to a pixel, to a grid point
     const near = 0.5 * Math.hypot(W, H) * mpp / cell;
@@ -127,8 +154,9 @@
   // Marching squares over what's in view. Each level's lines sit at that height when
   // raised. Returns the interval used, or 0 when there's no land in view.
   // Contour lines are the same whichever way you look at them: they're traced once, in
-  // blocks of the height grid, and kept (as grid positions and heights), so moving the
-  // camera only has to project them. A block is BLOCK points of the given step across.
+  // blocks of the height grid, and kept (as grid positions and heights). The graphics card
+  // has them from then on (lines.js), so moving the camera only sends the camera. A block
+  // is BLOCK points of the given step across.
   const BLOCK = 32, traced = new WeakMap();
   function block(R, S, step, I, coast, bi, bj, m) {
     let cache = traced.get(R);
@@ -161,92 +189,151 @@
         }
       }
     }
-    // c1, r1, c2, r2, level, kind as above, then each end where the map's projection puts
-    // it (as a share of the world's width): the ground doesn't move, so that's worked out
-    // once here, and each frame only has the camera's matrix to apply
-    const kx = m.size[0] / R.w / DEG, ox = lonOf(R, m, 0), ky = -m.size[1] / R.h / DEG, oy = latOf(R, m, 0);
-    out = new Float64Array(seg.length / 6 * 10);
-    for (let q = 0, o = 0; q < seg.length; q += 6, o += 10) {
-      for (let k = 0; k < 6; k++) out[o + k] = seg[q + k];
-      out[o + 6] = mercU(ox + seg[q] * kx); out[o + 7] = mercV(oy + seg[q + 1] * ky);
-      out[o + 8] = mercU(ox + seg[q + 2] * kx); out[o + 9] = mercV(oy + seg[q + 3] * ky);
-    }
+    out = new Float64Array(seg);
     if (cache.size > 3000) cache.clear();   // a few hundred MB never: start again past this
     cache.set(key, out);
     return out;
   }
 
+  // Where things are for lines.js: U and V, shares of the world's width from the map's middle
+  const U = (lon) => lon / 360, V = (lat) => mercV(lat) - 0.5;
+  // What's made for the graphics card, kept with the ground it's of
+  const sets = new WeakMap();
+  function keep(of, key, make) {
+    let cache = sets.get(of);
+    if (!cache) { cache = new Map(); sets.set(of, cache); }
+    let s = cache.get(key);
+    if (!s) { if (cache.size > 6000) cache.clear(); cache.set(key, s = make()); }
+    return s;
+  }
+  const kept = (of, key) => { const c = sets.get(of); return !!c && c.has(key); };
+
+  // A block's contours; and the pieces of its heavy ones, to write heights along
+  const contourKey = (step, I, bi, bj) => 'c|' + step + '|' + I + '|' + bi + '|' + bj;
+  function contourSet(R, S, step, I, bi, bj, m) {
+    return keep(R, contourKey(step, I, bi, bj), () => {
+      const seg = block(R, S, step, I, false, bi, bj, m), n = seg.length / 6, out = new Float32Array(n * 8), heavy = [];
+      for (let q = 0, o = 0; q < seg.length; q += 6, o += 8) {
+        out[o] = U(lonOf(R, m, seg[q])); out[o + 1] = V(latOf(R, m, seg[q + 1])); out[o + 3] = U(lonOf(R, m, seg[q + 2])); out[o + 4] = V(latOf(R, m, seg[q + 3]));
+        out[o + 2] = out[o + 5] = seg[q + 4]; out[o + 6] = seg[q + 5];
+        if (seg[q + 5] === 1) heavy.push(seg[q], seg[q + 1], seg[q + 2], seg[q + 3], seg[q + 4]);
+      }
+      traced.get(R).delete(step + '|' + I + '|0|' + bi + '|' + bj);   // (kept here now)
+      const s = Lines.set(out); s.heavy = heavy;
+      return s;
+    });
+  }
+  // A block of the wireframe: its lines (kinds 0 to 3, brighter the higher they run; none
+  // over the sea), then, after the split, the coast, where the ground crosses sea level
+  const MESH = 32, meshKey = (step, bi, bj) => 'm|' + step + '|' + bi + '|' + bj;
+  function meshSet(R, step, bi, bj, m) {
+    return keep(R, meshKey(step, bi, bj), () => {
+      const mesh = [], coast = [], H = R.heights, span = Math.max(1, R.hi), n = MESH + 1, c0 = bi * MESH * step, r0 = bj * MESH * step;
+      const u = [], v = [];
+      for (let i = 0; i < n; i++) { u.push(U(lonOf(R, m, c0 + i * step))); v.push(V(latOf(R, m, r0 + i * step))); }
+      const has = (i, j) => c0 + i * step < R.w && r0 + j * step < R.h, h = (i, j) => H[(r0 + j * step) * R.w + c0 + i * step];
+      const seg = (i, j, i2, j2) => {
+        if (!has(i2, j2)) return;
+        const a = h(i, j), b = h(i2, j2);
+        if (a <= 0 && b <= 0) return;
+        mesh.push(u[i], v[j], Math.max(0, a), u[i2], v[j2], Math.max(0, b), Math.min(3, Math.floor(Math.max(0, (a + b) / 2) / span * 4 * 1.3)), 0);
+      };
+      const edge = (i, j, i2, j2, pts) => {
+        const a = h(i, j), b = h(i2, j2);
+        if ((a > 0) === (b > 0)) return;
+        const t = a / (a - b);
+        pts.push(u[i] + (u[i2] - u[i]) * t, v[j] + (v[j2] - v[j]) * t, Math.max(0, a) + (Math.max(0, b) - Math.max(0, a)) * t);
+      };
+      for (let j = 0; j < MESH; j++) for (let i = 0; i < MESH; i++) {
+        if (!has(i, j)) continue;
+        seg(i, j, i + 1, j); seg(i, j, i, j + 1);
+        if (!has(i + 1, j + 1)) continue;
+        const p = [];
+        edge(i, j, i + 1, j, p); edge(i + 1, j, i + 1, j + 1, p); edge(i + 1, j + 1, i, j + 1, p); edge(i, j + 1, i, j, p);
+        for (let q = 0; q + 5 < p.length; q += 6) coast.push(p[q], p[q + 1], p[q + 2], p[q + 3], p[q + 4], p[q + 5], 0, 0);
+      }
+      const split = mesh.length / 8;
+      for (let q = 0; q < coast.length; q++) mesh.push(coast[q]);
+      return Lines.set(mesh, split);
+    });
+  }
+
+  // New detail (a zoom in past a step, a jump elsewhere) takes a while to make: it's done
+  // a few milliseconds a frame, and the detail there was stays up until it's all there.
+  // `want`: { blocks: [[key, make]], ... }; `was`: what was drawn last. Returns what to draw
+  const MOMENT = 5;
+  let began = 0;   // when this frame's started: all its parts share the moment
+  let more = false;   // there's some still to make: draw again soon
+  function making(R, want, was, whole) {
+    let short = false;
+    for (const [key, make] of want.blocks()) {
+      if (kept(R, key)) continue;
+      if (!whole && performance.now() - began > MOMENT) { short = true; break; }
+      make();
+    }
+    if (!short) return want;
+    more = true;
+    return was && was.R === R && was.sig !== want.sig ? was : want;
+  }
+
   // Close to the middle of the screen at the zoom's own detail; further out (only seen
   // when tilted) half of it, then a quarter, and none past RINGS' last.
   const RINGS = [1.5, 3, 6];   // in `near`s
-  function contours(ctx, map, R, m, P, look, raised, E, faint, coast) {
-    const D = detail(map, R, m, 240), S = smooth(R);
-    const { step, near, cc, cr } = D;
+  let lastC = null;
+  function contours(ctx, map, R, m, P, look, raised, E, faint, whole) {
+    const D = detail(map, R, m, 240), S = smooth(R), { near, cc, cr } = D;
     // the interval, from the land within `near` of the middle: the same however you turn
     const land = [], k = Math.max(1, Math.round(near / 30));
     for (let r = Math.max(0, Math.floor(cr - near)); r <= Math.min(R.h - 1, cr + near); r += k)
       for (let c = Math.max(0, Math.floor(cc - near)); c <= Math.min(R.w - 1, cc + near); c += k) { const v = S[r * R.w + c]; if (v > 0) land.push(v); }
-    const I = interval(land);
-    if (!I) return 0;
+    const I0 = interval(land);
+    if (!I0) return 0;
     // what's on screen, as a box of grid points
     const b = map.getBounds();
     const toC = (lon) => (lon * DEG + m.size[0] / 2) / m.size[0] * R.w - 0.5;   // (each grid point the middle of its cell: see heightAt)
     const toR = (lat) => (m.size[1] / 2 - lat * DEG) / m.size[1] * R.h - 0.5;
-    const W = ctx.canvas.clientWidth || innerWidth, H = ctx.canvas.clientHeight || innerHeight;
-    const off = (a, b2) => (a[0] < 0 && b2[0] < 0) || (a[1] < 0 && b2[1] < 0) || (a[0] > W && b2[0] > W) || (a[1] > H && b2[1] > H);
-    const thin = new Path2D(), heavy = new Path2D(), shore = new Path2D(), paths = [thin, heavy, shore];
-    // In the 2D looks the contours are for reading, not dressing: stronger, the index
-    // lines (every fifth) thicker and labelled with their height. One label to a patch of
+    // the blocks in view for a step and an interval, ring by ring
+    const plan = (step, I) => {
+      const rings = RINGS.map((far, L) => {
+        const st = step << L, span = BLOCK * st, rOut = far * near, out = [];
+        const c0 = Math.max(0, toC(b.getWest()), cc - rOut), c1 = Math.min(R.w - 1, toC(b.getEast()), cc + rOut);
+        const r0 = Math.max(0, toR(b.getNorth()), cr - rOut), r1 = Math.min(R.h - 1, toR(b.getSouth()), cr + rOut);
+        if (c1 > c0 && r1 > r0) for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) out.push([st, bi, bj]);
+        return out;
+      });
+      return { R, sig: step + '|' + I, step, I, rings, blocks: () => rings.flat().map(([st, bi, bj]) => [contourKey(st, I, bi, bj), () => contourSet(R, S, st, I, bi, bj, m)]) };
+    };
+    const want = plan(D.step, I0), use = making(R, want, lastC && plan(lastC.step, lastC.I), whole && 1);
+    lastC = use === want ? { step: want.step, I: want.I } : lastC;
+    const { I, rings } = use;
+    const tool = !!look.flat, gd = groundDim(look);
+    // The thin ones one pixel of the screen; every fifth brighter. In the 2D looks the
+    // contours are for reading, not dressing: stronger, and every fifth wider
+    const kinds = tool ? [[(faint ? 0.45 : 0.55) * gd, 1], [faint ? 0.9 : 1, 2]] : [[(faint ? 0.28 : 0.42) * gd, 1], [(faint ? 0.6 : 0.9) * gd, 1]];
+    const cell = m.size[0] / R.w / DEG / 360, cu = U(lonOf(R, m, cc)), cv = V(latOf(R, m, cr)), sq = (x) => x * x * cell * cell;
+    rings.forEach((list, L) => {   // (each piece in exactly one ring, by where its middle is)
+      const ring = [cu, cv, L ? sq(RINGS[L - 1] * near) : -1, sq(RINGS[L] * near)];
+      for (const [st, bi, bj] of list) if (kept(R, contourKey(st, I, bi, bj))) Lines.draw(0, contourSet(R, S, st, I, bi, bj, m), { kinds, ring });
+    });
+    // In the 2D looks every fifth is labelled with its height. One label to a patch of
     // ground about 220 px across, the patches fixed to the ground (a power of two of grid
     // points), so the labels hold still as the map moves
-    const tool = !!look.flat, labels = tool ? new Map() : null;
+    if (!tool) return I;
+    const W = innerWidth, H = innerHeight, labels = new Map();
     const gpp = 2 * near / Math.hypot(W, H), patch = Math.pow(2, Math.round(Math.log2(Math.max(1, 220 * big * gpp))));
-    const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
-    const kx = m.size[0] / R.w / DEG, ox = lonOf(R, m, 0), ky = -m.size[1] / R.h / DEG, oy = latOf(R, m, 0);
-    for (let L = 0; L < RINGS.length; L++) {
-      const st = step << L, span = BLOCK * st;
-      const rIn = L ? RINGS[L - 1] * near : 0, rOut = RINGS[L] * near, rIn2 = rIn * rIn, rOut2 = rOut * rOut;
-      const c0 = Math.max(0, Math.max(toC(b.getWest()), cc - rOut)), c1 = Math.min(R.w - 1, Math.min(toC(b.getEast()), cc + rOut));
-      const r0 = Math.max(0, Math.max(toR(b.getNorth()), cr - rOut)), r1 = Math.min(R.h - 1, Math.min(toR(b.getSouth()), cr + rOut));
-      if (c1 <= c0 || r1 <= r0) continue;
-      for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) {
-        const seg = block(R, S, st, I, coast, bi, bj, m);
-        for (let q = 0; q < seg.length; q += 10) {
-          // each piece in exactly one ring, by where its middle is
-          const mx = (seg[q] + seg[q + 2]) / 2 - cc, my = (seg[q + 1] + seg[q + 3]) / 2 - cr, d2 = mx * mx + my * my;
-          if (d2 < rIn2 || d2 >= rOut2) continue;
-          const z = raised ? seg[q + 4] * E : 0;
-          let x1, y1, x2, y2;
-          if (M) {   // the projection, written out: no new arrays, no logarithms
-            const a = seg[q + 6] * ws, b2 = seg[q + 7] * ws, c = seg[q + 8] * ws, d = seg[q + 9] * ws;
-            const w1 = M[3] * a + M[7] * b2 + M[11] * z + M[15], w2 = M[3] * c + M[7] * d + M[11] * z + M[15];
-            if (w1 <= 0 || w2 <= 0) continue;
-            x1 = (M[0] * a + M[4] * b2 + M[8] * z + M[12]) / w1; y1 = (M[1] * a + M[5] * b2 + M[9] * z + M[13]) / w1;
-            x2 = (M[0] * c + M[4] * d + M[8] * z + M[12]) / w2; y2 = (M[1] * c + M[5] * d + M[9] * z + M[13]) / w2;
-          } else {
-            const p1 = P(ox + seg[q] * kx, oy + seg[q + 1] * ky, z);
-            if (!p1[2]) continue;
-            const p2 = P(ox + seg[q + 2] * kx, oy + seg[q + 3] * ky, z);
-            if (!p2[2]) continue;
-            x1 = p1[0]; y1 = p1[1]; x2 = p2[0]; y2 = p2[1];
-          }
-          if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) || (x1 > W && x2 > W) || (y1 > H && y2 > H)) continue;
-          const path = paths[seg[q + 5]];
-          path.moveTo(x1, y1); path.lineTo(x2, y2);
-          if (labels && seg[q + 5] === 1 && !L) {
-            const key = Math.floor(seg[q] / patch) + ',' + Math.floor(seg[q + 1] / patch);
-            if (!labels.has(key) && Math.hypot(x2 - x1, y2 - y1) > 4) labels.set(key, [(x1 + x2) / 2, (y1 + y2) / 2, Math.atan2(y2 - y1, x2 - x1), seg[q + 4]]);
-          }
-        }
+    for (const [st, bi, bj] of rings[0]) {
+      if (!kept(R, contourKey(st, I, bi, bj))) continue;
+      const seg = contourSet(R, S, st, I, bi, bj, m).heavy;
+      for (let q = 0; q < seg.length; q += 5) {
+        const key = Math.floor(seg[q] / patch) * 65536 + Math.floor(seg[q + 1] / patch);
+        if (labels.has(key)) continue;
+        const z = raised ? seg[q + 4] * E : 0, p = P(lonOf(R, m, seg[q]), latOf(R, m, seg[q + 1]), z);
+        if (!p[2] || p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > H) continue;
+        const p2 = P(lonOf(R, m, seg[q + 2]), latOf(R, m, seg[q + 3]), z);
+        if (p2[2] && Math.hypot(p2[0] - p[0], p2[1] - p[1]) > 4) labels.set(key, [(p[0] + p2[0]) / 2, (p[1] + p2[1]) / 2, Math.atan2(p2[1] - p[1], p2[0] - p[0]), seg[q + 4]]);
       }
     }
-    const col = look.terrain.contour || look.ui.ui, gd = groundDim(look);
-    // The thin ones a hairline, one pixel of the screen exactly: the canvas draws those
-    // several times faster than anything wider (and there are tens of thousands)
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (tool ? (faint ? 0.45 : 0.55) : faint ? 0.28 : 0.42) * gd); ctx.stroke(thin);
-    if (tool) band(ctx, heavy, col, faint ? 0.9 : 1);   // the index lines: wider here (as three hairlines: see band())
-    else { ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, (faint ? 0.6 : 0.9) * gd); ctx.stroke(heavy); }   // every fifth: brighter, not wider (same reason)
-    if (labels && labels.size) {   // the height along the line, upright, on a patch of the background
+    if (labels.size) {   // the height along the line, upright, on a patch of the background
       ctx.save();
       ctx.font = '600 ' + 10 * big + 'px ' + look.ui.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = look.ui.bg; ctx.fillStyle = rgba(look.ui.hi, 0.9);
@@ -260,8 +347,29 @@
       }
       ctx.restore();
     }
-    if (coast) { ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(look.terrain.coast || col, 0.75); ctx.stroke(shore); }
     return I;
+  }
+  // The wireframe and the coast (which every way of showing the ground has)
+  let lastM = null;
+  function ground(map, R, m, look, mesh, whole, css) {
+    const V0 = inView(map, R, m, 130, detail(map, R, m, 130), 4);
+    if (!V0) return;
+    const plan = (step) => {
+      const span = MESH * step, list = [];
+      for (let bj = Math.floor(V0.r0 / span); bj <= Math.floor(V0.r1 / span); bj++) for (let bi = Math.floor(V0.c0 / span); bi <= Math.floor(V0.c1 / span); bi++) list.push([bi, bj]);
+      return { R, sig: step, step, list, blocks: () => list.map(([bi, bj]) => [meshKey(step, bi, bj), () => meshSet(R, step, bi, bj, m)]) };
+    };
+    const want = plan(V0.step), use = making(R, want, lastM && plan(lastM), whole);
+    if (use === want) lastM = want.step;
+    const dim = 1.25 * groundDim(look), lines = [0, 1, 2, 3].map((q) => [(0.10 + q * 0.09) * dim, 1]);
+    // the coast's glow: wide faint lines under it
+    const glow = look.glow ? [[0.10, 7 * css], [0.26, 3.5 * css], [0.86, 1.4 * css]] : [[0.85, 1.4 * css]];
+    for (const [bi, bj] of use.list) {
+      if (!kept(R, meshKey(use.step, bi, bj))) continue;
+      const s = meshSet(R, use.step, bi, bj, m);
+      if (mesh) Lines.draw(0, s, { kinds: lines, part: 0 });
+      for (const k of glow) Lines.draw(1, s, { kinds: [k], part: 1 });
+    }
   }
 
   // Summits, as a map marks them: each grid point the highest within PEAK_R points
@@ -338,8 +446,39 @@
     return ROWS[r] + SUBS[Math.floor((gz - r) * GRID.sub)] + c + Math.floor((gx - c) * GRID.sub);
   }
 
+  // One big square's lines: its small squares' (if wanted), then, after the split, its own
+  // top and left (and the map's far edges, if they fall on a line), at the ground's height
+  const gridKey = (i, j, bits, subs) => 'g|' + i + '|' + j + '|' + bits + '|' + (subs ? 1 : 0);
+  function gridSet(of, R, m, i, j, bits, subs) {
+    return keep(of, gridKey(i, j, bits, subs), () => {
+      const hx = m.size[0] / 2, hz = m.size[1] / 2, n = 1 << bits, x0 = i * GRID.size - GRID.from, z0 = GRID.from - j * GRID.size;
+      const major = [], minor = [], at = (x, z) => [U(x / DEG), V(z / DEG), R ? Math.max(0, heightAt(R, m, x / DEG, z / DEG)) : 0];
+      const run = (out, fixed, from, to, down) => {
+        from = Math.max(down ? -hz : -hx, from); to = Math.min(down ? hz : hx, to);
+        const d = GRID.size / n;
+        let p = null;
+        for (let t = from; from < to; t = Math.min(to, (Math.floor(t / d + 1e-6) + 1) * d)) {
+          const q = down ? at(fixed, t) : at(t, fixed);
+          if (p) out.push(p[0], p[1], p[2], q[0], q[1], q[2], 0, 0);
+          p = q;
+          if (t >= to) break;
+        }
+      };
+      for (let k = 0; k < GRID.sub; k++) {
+        if (k && !subs) break;
+        const x = x0 + k * GRID.size / GRID.sub, z = z0 - k * GRID.size / GRID.sub, out = k ? minor : major;
+        if (Math.abs(x) <= hx) run(out, x, z0 - GRID.size, z0, true);
+        if (Math.abs(z) <= hz) run(out, z, x0, x0 + GRID.size, false);
+      }
+      const split = minor.length / 8;
+      for (const v of major) minor.push(v);
+      return Lines.set(minor, split);
+    });
+  }
+
   const gridState = { subs: false, subLabels: false, swap: false, strides: new Map() };
-  function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh, labels = true) {
+  function grid(ctx, map, R, m, P, look, raised, E, strong, W, Hh, labels = true, whole = false) {
+    // (what's drawn is a little past the view's edge)
     const b = map.getBounds(), pad = 0.2 * Math.max(b.getEast() - b.getWest(), b.getNorth() - b.getSouth());
     // no further than the contours go (six screens' half-diagonals, looking straight down)
     const wsG = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
@@ -355,41 +494,26 @@
     gridState.subs = gridState.subs ? subPx >= 8 * big : subPx >= 10 * big;
     gridState.subLabels = gridState.subLabels ? subPx >= 32 * big : subPx >= 36 * big;
     const subs = gridState.subs, subLabels = gridState.subLabels;
-    const unit = subs ? GRID.size / GRID.sub : GRID.size;
-    // samples along the lines: by the zoom (the screen's width looking straight down), not the view
-    const ws = (map.transform && map.transform.worldSize) || 512 * Math.pow(2, map.getZoom());
-    const flatSpan = (W || innerWidth) * DEG * 360 / ws, every = Math.max(R ? m.size[0] / R.w : 100, flatSpan / 70);
-    const at = (x, z) => P(x / DEG, z / DEG, raised && R ? Math.max(0, heightAt(R, m, x / DEG, z / DEG)) * E : 0);
-    const major = new Path2D(), minor = new Path2D();
-    const run = (path, fixed, along0, along1, vertical) => {
-      let first = true;
-      for (let t = along0; ; t = Math.min(along1, t + every)) {
-        const p = vertical ? at(fixed, t) : at(t, fixed);
-        if (!p[2]) first = true;
-        else { if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]); first = false; }
-        if (t >= along1) break;
-      }
-    };
-    const k0 = Math.ceil((x0 + GRID.from) / unit), k1 = Math.floor((x1 + GRID.from) / unit);
-    // the small squares only near the middle (a third of the way out): further off they'd
-    // be a blur of lines toward the horizon, and the most costly part of the ground
-    const near = reach / 3, mx = mc.lng * DEG, mz = mc.lat * DEG;
-    const nx0 = Math.max(x0, mx - near), nx1 = Math.min(x1, mx + near), nz0 = Math.max(z0, mz - near), nz1 = Math.min(z1, mz + near);
-    for (let k = k0; k <= k1; k++) {
-      const x = k * unit - GRID.from, isMajor = Math.abs(x + GRID.from) % GRID.size < 1;
-      if (isMajor) run(major, x, z0, z1, true);
-      else if (x >= nx0 && x <= nx1) run(minor, x, nz0, nz1, true);
+    // Its lines are made a big square at a time, following the ground: a point every so
+    // often, by the zoom (the screen's width looking straight down), not the view
+    const every = Math.max(R ? m.size[0] / R.w : 100, (W || innerWidth) * DEG * 360 / wsG / 140);
+    let bits = 0; while (bits < 7 && GRID.size / (2 << bits) >= every * 0.75) bits++;
+    // the small squares only near the middle (a third of the way out), thinning away:
+    // further off they'd be a blur of lines toward the horizon
+    const near = reach / 3, mx = mc.lng * DEG, mz = mc.lat * DEG, cu = U(mc.lng), cv = V(mc.lat);
+    const ring = [cu, cv, -1, Math.pow(near / DEG / 360, 2)], of = R || m;
+    const late = (key) => { if (whole || kept(of, key) || performance.now() - began < MOMENT) return false; more = true; return true; };   // (not this frame: see making())
+    for (let i = Math.floor((x0 + GRID.from) / GRID.size); i <= Math.floor((x1 + GRID.from) / GRID.size); i++) for (let j = Math.floor((GRID.from - z1) / GRID.size); j <= Math.floor((GRID.from - z0) / GRID.size); j++) {
+      const ax = i * GRID.size - GRID.from, az = GRID.from - (j + 1) * GRID.size;
+      const close = Math.abs(ax + GRID.size / 2 - mx) < near + GRID.size && Math.abs(az + GRID.size / 2 - mz) < near + GRID.size;
+      // (its lines as finely as there's time for: failing that, as they were)
+      let fine = bits;
+      if (late(gridKey(i, j, bits, subs && close))) { fine = [bits - 1, bits + 1, bits - 2, bits + 2].find((b) => kept(of, gridKey(i, j, b, subs && close))); if (fine === undefined) continue; }
+      const s = gridSet(of, R, m, i, j, fine, subs && close);
+      if (s.split) Lines.draw(2, s, { kinds: [[strong ? 0.16 : 0.12, 1]], part: 0, ring, fade: true });
+      Lines.draw(2, s, { kinds: [[strong ? 0.5 : 0.38, 2]], part: 1 });
+      if (look.hex && close && look.hex.size / DEG / 360 * wsG >= 9 && !late(hexKey(i, j, look.hex))) Lines.draw(3, hexSet(of, R, m, i, j, look.hex), { kinds: [[look.hex.alpha || 0.12, 1]], ring, fade: true });
     }
-    const j0 = Math.ceil((GRID.from - z1) / unit), j1 = Math.floor((GRID.from - z0) / unit);
-    for (let j = j0; j <= j1; j++) {
-      const z = GRID.from - j * unit, isMajor = Math.abs(GRID.from - z) % GRID.size < 1;
-      if (isMajor) run(major, z, x0, x1, false);
-      else if (z >= nz0 && z <= nz1) run(minor, z, nx0, nx1, false);
-    }
-    const col = look.ui.ui;
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(col, strong ? 0.16 : 0.12); ctx.stroke(minor);   // (a hairline: see contours())
-    band(ctx, major, col, strong ? 0.5 : 0.38);
-    if (look.hex) hexes(ctx, look, at, wsG, nx0, nx1, nz0, nz1, look.hex.sea && R ? (x, z) => heightAt(R, m, x / DEG, z / DEG) > 0 : null);
 
     if (!labels) return;
     // Labels along the top and left of the screen, in the middle of each square, as the
@@ -473,64 +597,65 @@
   // A faint lattice of hexagons laid over the ground near the middle of the view (the
   // look's hex: { size: m, centre to corner; colour; alpha }), only once they're big
   // enough on screen to read as cells. Three sides a cell: with its neighbours', every
-  // side once. With hex.sea, only over the water: each side in short pieces, those
-  // over land (onLand) left out, so the lattice stops at the shore.
-  function hexes(ctx, look, at, ws, x0, x1, z0, z1, onLand) {
-    const H = look.hex, s = H.size, px = s / DEG / 360 * ws;
-    if (px < 9) return;
-    const w = Math.sqrt(3) * s, h = 1.5 * s, path = new Path2D();
-    const r0 = Math.floor(z0 / h) - 1, r1 = Math.ceil(z1 / h) + 1;
-    const corner = [];
-    for (let i = 0; i < 4; i++) { const a = (60 * i - 30) * Math.PI / 180; corner.push([s * Math.cos(a), s * Math.sin(a)]); }
-    for (let r = r0; r <= r1; r++) {
-      const off = (r & 1) ? w / 2 : 0, cz = r * h;
-      for (let q = Math.floor((x0 - off) / w) - 1; q <= Math.ceil((x1 - off) / w) + 1; q++) {
-        const cx = q * w + off;
-        if (onLand) {
+  // side once. With hex.sea, only over the water: each side in short pieces, those over
+  // land left out, so the lattice stops at the shore. A big square of the grid at a time.
+  const hexKey = (i, j, H) => 'h|' + i + '|' + j + '|' + H.size + '|' + (H.sea ? 1 : 0);
+  function hexSet(of, R, m, i, j, H) {
+    return keep(of, hexKey(i, j, H), () => {
+      const s = H.size, w = Math.sqrt(3) * s, h = 1.5 * s, out = [], corner = [], sea = H.sea && R;
+      const x0 = i * GRID.size - GRID.from, z1 = GRID.from - j * GRID.size, z0 = z1 - GRID.size, x1 = x0 + GRID.size;
+      const high = (x, z) => (R ? heightAt(R, m, x / DEG, z / DEG) : 0);
+      const add = (ax, az, bx, bz) => out.push(U(ax / DEG), V(az / DEG), Math.max(0, high(ax, az)), U(bx / DEG), V(bz / DEG), Math.max(0, high(bx, bz)), 0, 0);
+      for (let k = 0; k < 4; k++) { const a = (60 * k - 30) * Math.PI / 180; corner.push([s * Math.cos(a), s * Math.sin(a)]); }
+      for (let r = Math.ceil(z0 / h); r * h < z1; r++) {
+        const off = (r & 1) ? w / 2 : 0, cz = r * h;
+        for (let q = Math.ceil((x0 - off) / w); q * w + off < x1; q++) {   // (those whose middle's in the square)
+          const cx = q * w + off;
+          if (Math.abs(cx) > m.size[0] / 2 + w || Math.abs(cz) > m.size[1] / 2 + h) continue;
           for (let e = 0; e < 3; e++) {
-            const [ax, az] = corner[e], [bx, bz] = corner[e + 1], N = 6;
-            for (let i = 0; i < N; i++) {
-              const f0 = i / N, f1 = (i + 1) / N, fm = (f0 + f1) / 2;
-              if (onLand(cx + ax + (bx - ax) * fm, cz + az + (bz - az) * fm)) continue;
-              const p = at(cx + ax + (bx - ax) * f0, cz + az + (bz - az) * f0), r = at(cx + ax + (bx - ax) * f1, cz + az + (bz - az) * f1);
-              if (!p[2] || !r[2]) continue;
-              path.moveTo(p[0], p[1]); path.lineTo(r[0], r[1]);
+            const [ax, az] = corner[e], [bx, bz] = corner[e + 1], N = sea ? 6 : 1;
+            for (let k = 0; k < N; k++) {
+              const f0 = k / N, f1 = (k + 1) / N, fm = (f0 + f1) / 2;
+              if (sea && high(cx + ax + (bx - ax) * fm, cz + az + (bz - az) * fm) > 0) continue;
+              add(cx + ax + (bx - ax) * f0, cz + az + (bz - az) * f0, cx + ax + (bx - ax) * f1, cz + az + (bz - az) * f1);
             }
           }
-          continue;
-        }
-        let first = true;
-        for (const [dx, dz] of corner) {
-          const p = at(cx + dx, cz + dz);
-          if (!p[2]) { first = true; continue; }
-          if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]);
-          first = false;
         }
       }
-    }
-    ctx.lineWidth = hairline(ctx); ctx.strokeStyle = rgba(H.colour || look.ui.ui, H.alpha || 0.12); ctx.stroke(path);
+      return Lines.set(out);
+    });
   }
 
   // The map's edge as a glowing frame at sea level, as if the map were a slab on a table
   // (the look's frame: its colour)
-  function frame(ctx, m, P, col) {
-    const hx = m.size[0] / 2, hz = m.size[1] / 2, N = 24, path = new Path2D();
-    // in short steps, so a side running behind the camera is cut where it goes, not dropped
-    const side = (ax, az, bx, bz) => {
-      let first = true;
-      for (let i = 0; i <= N; i++) {
-        const x = ax + (bx - ax) * i / N, z = az + (bz - az) * i / N, p = P(x / DEG, z / DEG, 0);
-        if (!p[2]) { first = true; continue; }
-        if (first) path.moveTo(p[0], p[1]); else path.lineTo(p[0], p[1]);
-        first = false;
-      }
-    };
-    side(-hx, -hz, hx, -hz); side(hx, -hz, hx, hz); side(hx, hz, -hx, hz); side(-hx, hz, -hx, -hz);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = rgba(col, 0.08); ctx.lineWidth = 9; ctx.stroke(path);
-    ctx.strokeStyle = rgba(col, 0.2); ctx.lineWidth = 4; ctx.stroke(path);
-    ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 1.3; ctx.stroke(path);
-    ctx.lineJoin = 'miter';
+  function frame(m, css) {
+    const s = keep(m, 'frame', () => {
+      const x = m.size[0] / 2, z = m.size[1] / 2, N = 24, out = [];
+      // in short steps, so a side running behind the camera is cut where it goes, not dropped
+      const side = (ax, az, bx, bz) => { for (let i = 0; i < N; i++) { const f = i / N, g = (i + 1) / N; out.push(U((ax + (bx - ax) * f) / DEG), V((az + (bz - az) * f) / DEG), 0, U((ax + (bx - ax) * g) / DEG), V((az + (bz - az) * g) / DEG), 0, 0, 0); } };
+      side(-x, -z, x, -z); side(x, -z, x, z); side(x, z, -x, z); side(-x, z, -x, -z);
+      return Lines.set(out);
+    });
+    for (const k of [[0.08, 9 * css], [0.26, 4 * css], [0.92, 1.3 * css]]) Lines.draw(4, s, { kinds: [k] });
+  }
+
+  // Roads and sea lanes, the whole map's: { roads, lanes }
+  function ways(R) {
+    return keep(R, 'ways', () => {
+      const of = (list) => {
+        const out = [];
+        for (const { pts } of list) {
+          let along = 0;
+          for (let j = 0; j + 5 < pts.length; j += 3) {
+            const a = U(pts[j] / DEG), b = V(pts[j + 2] / DEG), c = U(pts[j + 3] / DEG), d = V(pts[j + 5] / DEG);
+            out.push(a, b, Math.max(0, pts[j + 1]), c, d, Math.max(0, pts[j + 4]), 0, along);
+            along += Math.hypot(c - a, d - b);
+          }
+        }
+        return Lines.set(out);
+      };
+      return { roads: of(R.roads), lanes: of(R.lanes) };
+    });
   }
 
   function rgba(hex, a) {
@@ -549,131 +674,40 @@
   // brightest thing on the table (the flat looks are maps first, and keep theirs)
   function groundDim(look) { return look.groundDim || (look.flat ? 1 : 0.62); }
   function hairline(ctx) { const t = ctx.getTransform(); return 1 / (Math.hypot(t.a, t.b) || 1); }
-  // A line two or three pixels wide drawn as three hairlines a pixel apart: the canvas
-  // draws them in well under half the time of one wide stroke. Each is fainter, so
-  // where they overlap (most of the line) it comes to the colour asked for.
-  function band(ctx, path, col, a) {
-    const h = hairline(ctx);
-    ctx.lineWidth = h; ctx.strokeStyle = rgba(col, 1 - Math.sqrt(1 - Math.min(0.99, a)));
-    ctx.stroke(path);
-    ctx.translate(h, 0); ctx.stroke(path);
-    ctx.translate(-h, h); ctx.stroke(path);
-    ctx.translate(0, -h);
-  }
-
   function draw(ctx, map, R, m, look, opt) {
     big = opt.big || 1;
     const flat = opt.mode === 'picture' && !opt.draped, mesh = opt.mode === 'wire';
     opt = Object.assign({ raised: !flat, roads: true, bases: true }, opt);
     let used = 0;
-    const P = projector(map), E = opt.exag, W = ctx.canvas.clientWidth || innerWidth, Hh = ctx.canvas.clientHeight || innerHeight;
+    more = false; began = performance.now();
+    const P = projector(map), E = opt.exag, W = innerWidth, Hh = innerHeight;
     const ui = look.wire || look.ui.ui, hi = look.ui.hi, coast = look.terrain.coast || look.ui.hi;
+    const tr = map.transform, css = ctx.getTransform().a || 1;   // (pixels of the screen to one of the page's)
+    Lines.begin(ctx.canvas.width, ctx.canvas.height, css, tr && tr._pixelMatrix3D, tr && tr.worldSize, opt.raised ? E : 0);
     const on = (p) => p[2] && p[0] > -200 && p[1] > -200 && p[0] < W + 200 && p[1] < Hh + 200;
 
     const T = timing, t0 = performance.now();
-    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', false);
+    if (R && opt.mode !== 'wire') used = contours(ctx, map, R, m, P, look, opt.raised, E, opt.mode === 'picture', opt.whole);
     const t1 = performance.now();
-    if (opt.raised && R) {
-      // What's in view, about 130 grid lines across
-      const V = inView(map, R, m, 130, detail(map, R, m, 130), 4);
-      if (V) {
-        const { cs, rs } = V, nc = cs.length, nr = rs.length;
-        const X = new Float32Array(nc * nr), Y = new Float32Array(nc * nr), Z = new Float32Array(nc * nr), ok = new Uint8Array(nc * nr);
-        const span = Math.max(1, R.hi);
-        const T = map.transform, M = T && T._pixelMatrix3D && T.worldSize ? T._pixelMatrix3D : null, ws = T && T.worldSize;
-        const us = M ? cs.map((c) => mercU(lonOf(R, m, c)) * ws) : null;   // once a column and a row, not a point
-        for (let j = 0; j < nr; j++) {
-          const lat = latOf(R, m, rs[j]), v = M ? mercV(lat) * ws : 0;
-          for (let i = 0; i < nc; i++) {
-            const h = R.heights[rs[j] * R.w + cs[i]], k = j * nc + i, z = Math.max(0, h) * E;
-            Z[k] = h;
-            if (M) {
-              const u = us[i], w = M[3] * u + M[7] * v + M[11] * z + M[15];
-              X[k] = (M[0] * u + M[4] * v + M[8] * z + M[12]) / w; Y[k] = (M[1] * u + M[5] * v + M[9] * z + M[13]) / w; ok[k] = w > 0 ? 1 : 0;
-            } else {
-              const p = P(lonOf(R, m, cs[i]), lat, z);
-              X[k] = p[0]; Y[k] = p[1]; ok[k] = p[2] ? 1 : 0;
-            }
-          }
-        }
-        // Land lines, brighter the higher they run; nothing over the sea but its coast
-        const BANDS = 4, paths = [];
-        for (let q = 0; q < BANDS && mesh; q++) paths.push(new Path2D());
-        const seg = (a, c) => {
-          if (!paths.length || !ok[a] || !ok[c] || (Z[a] <= 0 && Z[c] <= 0)) return;
-          const band = Math.min(BANDS - 1, Math.floor(Math.max(0, (Z[a] + Z[c]) / 2) / span * BANDS * 1.3));
-          paths[band].moveTo(X[a], Y[a]); paths[band].lineTo(X[c], Y[c]);
-        };
-        for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
-          const k = j * nc + i;
-          if (i + 1 < nc) seg(k, k + 1);
-          if (j + 1 < nr) seg(k, k + nc);
-        }
-        ctx.lineWidth = hairline(ctx);   // see contours(): far quicker to draw
-        const dim = 1.25 * groundDim(look);   // a hairline wants a little more
-        for (let q = 0; q < paths.length; q++) { ctx.strokeStyle = rgba(ui, Math.min(1, (0.10 + q * 0.09) * dim)); ctx.stroke(paths[q]); }
-        // The coast: where the ground crosses sea level, between grid points
-        const cp = new Path2D();
-        const cross = (a, c) => { const t = Z[a] / (Z[a] - Z[c]); return [X[a] + (X[c] - X[a]) * t, Y[a] + (Y[c] - Y[a]) * t]; };
-        for (let j = 0; j + 1 < nr; j++) for (let i = 0; i + 1 < nc; i++) {
-          const a = j * nc + i, b2 = a + 1, c = a + nc + 1, d = a + nc;
-          if (!ok[a] || !ok[b2] || !ok[c] || !ok[d]) continue;
-          const pts = [];
-          for (const [u, v] of [[a, b2], [b2, c], [c, d], [d, a]]) if ((Z[u] > 0) !== (Z[v] > 0)) pts.push(cross(u, v));
-          if (pts.length >= 2) { cp.moveTo(pts[0][0], pts[0][1]); cp.lineTo(pts[1][0], pts[1][1]); }
-          if (pts.length === 4) { cp.moveTo(pts[2][0], pts[2][1]); cp.lineTo(pts[3][0], pts[3][1]); }
-        }
-        // its glow as wide faint strokes under it (a canvas shadow blur on a line this
-        // long costs more than everything else on the ground put together)
-        if (look.glow) {
-          ctx.strokeStyle = rgba(coast, 0.10); ctx.lineWidth = 7; ctx.stroke(cp);
-          ctx.strokeStyle = rgba(coast, 0.18); ctx.lineWidth = 3.5; ctx.stroke(cp);
-        }
-        ctx.strokeStyle = rgba(coast, 0.85); ctx.lineWidth = 1.4;
-        ctx.stroke(cp);
-      }
-    }
+    if (opt.raised && R) ground(map, R, m, look, mesh, opt.whole, css);
 
     const t2 = performance.now();
-    grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh, opt.gridLabels !== false);
-    if (look.frame) frame(ctx, m, P, look.frame);
+    grid(ctx, map, R, m, P, look, opt.raised, E, mesh, W, Hh, opt.gridLabels !== false, opt.whole);
+    if (look.frame) frame(m, css);
     const t3 = performance.now();
 
     const z = (h) => (opt.raised ? Math.max(0, h) * E : 0);
-    // Sea lanes, faint and dashed; then the roads at their own heights
+    // Sea lanes, faint and dashed (by lengths of the ground, so the dashes hold still); then
+    // the roads at their own heights. Roads stand apart from the contours: wider, brighter,
+    // on a dark edge of the screen's own colour
     if (opt.roads && R) {
-      const view = map.getBounds(), pad = 0.1;
-      const near = (pts) => {
-        for (let j = 0; j < pts.length; j += 3) {
-          const lon = pts[j] / DEG, lat = pts[j + 2] / DEG;
-          if (lon > view.getWest() - pad && lon < view.getEast() + pad && lat > view.getSouth() - pad && lat < view.getNorth() + pad) return true;
-        }
-        return false;
-      };
-      // A road's points are metres apart, so from any height most of them fall on the
-      // same few pixels as the last; those are left out (a wide line's every corner costs)
-      const line = (path, pts) => {
-        let first = true, lx = 0, ly = 0, held = null;
-        for (let j = 0; j < pts.length; j += 3) {
-          const p = P(pts[j] / DEG, pts[j + 2] / DEG, z(pts[j + 1]));
-          if (!p[2]) { if (held) path.lineTo(held[0], held[1]); held = null; first = true; continue; }
-          if (first) { path.moveTo(p[0], p[1]); lx = p[0]; ly = p[1]; first = false; continue; }
-          if ((p[0] - lx) * (p[0] - lx) + (p[1] - ly) * (p[1] - ly) < 9) { held = p; continue; }
-          path.lineTo(p[0], p[1]); lx = p[0]; ly = p[1]; held = null;
-        }
-        if (held) path.lineTo(held[0], held[1]);   // always to its very end
-      };
-      const lanes = new Path2D();
-      for (const r of R.lanes) if (near(r.pts)) line(lanes, r.pts);
-      ctx.setLineDash([3, 6]); ctx.strokeStyle = rgba(ui, 0.22); ctx.lineWidth = 1; ctx.stroke(lanes); ctx.setLineDash([]);
-      const roads = new Path2D();
-      for (const r of R.roads) if (near(r.pts)) line(roads, r.pts);
-      // Roads stand apart from the contours: wider, brighter, on a dark edge of the screen's own colour
-      ctx.lineCap = 'butt'; ctx.lineJoin = 'bevel';
-      ctx.strokeStyle = rgba(look.ui.bg, look.roadEdge === undefined ? 0.75 : look.roadEdge); ctx.lineWidth = 4.2; ctx.stroke(roads);
-      band(ctx, roads, look.road || hi, 0.8 * groundDim(look));
-      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+      const w = ways(R), dash = 9 / ((tr && tr.worldSize) || 1);
+      Lines.draw(5, w.lanes, { kinds: [[0.22, css]], dash: [Math.pow(2, Math.round(Math.log2(dash))), 0.4] });
+      Lines.draw(6, w.roads, { kinds: [[look.roadEdge === undefined ? 0.75 : look.roadEdge, 4.2 * css]] });
+      Lines.draw(7, w.roads, { kinds: [[0.8 * groundDim(look), 2]] });
     }
+    Lines.finish([mesh ? ui : look.terrain.contour || look.ui.ui, coast, look.ui.ui, (look.hex && look.hex.colour) || look.ui.ui, look.frame || ui, ui, look.ui.bg, look.road || hi]);
+    if (opt.onto) ctx.drawImage(Lines.canvas, 0, 0, W, Hh);   // (a picture of its own, not the screen)
 
     // Labels never print over each other: the airbases' go down first, then the targets',
     // and a target of the same name close by shares its neighbour's
@@ -754,7 +788,7 @@
     }
     const t4 = performance.now();
     T.contours = t1 - t0; T.mesh = t2 - t1; T.grid = t3 - t2; T.rest = t4 - t3;
-    return { interval: used };
+    return { interval: used, more };
   }
   // The ground's lines as whole lines, for an opening to draw in (opening.js): each contour
   // from one end to the other, not the short pieces it's traced in; or, for the wireframe,
@@ -807,7 +841,7 @@
       const byLevel = new Map();
       for (let bj = Math.floor(r0 / span); bj <= Math.floor(r1 / span); bj++) for (let bi = Math.floor(c0 / span); bi <= Math.floor(c1 / span); bi++) {
         const seg = block(R, S, st, I, true, bi, bj, m);
-        for (let q = 0; q < seg.length; q += 10) {
+        for (let q = 0; q < seg.length; q += 6) {
           const d = Math.hypot((seg[q] + seg[q + 2]) / 2 - cc, (seg[q + 1] + seg[q + 3]) / 2 - cr);
           if (d < rIn || d >= rOut) continue;
           let l = byLevel.get(seg[q + 4]);
@@ -868,5 +902,5 @@
   }
   const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, heightAt, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
+  window.Wire = { projector, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
 })();

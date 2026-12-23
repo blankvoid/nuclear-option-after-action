@@ -788,18 +788,22 @@
   }
   const gz = (env, lon, lat) => (env.raised ? env.gh(lon, lat) * env.E : 0);
   // a path along the ground, following its rise and fall
-  function groundPath(env, pts, step) {
-    const { ctx, P } = env;
-    let first = true;
+  // cut: leave out what's off the screen (for a plain line only: a dash would start again
+  // where it comes back, and a filled shape needs all its corners)
+  function groundPath(env, pts, step, cut) {
+    const { ctx, P } = env, W = innerWidth + 8, H = innerHeight + 8;
+    let first = true, last = null;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[i + 1];
       const n = b ? Math.max(1, Math.ceil(metres(a, b) / (step || 400))) : 1;
       for (let s = 0; s < n; s++) {
         const lon = b ? a[0] + (b[0] - a[0]) * s / n : a[0], lat = b ? a[1] + (b[1] - a[1]) * s / n : a[1];
         const p = P(lon, lat, gz(env, lon, lat));
-        if (!p[2]) { first = true; continue; }
-        if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
-        first = false;
+        if (!p[2]) { first = true; last = null; continue; }
+        if (cut && last && ((p[0] < -8 && last[0] < -8) || (p[1] < -8 && last[1] < -8) || (p[0] > W && last[0] > W) || (p[1] > H && last[1] > H))) { first = true; last = p; continue; }
+        if (first && cut && last) { ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); }   // (from the point before, so the line runs in from the edge)
+        else if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+        first = false; last = p;
       }
     }
   }
@@ -808,9 +812,9 @@
     for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; out.push([lon + Math.sin(a) * r / DEG, lat + Math.cos(a) * r / DEG]); }
     return out;
   }
-  function ring(env, lon, lat, r) {
+  function ring(env, lon, lat, r, cut) {
     env.ctx.beginPath();
-    groundPath(env, ringPts(lon, lat, r, 96), Math.max(200, r / 20));
+    groundPath(env, ringPts(lon, lat, r, 96), Math.max(200, r / 20), cut);
   }
   function label(env, text, x, y, col, align) {
     const { ctx } = env;
@@ -912,7 +916,7 @@
         if (!s) continue;
         const col = app.sideColor(o);
         ctx.strokeStyle = col; ctx.lineWidth = o === sel ? 1.4 : 1;
-        if (st.radar) { ctx.globalAlpha = o === sel ? 0.7 : 0.35; ring(env, s.lon, s.lat, st.radar); ctx.stroke(); }
+        if (st.radar) { ctx.globalAlpha = o === sel ? 0.7 : 0.35; ring(env, s.lon, s.lat, st.radar, true); ctx.stroke(); }
         if (o === sel && st.visual) { ctx.globalAlpha = 0.6; ctx.setLineDash([2, 4]); ring(env, s.lon, s.lat, st.visual); ctx.stroke(); ctx.setLineDash([]); }
         if (o === sel) {
           for (const [r, what] of [[st.radar, 'RADAR'], [st.visual, 'EYES']]) {

@@ -11,7 +11,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ui); }
 body { font-family: var(--font); letter-spacing: .06em; font-size: 13px; }
 h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; letter-spacing: .12em; }
-#map, #units, #groundcv { position: absolute; inset: 0; }
+#map, #units, #groundgl, #groundcv { position: absolute; inset: 0; }
 #units { pointer-events: none; z-index: 2; }
 /* Bloom: a quarter-size copy of the units, blurred and added on top, so they bleed light
    like a screen's (bloom() in app.js; a look's fx.bloom is how strongly) */
@@ -23,7 +23,7 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 #head *, #status, #status *, #roster, #roster *, #card, #card *, #feed li, #bar, #bar *, #gridref, #help, #help *, #debrief, #debrief * {
   transition: color .8s, background-color .8s, border-color .8s, box-shadow .8s, text-shadow .8s;
 }
-#groundcv { pointer-events: none; z-index: 1; }
+#groundgl, #groundcv { pointer-events: none; z-index: 1; }   /* the ground: its lines (lines.js), then the writing on it */
 /* a briefing's opening (opening.js), over the units and under the title, which comes after it */
 #opening { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 #head, #squads, #plcount, #plcaption, #ckey { transition: opacity .6s; }
@@ -98,7 +98,7 @@ body.bare #gridref { display: none; }
 #roster h3 .emb { margin-left: auto; width: 14px; height: 14px; }
 #card .emb.maker { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
 #headmark:empty { display: none; }
-#head.marked { padding-left: 62px; }
+#head.marked { padding-left: 62px; --mark: 62px; }
 #headmark { position: absolute; left: 0; top: 4px; width: 50px; height: 50px; color: var(--ui-hi); filter: drop-shadow(0 0 8px var(--bg)); }
 #headmark .emb { width: 50px; height: 50px; }
 #brief .for { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font: 600 12px var(--head); letter-spacing: .16em; color: var(--blue); }
@@ -142,6 +142,7 @@ body.bare #gridref { display: none; }
 #card .lives button.lost { text-decoration: line-through; }
 
 #feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
+#ckey:not([hidden]) ~ #feed { bottom: 166px; }   /* (over the heights key, in the flat looks) */
 #feed li { padding: 2px 8px; margin-top: 3px; background: var(--panel); border-left: 2px solid var(--ui); }
 #feed li.kill { border-color: var(--red); }
 #feed li.ally-kill { border-color: var(--blue); }
@@ -187,7 +188,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #squads button small { color: var(--dim); }
 #squads button:hover { background: var(--wash); }
 #squads button.on { background: var(--wash-hi); box-shadow: inset 3px 0 0 var(--squad); color: var(--squad); }
-body.presenting #squads { bottom: 16px; }
+body.presenting #squads { bottom: 16px; zoom: var(--big, 1); }
 /* presenting a plan: the map, the title, the caption and how far the briefing has got */
 body.presenting #status, body.presenting #gridref, body.presenting #roster, body.presenting #card, body.presenting #feed,
 body.presenting #bar, body.presenting #planpanel, body.presenting #toolrail, body.presenting #toolhint, body.presenting #brief,
@@ -196,6 +197,9 @@ body.presenting #sub { display: none !important; }
 body.presenting #plcaption { bottom: 64px; }
 body.presenting #plcount span { font-size: calc(13px * var(--big, 1)); }
 body.presenting #head h1 { font-size: calc(30px * var(--big, 1)); }
+body.presenting #head .kicker { font-size: calc(12px * var(--big, 1)); }
+body.presenting #head .kicker .emb { width: calc(14px * var(--big, 1)); height: calc(14px * var(--big, 1)); }
+body.presenting #plcount i { zoom: var(--big, 1); }
 body.presenting #plcaption small { font-size: calc(14px * var(--big, 1)); }
 body.presenting #plcaption b { font-size: calc(44px * var(--big, 1)); }
 body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
@@ -466,10 +470,12 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
    status lines on the right, rather than centred over both */
 @media (max-width: 1600px) {
   #planpanel { left: 300px; right: 440px; width: auto; min-width: 0; max-width: none; }
+  body.planning:not(.presenting) #head :is(.kicker, h1, #sub) { max-width: calc(268px - var(--mark, 0px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* (the panel has the whole title) */
 }
-/* too narrow for that gap: beside the tool rail, over the title and the unit list */
+/* too narrow for that gap: beside the tool rail, over the unit list, and in the title's place */
 @media (max-width: 1180px) {
   #planpanel { left: 76px; right: auto; width: min(560px, calc(100vw - 96px)); }
+  body.planning:not(.presenting) #head { display: none; }
 }
 /* short screens: the tool rail reaches up beside the card, so the card moves right of
    it (and down, clear of the planning panel) */
