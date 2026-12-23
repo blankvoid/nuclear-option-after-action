@@ -1319,7 +1319,10 @@
   async function openFromServer(f) {
     const me = ++turn;
     let r = null;
-    try { r = await fetch('/api/recording?id=' + encodeURIComponent(f.id)); } catch (e) { /* the server's gone */ }
+    try {
+      if (f.handle) { const file = await f.handle.getFile(); r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
+      else r = await fetch('/api/recording?id=' + encodeURIComponent(f.id));
+    } catch (e) { /* the server's gone, or the file */ }
     if (me !== turn) { if (r && r.body) r.body.cancel(); return; }
     if (!r || !r.ok) { setStatus('COULD NOT OPEN ' + f.name); return; }
     const label = f.unfinished ? f.name + ' (unfinished)' : f.name;
@@ -1329,7 +1332,7 @@
     catch (e) { if (me === turn) setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
     if (me !== turn) return;
     store.set('last', f.id);
-    history.replaceState(null, '', '?id=' + encodeURIComponent(f.id));
+    history.replaceState(null, '', f.handle ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     rec.from = location.search;   // (its address, put back when it's gone back to)
     await openRec(rec, label);
@@ -2658,6 +2661,7 @@
   };
   markView();
   $('open').onclick = (e) => { e.currentTarget.blur(); if (!Plan.active() || !backToRec()) showPicker(); };
+  $('recdir').onclick = pickReplays;
   $('close-picker').onclick = () => { $('picker').hidden = true; };
   $('game-dir').onchange = () => { if (!$('game-dir').files.length) return; chooseGame($('game-dir').files); $('game-dir').value = ''; };   // (so the same folder can be tried again)
   $('file').onchange = async () => {
@@ -2777,18 +2781,37 @@
     return { name: bare(m ? m[7] : f.name), when: day + ', ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) };
   }
   async function fetchList() {
-    try { if (window.HOSTED) throw new Error('a website'); const r = await fetch('/api/recordings'); listing = await r.json(); }
+    try { if (window.HOSTED) return listing = Object.assign(await Replays.list(), { offline: true }); const r = await fetch('/api/recordings'); listing = await r.json(); }
     catch (e) { listing = { folders: [], recordings: [], offline: true }; }
     return listing;
+  }
+  // On a website, what to say where the recordings would be
+  function hostedNote(l) {
+    const usual = 'usually Documents\\Tacview, or AppData\\LocalLow\\Shockfront\\NuclearOption';
+    if (!Replays.can) return 'Press OPEN A FILE to choose a recording: they\'re ' + usual.replace('usually ', 'usually in ') + '. Or try the DEMO above. (Chrome and Edge can also remember the folder and list them here.)';
+    if (l.gone) return 'Couldn\'t read the folder ' + l.name + ': it may have been moved or renamed. Choose it again above.';
+    if (l.name) return 'No recordings in ' + l.name + ' yet. They\'re ' + usual.replace('usually ', 'usually in ') + ': choose another folder above if yours are elsewhere.';
+    return 'Choose your REPLAY FOLDER and your recordings are listed here each time (' + usual + '). OPEN A FILE opens just one, or try the DEMO.';
+  }
+  async function pickReplays() {
+    try { if (await Replays.choose()) showPicker(); }
+    catch (e) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'The browser wouldn\'t open that folder: ' + e.message; $('files').prepend(li); }
   }
   async function showPicker() {
     $('picker').hidden = false;
     const ul = $('files'); ul.innerHTML = '<li class="empty">LOOKING…</li>';
     const l = await fetchList();
     ul.innerHTML = '';
-    if (!l.recordings.length) {
+    $('recdir').hidden = !Replays.can;
+    if (l.ask) {   // chosen on an earlier visit: the browser asks before the page can read it again
+      const li = document.createElement('li'); li.className = 'ask';
+      li.innerHTML = '<span></span><small>Pick "Allow on every visit" and this step goes</small>';
+      li.firstChild.textContent = 'SHOW THE RECORDINGS IN ' + l.name.toUpperCase();
+      li.onclick = async () => { if (await Replays.allow().catch(() => false)) showPicker(); else li.lastChild.textContent = 'The browser said no. Click to be asked again, or choose the folder again above'; };
+      ul.appendChild(li);
+    } else if (!l.recordings.length) {
       const li = document.createElement('li'); li.className = 'empty';
-      li.textContent = window.HOSTED ? 'Press OPEN A FILE to choose a recording. They\'re usually in Documents\\Tacview, or in AppData\\LocalLow\\Shockfront\\NuclearOption. Or try the DEMO above.' : l.offline ? 'The recordings list needs the server: start it with start.bat (or start.sh), or use OPEN A FILE above.' : 'No recordings yet. In the game\'s settings, on the TACVIEW tab, turn on auto-start recording, then fly. Or try the DEMO above.';
+      li.textContent = window.HOSTED ? hostedNote(l) : l.offline ? 'The recordings list needs the server: start it with start.bat (or start.sh), or use OPEN A FILE above.' : 'No recordings yet. In the game\'s settings, on the TACVIEW tab, turn on auto-start recording, then fly. Or try the DEMO above.';
       ul.appendChild(li);
     }
     // each in its player's side's colour, once it's been opened here; unfinished ones hatched
@@ -2814,6 +2837,7 @@
       const d = document.createElement('details'), s = document.createElement('summary'), ul = document.createElement('ul');
       s.textContent = 'LOOKING IN ' + there.length + ' FOLDER' + (there.length === 1 ? '' : 'S');
       for (const f of there) { const li = document.createElement('li'); li.textContent = f; ul.appendChild(li); }
+      if (l.name) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'FORGET THIS FOLDER'; b.onclick = async () => { await Replays.forget(); showPicker(); }; ul.appendChild(b); }
       d.append(s, ul); fl.appendChild(d);
     }
   }

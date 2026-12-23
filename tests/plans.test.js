@@ -220,3 +220,5 @@ test("a copy for one side has nothing in it of what's kept from them", async () 
   w.Plan.leave(true); await wait(20);
   assert.equal(onFile(w, 'Strike').tokens.length, 4);   // (yours still has it all)
 });
+
+require('./replays.test.js');   // (the release's checks run this file: these go with it)

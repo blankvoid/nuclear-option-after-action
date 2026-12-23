@@ -10,7 +10,7 @@ This is AI slop at its finest by the way, it's really something I made for my ow
 
 ## Start
 
-**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, or choose your game folder once for the maps, then open a recording or make a plan.
+**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, or choose your game folder once for the maps, then open a recording or make a plan. In Chrome or Edge, **REPLAY FOLDER** remembers where your recordings are and lists them each time.
 
 **Or on your own computer**, where it finds the game and your flights by itself:
 
@@ -103,7 +103,7 @@ It's right for most missile and bomb kills. Crashes show as "cause unknown", and
 
 [map.skyeaterstudio.com](https://map.skyeaterstudio.com/) is this repo on GitHub Pages. For your own, it's plain files, so any web host will do: fork it, delete `CNAME`, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
 
-A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser), opens recordings by hand, and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
+A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser) and, in Chrome or Edge, their replay folder (Firefox opens recordings one by one), and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
 
 ## Sharing
 
