@@ -1217,7 +1217,7 @@
     if (!plan) return false;
     if (presenting) {   // a briefing: a click steps on, a drag moves the map; nothing is picked or moved
       const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
-      if (still && !Opening.on() && filming !== 'auto') goStep(aim() + 1, true);
+      if (still && !Opening.on() && filming !== 'auto' && !window.EMBED) goStep(aim() + 1, true);
       return true;
     }
     if (dragged) { dragged = false; return true; }
@@ -1967,7 +1967,7 @@
   let presenting = false, endTimer = 0, pressed = null;
   let filming = null;   // presented for a video: 'auto' (it steps itself) or 'mine'
   function present(on, film) {
-    if (on === presenting || !plan) return;
+    if (on === presenting || !plan || (window.EMBED && !on)) return;   // (one in somebody else's page is always presented)
     if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
     presenting = on; filming = on && film || null; near = null;
     document.body.classList.toggle('presenting', on);
@@ -1992,7 +1992,7 @@
   // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
   function openUp() {
     const done = () => {
-      if (!presenting || filming === 'auto') return;
+      if (!presenting || filming === 'auto' || window.EMBED) return;   // (that has buttons)
       const h = $('plkeys'); h.textContent = 'CLICK, SPACE OR → NEXT · ← BACK · ' + (filming ? 'ESC SAVES THE VIDEO' : 'O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
     Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
@@ -2023,6 +2023,7 @@
       else if (k === 'o' || k === 'O') openUp();
       else if (k === 'End') goStep(plan.steps.length - 1, false);
       else return true;   // nothing else while presenting: the tools' and the app's keys wait
+      if (window.EMBED) { Embed.stop(); Embed.moved(); }
       e.preventDefault();
       return true;
     }
@@ -2074,6 +2075,11 @@
     }
     await importPlan(p, p.title, false, true);
   }
+  // For a briefing in somebody else's page (embed.js): the plan opened, and where the camera
+  // is then, for a step with no view of its own to come back to
+  let opened = null;
+  async function show(p, fill) { await importPlan(p, p.title, true); fill(); opened = viewNow(); }
+  function lookBack() { back = null; app.select(null); app.state.follow = false; camTo(viewFor(cur(), false) || opened, 700, true); }
   function noLink(why) {
     const el = $('planpick'); app.closeMenus(); history.replaceState(null, '', location.pathname);
     el.querySelector('.inner').innerHTML = '<h2>THAT PLAN LINK DIDN\'T OPEN</h2><p class="hint">' + esc(why) + '</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>';
@@ -2299,14 +2305,15 @@
         if (foe.length) h += part(them + ' UNITS ' + us + ' WILL SEE (' + foe.length + ')', names(foe) + '<small>To hide one, pick it on the map and change SEEN BY, under MORE.</small>', true);
         h += part('TITLES AND NAMES ' + us + ' WILL SEE', [...new Set(said)].map(esc).join(' · ') + '<small>These are never hidden, so check that none of them gives ' + them + '\'s plans away.</small>');
       }
-      el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button>' + (PlanLink.can ? '<button class="btn" data-link="1" title="A link with the plan inside it: whoever opens it sees the plan, with no file to send">COPY A LINK</button>' : '') + '<button class="btn" data-shut="1">CLOSE</button></div><p class="hint" id="xp-link"></p></div>';
+      el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button>' + (PlanLink.can ? '<button class="btn" data-link="1" title="A link with the plan inside it: whoever opens it sees the plan, with no file to send">COPY A LINK</button><button class="btn" data-embed="1" title="For whoever runs a website: pasted into a page, it shows this plan there as a briefing to step through">COPY EMBED CODE</button>' : '') + '<button class="btn" data-shut="1">CLOSE</button></div><p class="hint" id="xp-link"></p></div>';
       const mine = $('xp-link'); if (PlanLink.can) linkSize(who, () => $('xp-link') === mine && !mine.textContent);
     };
     el.onclick = (e) => {
-      const b = e.target.closest('[data-for],[data-save],[data-link],[data-shut]');
+      const b = e.target.closest('[data-for],[data-save],[data-link],[data-embed],[data-shut]');
       if (!b) return;
       if (b.dataset.for) { who = b.dataset.for; show(); return; }
       if (b.dataset.link) { copyLink(who, FOR.find((f) => f[0] === who)[2]); return; }
+      if (b.dataset.embed) { copyEmbed(who); return; }
       el.hidden = true;
       if (!b.dataset.save || !plan) return;
       save(true); shared();
@@ -2338,6 +2345,21 @@
     say('Link copied' + (name ? ', for ' + name : ', with everything in it') + ': ' + link.length.toLocaleString() + ' characters. ' +
       (link.length > DISCORD ? 'That\'s too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '): send the file instead, or put the link behind a button on a web page. ' : '') +
       'Anyone who has it can open the plan, as it is now: after a change, copy a new one.');
+  }
+  // The same link, as a piece of a web page (embed.js)
+  async function copyEmbed(who) {
+    if (!plan) return;
+    save(true);
+    const el = $('xp-link'), look = app.state.look;
+    let link;
+    try { link = await linkFor(who); }
+    catch (e) { console.warn('Embed code:', e); el.textContent = 'Couldn\'t make the code: save the file instead.'; return; }
+    const code = Embed.code(link, plan.title, look, app.state.ground);
+    try { await navigator.clipboard.writeText(code); } catch (e) { prompt('Copy this code:', code); }
+    shared();
+    el.textContent = 'Embed code copied: paste it into a web page\'s HTML, and the plan is a briefing there, for people without the game too. It\'s drawn on a simpler map, in contours or wireframe' + (plan.mission ? ', without the mission\'s own objectives' : '') + '. Anyone who can see the page can get the whole plan out of it, so choose above who it\'s for. ';
+    const a = document.createElement('a'); a.href = location.pathname + new URL(Embed.address(link, look, app.state.ground)).hash; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'SEE HOW IT LOOKS ↗';
+    el.appendChild(a);
   }
   async function importFile(f) {
     let p;
@@ -2381,7 +2403,7 @@
     app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) { changed(); toDisk(); } };
     readDisk();
     addEventListener('storage', heard);
-    addEventListener('hashchange', () => { if (!app.loading()) fromLink(); });   // (a link pasted into a page that's already open)
+    addEventListener('hashchange', () => { if (location.hash.startsWith('#show=')) { location.reload(); return; } if (!app.loading()) fromLink(); });   // (a link pasted into a page that's already open)
     for (const k of app.store.names()) if (k.startsWith('lines.plan:') && !app.store.get('plan.' + k.slice(11), null)) app.store.del(k);   // (the drawings of plans long deleted)
     if (index().length > 1 && app.store.get('planGuided', null) === null) app.store.set('planGuided', true);   // (planned before: no need of the guide)
     addEventListener('pagehide', () => { if (plan) flush(true); if (plan) app.store.set('lastPlan', { id: plan.id, step: cur() }); });
@@ -2406,7 +2428,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { show, lookBack, present: () => present(true), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

@@ -168,7 +168,7 @@
   // from the game, none of its pictures but PICTURE's.
   // (wireframe and contours together was dropped: with the grid on the raised ground,
   // the mesh under the contours only added clutter; a saved 'both' becomes contours)
-  const GROUNDS = ['contour', 'wire', 'picture'];
+  const GROUNDS = window.EMBED ? ['contour', 'wire'] : ['contour', 'wire', 'picture'];   // (never the game's own pictures in somebody else's page)
   const GROUND_NAME = { wire: 'WIREFRAME', contour: 'CONTOURS', picture: 'PICTURE' };
   state.ground = GROUNDS.includes(store.get('ground', 'contour')) ? store.get('ground', 'contour') : 'contour';
   state.exag = store.get('exag', 2);   // heights drawn taller than life, so low flying shows
@@ -277,13 +277,14 @@
     draped = true;
   }
 
-  // The line over the title: the app's name, or the system a side's own look stands for
+  // The line over the title: the app's name (which would read oddly over a plan: that's before
+  // the action), after the system a side's own look stands for
   function markKicker() {
     const el = document.querySelector('#head .kicker');
     if (!el) return;
     el.innerHTML = (look.badge ? Emblems.html(look.badge) : '') + '<span></span>';
     el.classList.toggle('sys', !!look.kicker);
-    el.lastChild.textContent = look.kicker ? look.kicker + ' // AFTER ACTION' : 'AFTER ACTION // ' + (state.rec && state.rec.isPlan ? 'PLAN' : 'REPLAY');
+    el.lastChild.textContent = (look.kicker ? look.kicker + ' // ' : '') + (window.EMBED ? (look.kicker ? '' : 'MISSION PLANNING // ') + 'REMOTE ACCESS' : state.rec && state.rec.isPlan ? 'MISSION PLANNING' : 'AFTER ACTION' + (look.kicker ? '' : ' // REPLAY'));
   }
   // auto: put on to follow the side, not picked, so it isn't kept for next time
   function setLook(key, auto) {
@@ -1290,7 +1291,7 @@
     $('picker').hidden = true;
     if (!opts.keep) setStatus();
     markView(); lastCard = -1;
-    document.title = 'AFTER ACTION // ' + (opts.plan ? 'PLAN // ' : '') + rec.title.toUpperCase();
+    document.title = (opts.plan ? 'MISSION PLANNING // ' : 'AFTER ACTION // ') + rec.title.toUpperCase();
     if (!opts.plan) { store.set('lastPlan', null); Plan.recOpened(rec); Tour.maybe(); }
     else if (!opts.keep) Tour.stop();
   }
@@ -2245,7 +2246,7 @@
   // ---------- camera ----------
   function frame(animate) {
     if (!state.rec) return;
-    map.fitBounds(state.rec.bounds, { padding: { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt && !look.flat ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
+    map.fitBounds(state.rec.bounds, { padding: window.EMBED ? { top: innerHeight * 0.12, bottom: innerHeight * 0.2, left: innerWidth * 0.05, right: innerWidth * 0.05 } : { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt && !look.flat ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
   }
 
   // ---------- the loop ----------
@@ -2524,7 +2525,7 @@
     ['picture', 'SAVE A PICTURE', '', null, () => { picture(); }],
     ['film', 'RECORD A VIDEO', '', () => !!film && !mineNow, () => { closeMenus(); toggleFilm(); }],
     ['filmstep', 'RECORD IT AS YOU STEP THROUGH', '', () => !!film && mineNow, () => { closeMenus(); toggleFilm(true); }],
-    ['export', 'EXPORT THE PLAN: A FILE OR A LINK', '', null, () => Plan.export()],
+    ['export', 'EXPORT THE PLAN: FILE, LINK OR EMBED', '', null, () => Plan.export()],
     ['squads', 'PRINT SQUADRON PAGES', '', null, () => Plan.printSquads()],
   ];
   $('looks').insertAdjacentHTML('beforeend', '<hr><div id="lookx"></div>');
@@ -2725,6 +2726,7 @@
   const withKey = (e) => (e.ctrlKey || e.altKey || e.metaKey) && !(e.getModifierState && e.getModifierState('AltGraph'));
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
+    if (window.EMBED && (!Plan.presenting() || /^(BUTTON|SELECT|A)$/.test(e.target.tagName))) return;   // (its buttons have their own)
     if (Plan.presenting()) { Plan.key(e); return; }   // a plan presented as a briefing: its keys only
     if (Tools.key(e)) return;   // the tools' keys, and Esc while one is in use
     if (Plan.key(e)) return;    // planning: Esc stops placing, Delete removes the picked unit
@@ -2765,11 +2767,12 @@
 
   // drag and drop a file anywhere
   let dragDepth = 0;
-  addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+  addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').hidden = !!window.EMBED; });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', async (e) => {
     e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+    if (window.EMBED) return;
     const f = e.dataTransfer.files[0];
     if (f && /\.json$/i.test(f.name)) { await Plan.importFile(f); return; }   // a plan
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
@@ -2895,6 +2898,7 @@
 
   async function boot() {
     styleScreen();
+    if (window.EMBED) { loading = false; await Embed.start({ map, unitAt, shownName, ground: () => state.ground, setGround }); return; }
     setStatus('LOOKING FOR YOUR GAME…');
     try { await Game.init((m) => setStatus(m)); } catch (e) { console.error(e); }
     loading = false;

@@ -43,6 +43,7 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 - **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
 - **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. **EXPORT** can save a file for one side, with the other side's things left out of it.
 - **Send it as a link.** **EXPORT** → **COPY A LINK** puts the whole plan inside a web address: whoever opens it goes straight to your plan. Best for small briefings; for a big one, send the file.
+- **Put it on your squadron's site.** **COPY EMBED CODE** gives you a snippet to paste into a web page: visitors step through the briefing and look round the map, with no game needed.
 - **Record it** from **SHARE**: let it play by itself, or step through at your own pace.
 
 **[The planning guide](docs/PLANNING.md)** has the rest.
@@ -109,7 +110,7 @@ A website can't look round your computer, so each visitor chooses their game fol
 
 ## Sharing
 
-The repo holds no game files, so it's safe to share or host: everyone reads their own copy of the game. Settings, squadron marks, drawings and plans are kept per browser.
+The repo has none of the game's files, pictures or models: everyone reads their own copy of the game. The one exception is `maps/`, for briefings embedded in web pages: simplified ground heights, airbase names and places, and unit names, sizes and ranges. Settings, squadron marks, drawings and plans are kept per browser.
 
 ## Files
 
@@ -117,6 +118,7 @@ The repo holds no game files, so it's safe to share or host: everyone reads thei
 | --- | --- |
 | `server.py` | Serves the page; lists recordings and custom missions |
 | `acmi.js` | Reads Tacview recordings |
+| `embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
 | `wire.js`, `lines.js`, `looks.js` | Draw the ground, grid and targets; its lines on the graphics card; the looks |
 | `app.js` | The map, units, timeline and panels |

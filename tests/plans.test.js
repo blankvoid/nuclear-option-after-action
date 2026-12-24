@@ -286,4 +286,4 @@ test('a link opened before the game folder is chosen waits for the maps', async 
   assert.ok(w.files.has('Later.plan.json'));
 });
 
-require('./replays.test.js');   // (the release's checks run this file: these go with it)
+require('./replays.test.js'); require('./embed.test.js');   // (the release's checks run this file: these go with it)

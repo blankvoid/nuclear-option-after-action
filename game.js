@@ -10,7 +10,10 @@
  * Also the missions the game ships (their objectives, bases and briefings) and its own
  * table of unit values (radar and visual ranges).
  *
- * window.Game = { init, setFolder, keepMaps, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
+ * Or, for a briefing in somebody else's page (embed.js), simple(key): the small map of that
+ * name from maps/, with no pictures, missions or game files behind it.
+ *
+ * window.Game = { init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
  */
 (function () {
   'use strict';
@@ -94,6 +97,33 @@
       await dbPut('index', index);
       await dbPrune(stamp);
     }
+  }
+  // One of the small maps (tools/make_maps.js): false if there isn't one of that name
+  async function simple(key) {
+    const get = async (f) => { const r = await fetch('maps/' + f + '.json'); if (!r.ok) throw new Error('maps/' + f + ': ' + r.status); return r.json(); };
+    const ix = await get('index'); key = String(key).toLowerCase();
+    if (!ix.maps.includes(key)) return false;
+    const m = await get(key), names = {}, stats = {};
+    for (const [k, [name, kind, size, radar, visual]] of Object.entries(ix.units)) { names[k] = { name, kind }; if (size !== undefined) stats[name] = { code: '', radar, visual, size, version: '' }; }
+    const u = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(m.heights), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const map = { key: m.key, name: m.name, size: m.size, simple: true, tex: {}, runways: [], targets: [], places: [], bases: m.bases.map(([name, x, z]) => ({ name, x, y: 0, z })) };
+    index = { maps: { [key]: map }, names, stats, missions: {}, stamp: 'simple' };
+    shaped.set('relief:' + m.key + ':simple', Promise.resolve(finer(new Int8Array(u.buffer), m)));
+    return true;
+  }
+  // Twice the points, smoothed, so its coasts and contours are curves rather than stairs
+  function finer(d, m) {
+    const w = m.w, h = m.h, W = w * 2, H = h * 2, a = new Float32Array(w * h), out = new Float32Array(W * H);
+    for (let r = 0, i = 0; r < h; r++) for (let c = 0, v = 0; c < w; c++, i++) a[i] = (v += d[i]) * m.step;
+    const b = new Float32Array(w * h), at = (r, c) => a[Math.max(0, Math.min(h - 1, r)) * w + Math.max(0, Math.min(w - 1, c))];
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) b[r * w + c] = (at(r, c) * 4 + (at(r - 1, c) + at(r + 1, c) + at(r, c - 1) + at(r, c + 1)) * 2 + at(r - 1, c - 1) + at(r - 1, c + 1) + at(r + 1, c - 1) + at(r + 1, c + 1)) / 16;
+    let lo = Infinity, hi = -Infinity;
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      const y = Math.max(0, Math.min(h - 1, (r - 0.5) / 2)), x = Math.max(0, Math.min(w - 1, (c - 0.5) / 2)), r0 = Math.min(h - 2, Math.floor(y)), c0 = Math.min(w - 2, Math.floor(x)), fy = y - r0, fx = x - c0, i = r0 * w + c0;
+      const v = (b[i] * (1 - fx) + b[i + 1] * fx) * (1 - fy) + (b[i + w] * (1 - fx) + b[i + w + 1] * fx) * fy;
+      out[r * W + c] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+    }
+    return { w: W, h: H, heights: out, lo, hi, roads: [], lanes: [] };
   }
   async function forget() { index = null; await dbClear(); }
   function ready() { return !!index; }
@@ -644,6 +674,7 @@
   const built = new Map();
   async function layers(m, progress) {
     const key = 'layers:' + m.key + ':' + (index && index.stamp);
+    if (m.simple) return null;   // (it has none)
     if (built.has(key)) return built.get(key);
     const job = (async () => {
       const cached = await dbGet(key);
@@ -815,5 +846,5 @@
     }
   }
 
-  window.Game = { maps, missions, addMission, init, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
+  window.Game = { maps, missions, addMission, init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
 })();

@@ -53,7 +53,7 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 
 **Coming back.** Close the page with a plan open and it opens there next time, at the same step. **REPLAY** and **PLAN** at the bottom switch between the recording and the plan you have open, each as you left it; click the lit one to choose another. **O** and **J** bring up the two lists from anywhere.
 
-**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** (or **SHARE → EXPORT THE PLAN: A FILE OR A LINK**) writes a `.plan.json` to share, or copies a link, and asks who it's for: **BDF**, **PALA**, or the **full plan**. For a side, whatever is kept from them isn't in the file at all, and neither are the enemy's objectives at each step. Before you do, it lists what's hidden from them, which enemy units they'll still see (anything SEEN BY ALL), and the titles and names, which are never hidden, so check they give nothing away. If the plan came from a mission, its name goes in too, and anyone with that mission can look it up. The **full plan** hides nothing: it's for your own copy, or a fellow planner. Open a file with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
+**Saving.** Plans save as you go, as files in `plans/` named after their titles while the server's running (a copy stays in the browser, which is all there is without it). Deleting one moves it to `plans/deleted/`. **EXPORT** (or **SHARE → EXPORT THE PLAN: FILE, LINK OR EMBED**) writes a `.plan.json` to share, or copies a link, and asks who it's for: **BDF**, **PALA**, or the **full plan**. For a side, whatever is kept from them isn't in the file at all, and neither are the enemy's objectives at each step. Before you do, it lists what's hidden from them, which enemy units they'll still see (anything SEEN BY ALL), and the titles and names, which are never hidden, so check they give nothing away. If the plan came from a mission, its name goes in too, and anyone with that mission can look it up. The **full plan** hides nothing: it's for your own copy, or a fellow planner. Open a file with **OPEN A PLAN OR MISSION FILE…** or drop it on the page. If you already have that plan and yours is different, the file's opens beside it as a copy.
 
 **Links.** In the same panel, **COPY A LINK** puts the plan inside a web address for [the website](https://map.skyeaterstudio.com/), for the side you've chosen. There's no file to host: the plan is the part after the `#`, which browsers don't send to the site. Whoever opens it gets their own copy, and needs the game folder chosen once for the map, as always.
 
@@ -63,6 +63,13 @@ It opens in a way of its own in each look, over five to seven seconds: RETRO's t
 - **Positions are kept to about a metre**, heights to a metre and headings to a degree. The file keeps them exactly.
 
 A plan open in two tabs stays the same in both. If plans go missing from `plans/` (a new version of After Action, say), the list shows the ones this browser still has under **NOT IN plans/**, to put back.
+
+**On a web page.** In the same panel, **COPY EMBED CODE** copies a snippet of HTML. Pasted into a page, it shows the plan there as a briefing, headed **REMOTE ACCESS**: a START button, the steps, PLAY, and a map to turn and zoom. Visitors don't need the game, can't change anything, and nothing's kept in their browser. **SEE HOW IT LOOKS** opens it first.
+
+- **It's drawn on a simplified map**, in contours or wireframe, in the look you had on. The game's own picture of the ground is never in it, and nor are a mission's objectives, so draw what matters.
+- **Anyone who can see the page can get the whole plan out of it**, so choose who it's for before you copy, as with a link.
+- **It's the plan as it was when you copied it.** After a change, copy the code again.
+- **Some sites block embeds.** If the space stays empty, whoever runs the site has to allow frames from `https://map.skyeaterstudio.com` (`frame-src`, in its Content-Security-Policy).
 
 **Demos:** `plans/demos/` holds **Operation Dust Curtain** (BDF) and **Operation Iron Sirocco** (PALA). Opening one starts your own copy. They're the only plans git keeps.
 

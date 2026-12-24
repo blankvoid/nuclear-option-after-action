@@ -394,6 +394,7 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 #planpick .xport h3.warn { color: var(--red); }
 #planpick .xport h3 + div { overflow-wrap: anywhere; }
 #planpick .xport summary { cursor: pointer; color: var(--dim); font-size: 12px; letter-spacing: .1em; }
+#planpick .xport a { color: var(--ui-hi); }
 #planpick .xport small { display: block; color: var(--dim); }
 #planpick .mgroup { margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 #planpick .mgroup b { width: 100%; color: var(--dim); font-weight: 400; font-size: 12px; letter-spacing: .1em; }
@@ -510,3 +511,38 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
 #folders summary { cursor: pointer; letter-spacing: .06em; }
 #folders summary:hover { color: var(--ui-hi); }
 #folders ul { list-style: none; padding: 0 0 0 14px; margin: 6px 0 0; font-size: 12px; word-break: break-all; }
+
+/* one briefing, in somebody else's page (embed.js): the map, and a bar to step through it */
+body.embed :is(#status, #gridref, #roster, #card, #feed, #bar, #planpanel, #toolrail, #toolhint, #brief, #sub, #noground, #plcount, #plkeys, #picker, #planpick, #lookcard) { display: none !important; }
+body.embed:not(.presenting) :is(#head, #plcaption, #squads, #ckey) { display: none; }   /* (till it's started) */
+#emstart { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); text-align: center; }
+#emstart .panel { padding: 20px 28px; max-width: 86vw; }
+#emstart small { color: var(--dim); letter-spacing: .2em; }
+#emstart h2 { margin: 6px 0; color: var(--ui-hi); font: 700 clamp(18px, 4.5vw, 30px) var(--head); letter-spacing: .1em; overflow-wrap: anywhere; }
+#emstart p { margin: 6px 0 14px; color: var(--ui); }
+#emstart .go { padding: 10px 24px; font-size: 17px; background: var(--ui); border-color: var(--ui); color: var(--bg, #000); }
+#emstart .go:hover { background: var(--ui-hi); }
+#embar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+#embar[hidden], #embar [hidden], #emtip[hidden] { display: none; }
+#embar .gap { flex: 1; }
+#embar button, #embar a { white-space: nowrap; font-size: 13px; text-decoration: none; }
+#embar button:disabled { opacity: .35; cursor: default; }
+#embar select { flex: 0 1 240px; min-width: 70px; background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 13px var(--font); padding: 6px; }
+#emtip { position: absolute; z-index: 12; padding: 4px 9px; font-size: 13px; color: var(--ui-hi); pointer-events: none; white-space: nowrap; }
+body.embed.presenting #squads { bottom: 60px; }
+@media (max-width: 760px), (max-height: 460px) {
+  body.embed #squads { display: none; }
+  body.embed.presenting #plcaption b { font-size: 24px; }
+}
+@media (max-width: 1060px) { #embar a { font-size: 0; } #embar a::after { content: 'OPEN ↗'; font-size: 13px; } }
+@media (max-width: 760px) {   /* the steps on a row of their own, over the rest */
+  #embar { flex-wrap: wrap; gap: 5px; padding: 6px 8px; }
+  #embar button, #embar a { font-size: 11px; padding: 6px 8px; }
+  #embar select { order: -1; flex: 1 0 100%; }
+  #embar #em-ground { display: none; }
+  #embar a { font-size: 0; } #embar a::after { font-size: 11px; }
+  body.embed #ckey { display: none; }
+  body.embed.presenting #head h1 { font-size: 17px; }
+  body.embed.presenting #plcaption { bottom: 108px; }
+  body.embed.presenting #plcaption span { display: none; }   /* (the row of steps says it) */
+}
