@@ -1352,9 +1352,34 @@
   //  - the shooter is the Parent, or else the nearest unit on the weapon's side
   //    where it first appears;
   //  - the kill goes to the weapon that ended closest to the victim just before
-  //    it went, favouring one that was locked on to it.
+  //    it went, favouring one that was locked on to it;
+  //  - failing that, an aircraft goes to the last enemy to hit it (LATE), as a jet can
+  //    limp on a good while, or else to whoever's shells were passing close by it (PASS).
+  // A weapon that ends within HIT metres of an aircraft nearly always did hit: over six
+  // recordings, 80 to 95% of those aircraft were gone within a minute, and 12% by chance.
+  const HIT = { missile: 50, bomb: 50, shell: 35 }, LATE = 120, PASS = { s: 30, m: 20 };
   function at(o, t) { return ACMI.stateAt(o, Math.max(o.t0, Math.min(t, o.t1))) || lastState(o); }
   function dist3(a, b) { return Math.hypot(ACMI.metres(a.lon, a.lat, b.lon, b.lat), (a.alt || 0) - (b.alt || 0)); }
+
+  // Where something was at t, carried on along its path after its last sample: positions
+  // come every half second, in which a missile covers hundreds of metres
+  function carried(o, t) {
+    const n = o.st.length - 1;
+    if (n < 1 || t <= o.st[n]) return at(o, t);
+    const dt = o.st[n] - o.st[n - 1], f = dt > 0 ? Math.min(t - o.st[n], 0.6) / dt : 0, on = (a) => a[n] + (a[n] - a[n - 1]) * f;
+    return { lon: on(o.slon), lat: on(o.slat), alt: on(o.salt) };
+  }
+  // How near a weapon came to a unit between two times: { d, t }
+  function nearest(w, v, from, to) {
+    let d = Infinity, when = to;
+    for (let t = to; t >= from - 1e-6; t -= 0.05) { const x = dist3(carried(w, t), carried(v, t)); if (x < d) { d = x; when = t; } }
+    return { d, t: when };
+  }
+  // Down and stopped at some point between two times: repaired, for all we know
+  function landed(v, from, to) {
+    for (let t = from; t < to; t += 2) { const agl = ACMI.valueAt(v, 'AGL', t); if (agl !== null && +agl < 3 && at(v, t).spd < 15) return true; }
+    return false;
+  }
 
   function inferShooters(rec) {
     const launchers = rec.objects.filter((o) => ['air', 'heli', 'ground', 'sea'].includes(o.kind));
@@ -1399,19 +1424,42 @@
     const firstEnd = (t) => { let lo = 0, hi = ends.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ends[m] < t) lo = m + 1; else hi = m; } return lo; };
     for (const v of rec.objects) {
       if (v.destroyedAt === null || WEAPON.has(v.kind) || ['para', 'marker', 'explosion', 'other'].includes(v.kind)) continue;
-      let best = null, bestScore = Infinity;
+      let best = null, bestScore = Infinity, bestD = Infinity, hitAt = null, likely = false;
       for (let i = firstEnd(v.destroyedAt - 12); i < byEnd.length && ends[i] <= v.destroyedAt + 1.5; i++) {
         const w = byEnd[i];
         const dt = v.destroyedAt - w.t1;
         if (dt < -1.5 || dt > 12 || w.shooter === v) continue;
-        const d = dist3(lastState(w), at(v, w.t1));
-        const locked = w.target === v;
+        const locked = w.target === v, rough = dist3(lastState(w), at(v, w.t1));
+        if (rough > 2500) continue;
+        const d = Math.min(rough, nearest(w, v, Math.max(w.t0, w.t1 - 0.5), w.t1).d);
         if (d > (locked ? 1500 : w.kind === 'shell' ? 200 : 400)) continue;
         const score = d + Math.max(0, dt) * 40 - (locked ? 400 : 0);
-        if (score < bestScore) { bestScore = score; best = w; }
+        if (score < bestScore) { bestScore = score; best = w; bestD = d; }
+      }
+      // Nothing right by it: who hit it last?
+      if ((v.kind === 'air' || v.kind === 'heli') && bestD > 100) {
+        const gone = v.destroyedAt, foe = (w) => w.shooter && w.shooter !== v && w.side !== v.side;
+        const far = (w, t) => { const a = carried(w, t), b = carried(v, t); return Math.abs(a.lon - b.lon) + Math.abs(a.lat - b.lat) > 0.05; };   // (5 km: not worth a closer look)
+        let hit = null;
+        for (let i = firstEnd(gone + 0.5) - 1; i >= 0 && ends[i] >= gone - LATE && !hit; i--) {
+          const w = byEnd[i];
+          if (!foe(w) || w.t1 < v.t0 || far(w, w.t1)) continue;
+          if (nearest(w, v, Math.max(w.t0, w.t1 - 0.5), w.t1).d <= HIT[w.kind]) hit = { w, t: w.t1 };
+        }
+        if (!hit) {
+          for (let i = firstEnd(gone - PASS.s); i < byEnd.length && ends[i] <= gone + 6; i++) {
+            const w = byEnd[i];
+            if (w.kind !== 'shell' || !foe(w)) continue;
+            const from = Math.max(w.t0, v.t0, gone - PASS.s), to = Math.min(w.t1, gone);
+            if (to <= from || far(w, to)) continue;
+            const n = nearest(w, v, from, to);
+            if (n.d <= PASS.m && (!hit || n.t > hit.t)) hit = { w, t: n.t, likely: true };
+          }
+        }
+        if (hit && !landed(v, hit.t, gone - 3)) { best = hit.w; hitAt = hit.t; likely = !!hit.likely; }
       }
       if (v.kind === 'building' && !best) continue;   // scenery that just went: not news
-      rec.kills.push({ t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill });
+      rec.kills.push({ t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill, hitAt, likely });
     }
     rec.kills.sort((a, b) => a.t - b.t);
 
@@ -1847,11 +1895,12 @@
       const li = document.createElement('li');
       li.className = k.victim.disp === 'red' ? 'ally-kill' : 'kill';
       const gun = k.weapon && k.weapon.kind === 'shell';
-      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : label(k.weapon)) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : label(k.weapon)) : 'CAUSE UNKNOWN');
+      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : label(k.weapon)) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : label(k.weapon)) : k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'NO HIT SEEN' : 'CAUSE UNKNOWN');
+      const before = k.hitAt === null || k.hitAt === undefined ? 0 : Math.round(k.t - k.hitAt);
       li.innerHTML = '<span class="t"></span><span class="m"></span>';
       li.firstChild.textContent = fmtT(k.t - rec.start);
       li.lastChild.textContent = (k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'SPLASH ' : 'DESTROYED ') + label(k.victim) +
-        ' — ' + by + (k.victim.ejectedAt != null ? ' · PILOT EJECTED' : '');
+        ' — ' + by + (k.likely ? ' · LIKELY' : before >= 3 ? ' · HIT ' + before + ' S BEFORE' : '') + (k.victim.ejectedAt != null ? ' · PILOT EJECTED' : '');
       el.appendChild(li);
     }
   }
