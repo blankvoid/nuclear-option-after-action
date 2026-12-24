@@ -171,7 +171,7 @@
           st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], spitch: [], series: {},
           // everything worked out later, here from the start, so all objects keep one
           // shape and the draw loop's reads of them stay quick
-          name: '', side: '', disp: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
+          name: '', side: '', disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
           shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _sx: 0, _sy: 0,
         };
         objects.set(id, o);
@@ -263,9 +263,18 @@
             const raw = o.props[k], num = k === 'LockedTarget' || raw === '' ? raw : +raw;
             s.t.push(t); s.v.push(Number.isNaN(num) ? raw : num);
           }
+          if (k.charCodeAt(0) === 76 && k.startsWith('LockedTarget') && k !== 'LockedTargetMode') lockOn(o, +k.slice(12) || 0, o.props[k]);
           if (k === 'Type') o.kind = kindOf(o.props.Type);
         }
       }
+    }
+    // Everything something is locked on to: LockedTarget, LockedTarget1 and so on. The game
+    // writes the whole list again when any of it changes, and never says one was dropped:
+    // so what's written at one moment is the list, and anything left from before is gone.
+    function lockOn(o, n, id) {
+      const l = o.locks || (o.locks = { t: [], v: [] }), last = l.t.length - 1;
+      if (last < 0 || l.t[last] !== t || n === 0) { l.t.push(t); l.v.push(n && last >= 0 ? l.v[last].slice(0, n) : []); }
+      l.v[l.v.length - 1][n] = id;
     }
     function finish() {
       if (rest) { take(rest); rest = ''; }
@@ -429,6 +438,17 @@
     return s.v[lo];
   }
 
+  // The ids of everything an object is locked on to at time t, the main one first
+  function locksAt(o, t) {
+    const l = o.locks;
+    if (!l || t < l.t[0]) return [];
+    const mode = valueAt(o, 'LockedTargetMode', t);
+    if (mode !== null && !(+mode > 0)) return [];
+    let lo = 0, hi = l.t.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (l.t[m] <= t) lo = m; else hi = m - 1; }
+    return [...new Set(l.v[lo])].filter((id) => id && id !== '0');
+  }
+
   function metres(lon1, lat1, lon2, lat2) {
     const dx = (lon2 - lon1) * M_PER_DEG_LON * Math.cos((lat1 + lat2) / 2 * Math.PI / 180), dy = (lat2 - lat1) * M_PER_DEG_LAT;
     return Math.sqrt(dx * dx + dy * dy);
@@ -459,5 +479,5 @@
     return out;
   }
 
-  window.ACMI = { load, loadStream, parse, stateAt, trail, track, kindOf, valueAt, metres };
+  window.ACMI = { load, loadStream, parse, stateAt, trail, track, kindOf, valueAt, locksAt, metres };
 })();

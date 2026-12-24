@@ -59,3 +59,22 @@ test('the nearer of two missiles is told by where they were heading, not their l
   const k = kill([jet('a1', 'Blue', 0, 100), jet('b1', 'Red', 900), jet('b2', 'Red', -900), shot('c1', 'missile', 'Red', 900, 99.65, 3), shot('c2', 'missile', 'Red', -900, 99.65, -90)], 'a1');
   assert.strictEqual(k.shooter.id, 'b1');
 });
+
+test('the hit a kill is put down to is timed, for its mark on the map', () => {
+  const k = kill([jet('a1', 'Blue', 0, 100), jet('b1', 'Red', 900), shot('c1', 'missile', 'Red', 900, 98.3, 5)], 'a1');
+  assert.strictEqual(k.shooter.id, 'b1'); assert.ok(Math.abs(k.hitAt - 98.3) < 0.1); assert.strictEqual(k.likely, false);
+});
+
+test('a kill outright is timed too, even if the missile was last recorded short of the jet', () => {
+  const go = (miss) => kill([jet('a1', 'Blue', 0, 100), jet('b1', 'Red', 900), Object.assign(shot('c1', 'missile', 'Red', 900, 100, miss), { target: 'a1' })], 'a1');
+  for (const miss of [5, 250]) { const k = go(miss); assert.strictEqual(k.shooter.id, 'b1'); assert.ok(Math.abs(k.t - k.hitAt) < 0.1, 'off by ' + miss); }
+});
+
+test('a list of locks is what was last written, with nothing left over from a longer one', () => {
+  const rec = w.ACMI.parse('FileType=text/acmi/tacview\nFileVersion=2.2\n#0\na1,T=0|0|100,Type=Air+FixedWing,Name=a\n' +
+    '#1\na1,LockedTarget=b1\na1,LockedTarget1=b2\na1,LockedTarget2=b3\na1,LockedTargetMode=1.00\n#5\na1,LockedTarget=b2,LockedTarget1=b3\n#7\na1,LockedTarget=b2,LockedTarget1=b2\n#9\na1,LockedTargetMode=0.00\n#12\na1,T=0|0|100\n');
+  const at = (t) => [...w.ACMI.locksAt(rec.byId.get('a1'), t)].join();
+  assert.strictEqual(at(0.5), ''); assert.strictEqual(at(2), 'b1,b2,b3');
+  assert.strictEqual(at(6), 'b2,b3');   // b1 dropped, the rest moved up, and the old third isn't still there
+  assert.strictEqual(at(8), 'b2'); assert.strictEqual(at(10), '');
+});

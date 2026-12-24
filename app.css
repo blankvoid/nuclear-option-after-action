@@ -215,6 +215,8 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #ticks i.mine { top: 1px; height: 14px; opacity: 1; }
 #ticks i.you { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: 1; }
 /* a unit picked: its kills and losses stand out, the rest step back */
+#ticks i.hit { display: none; }
+#ticks.picking i.hit.pick, #ticks.picking i.hit.picklost { display: block; top: 5px; width: 6px; height: 6px; margin-left: -2px; background: none; border: 1.5px solid var(--sel); box-shadow: none; transform: rotate(45deg); }
 #ticks.picking i { opacity: .22; }
 #ticks.picking i.book { opacity: 1; }
 #ticks.picking i.pick { opacity: 1; top: -2px; height: 18px; width: 3px; background: var(--sel); }

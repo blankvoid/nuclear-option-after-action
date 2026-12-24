@@ -871,14 +871,17 @@
         if (!isWeapon && mode !== null && !(+mode > 0)) continue;
         const tgt = where.get(ACMI.valueAt(o, 'LockedTarget', t));
         if (!tgt || tgt.o === o) continue;
-        ctx.globalAlpha = isWeapon ? 0.25 : (o === state.selected || tgt.o === state.selected ? 0.8 : 0.35);
+        ctx.globalAlpha = isWeapon ? (tgt.o === state.selected ? 0.7 : 0.25) : (o === state.selected || tgt.o === state.selected ? 0.8 : 0.35);
         dashes(s.x, s.y, tgt.x, tgt.y, sideColor(o));
       }
       ctx.globalAlpha = 1;
+      const me = state.selected && where.get(state.selected.id);
+      if (me && LOCKERS.has(me.o.kind)) lockMarks(me, where, live, t);
     }
     Opening.arrive(ctx);
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
     for (const f of labels) f();
+    hitMarks(rec, t, env);   // over the locks and the names
     if (drawn >= 1) timed('tools', () => Tools.draw(env, false));
     else if (drawn > 0) {   // (on a canvas of their own, to fade)
       const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cv.width; c.height = cv.height; g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1056,9 +1059,9 @@
   }
 
   // a group member's mark: the four corners of a square, in the selected colour
-  function brackets(x, y, r, colour) {
+  function brackets(x, y, r, colour, width = 1.6) {
     const c = r * 0.45;
-    ctx.strokeStyle = colour || COLOR.sel; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = colour || COLOR.sel; ctx.lineWidth = width; ctx.globalAlpha = 0.95;
     ctx.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const px = x + sx * r, py = y + sy * r;
@@ -1074,6 +1077,146 @@
   // where it's on the screen: a dozen long ones drawn as dashes took longer than all the
   // units together
   const DASHES = 576, strips = new Map();   // (a whole number of dashes)
+  // The picked unit's locks, marked on the targets as a jet's own display would, not with a
+  // line to each (some hold ten): the main one in heavier brackets, the rest in light ones,
+  // and filled in while a missile of its own is on the way there. And whoever has a lock on
+  // it: a diamond round them, in their colour, with a line to it.
+  const LOCKERS = new Set(['air', 'heli', 'ground', 'sea']);
+  function lockMarks(me, where, live, t) {
+    const coming = new Set();
+    for (const w of live) if ((w.kind === 'missile' || w.kind === 'bomb') && w.shooter === me.o && t >= w.t0 && t < w.t1) coming.add(ACMI.valueAt(w, 'LockedTarget', t));
+    ACMI.locksAt(me.o, t).forEach((id, n) => {
+      const s = where.get(id);
+      if (!s || s === me) return;
+      const r = (n ? 11 : 14) * big;
+      if (coming.has(id)) { ctx.globalAlpha = 0.28; ctx.fillStyle = COLOR.sel; ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2); }
+      brackets(s.x, s.y, r, COLOR.sel, n ? 1.2 : 2.4);
+    });
+    for (const o of lockedBy(me.o, t)) {
+      const s = where.get(o.id);
+      if (!s) continue;
+      const r = 15 * big, col = sideColor(o);
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y); ctx.lineTo(s.x, s.y + r); ctx.lineTo(s.x - r, s.y); ctx.closePath(); ctx.stroke();
+      if (ACMI.locksAt(o, t)[0] !== me.o.id) { ctx.globalAlpha = 0.5; dashes(s.x, s.y, me.x, me.y, col); ctx.globalAlpha = 1; }   // (a main lock has its line already)
+    }
+  }
+  // The enemies with a lock on something at time t, whether it's their main one or not
+  function lockedBy(o, t) {
+    const rec = state.rec, l = rec.lockers || (rec.lockers = rec.objects.filter((x) => x.locks && LOCKERS.has(x.kind)));
+    return l.filter((x) => x.side !== o.side && t >= x.t0 && t <= x.t1 && (x.destroyedAt === null || x.destroyedAt > t) && ACMI.locksAt(x, t).includes(o.id));
+  }
+  // The hits kills are put down to, as they land: marked in the colour of whoever hit it,
+  // the look's own way (its hit: in looks.js), broken or hollow where it's only likely.
+  // Clear of where a lock's brackets and diamond go, on an edge of the screen's colour.
+  // Three seconds, or longer at speed, to be seen.
+  // Each adds its lines to p, about a middle of 0, 0: go is how far it's come in (0 to 1,
+  // over the first half second) and f how far through it is; seed is the hit's own number.
+  // What it returns is drawn too: a line's width, a solid shape, how strong it all is, and
+  // a word: its size, where it goes (at, from: its left, centre or right) and on: written
+  // on the solid shape.
+  // (Only a few go round the aircraft: the rest point at it, stand over it or call it out.)
+  const HITS = {
+    // four ticks, as a gunsight's
+    ticks(p, go) { const a = 27 - 9 * go; for (const [x, y] of CORNERS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 11), y * (a + 11)); } },
+    // a beam standing on it, off the table, with two arrowheads coming down it
+    beam(p, go) {
+      const top = -18 - 74 * go, glow = new Path2D();
+      p.moveTo(0, -18); p.lineTo(0, top);
+      for (const y of [-19, -28]) { const d = y - 45 * (1 - go); p.moveTo(-6, d - 6); p.lineTo(0, d); p.lineTo(6, d - 6); }
+      glow.moveTo(-2, -18); glow.lineTo(2, -18); glow.lineTo(6, top); glow.lineTo(-6, top); glow.closePath();
+      return { width: 2, glow };
+    },
+    // called out: a line drawn from it to a word
+    callout(p, go) {
+      const a = Math.min(1, go * 2), b = Math.max(0, go * 2 - 1);
+      p.moveTo(-17, -17); p.lineTo(-17 - 25 * a, -17 - 25 * a); if (b) p.lineTo(-42 - 44 * b, -42);
+      return { width: 2, word: go > 0.75 ? 'HIT' : '', at: [-84, -52], from: 'left', size: 17 };
+    },
+    // a flag over it, blinking for the first second as an old screen would
+    flag(p, go, f, seed, likely) {
+      const w = likely ? 27 : 23, solid = new Path2D();
+      for (const q of [p, solid]) { q.moveTo(-w, -58); q.lineTo(w, -58); q.lineTo(w, -34); q.lineTo(6, -34); q.lineTo(0, -22); q.lineTo(-6, -34); q.lineTo(-w, -34); q.closePath(); }
+      return { width: 2, solid, word: 'HIT', at: [0, -45], from: 'center', size: 17, on: true, strong: f < 0.34 && Math.floor(f * 18) % 2 ? 0.25 : 1 };
+    },
+    // a pin dropped on it, as on a phone's map
+    pin(p, go, f, seed, likely) {
+      const up = 46 * (1 - go), r = 14, y = -44 - up, solid = new Path2D();
+      for (const q of [p, solid]) { q.moveTo(0, -15 - up); q.quadraticCurveTo(-3, -26 - up, -r * 0.88, y + r * 0.48); q.arc(0, y, r, Math.PI * 0.84, Math.PI * 2.16); q.quadraticCurveTo(3, -26 - up, 0, -15 - up); q.closePath(); }
+      return { width: 2, solid, word: likely ? '' : '!', at: [0, y + 1], from: 'center', size: 20, on: true };
+    },
+    // a sensor's crosshair, drawn outward, with a scale along its arms and its readout
+    cross(p, go) {
+      const a = 19, b = 19 + 34 * go;
+      for (const [x, y] of SIDEWAYS) {
+        p.moveTo(x * a, y * a); p.lineTo(x * b, y * b);
+        for (const [d, w] of [[27, 6], [35, 4], [43, 3]]) if (d < b) { p.moveTo(x * d - y * w, y * d - x * w); p.lineTo(x * d + y * w, y * d + x * w); }
+      }
+      return { width: 2, word: 'HIT' };
+    },
+    // ringed in pen, by hand: each hit's ring its own (seed: where it starts, how round it
+    // is, which way it leans, how far past the start it runs), and the same on every replay
+    pen(p, go, f, seed) {
+      const own = (n) => { const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };   // 0 to 1, the same each time it's asked
+      const from = -2.9 + own(1) * 1.6, laps = 6.6 + own(2) * 2.6, wide = 1.02 + own(3) * 0.2, tall = 0.9 + own(4) * 0.14, lean = (own(5) - 0.5) * 0.9, out = 3 + own(6) * 5, lump = own(7) * 6;
+      const c = Math.cos(lean), s = Math.sin(lean);
+      for (let n = 0; n <= 48 * go; n++) {
+        const a = from + n / 48 * laps, r = 25 + n / 48 * out + Math.sin(a * 2 + lump) * 1.2 + Math.sin(n * 0.37 + lump * 2) * 0.9;
+        const x = Math.cos(a) * r * wide, y = Math.sin(a) * r * tall;
+        p[n ? 'lineTo' : 'moveTo'](x * c - y * s, x * s + y * c);
+      }
+      return { width: 2.8, word: go > 0.7 ? 'HIT' : '' };
+    },
+    // a plain frame with a tick at each side, and the word
+    frame(p, go) { const a = 34 - 10 * go; p.rect(-a, -a, a * 2, a * 2); for (const [x, y] of SIDEWAYS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 9), y * (a + 9)); } return { width: 2.8, word: 'HIT' }; },
+    // two slim angles closing from the sides, with a small word: an expensive display's
+    angles(p, go) { const a = 44 - 14 * go; for (const x of [-1, 1]) { p.moveTo(x * (a - 9), -20); p.lineTo(x * a, -11); p.lineTo(x * a, 11); p.lineTo(x * (a - 9), 20); } return { width: 2, word: 'HIT', size: 12 }; },
+  };
+  const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], SIDEWAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  function hitMarks(rec, t, env) {
+    const speed = Math.max(1, SPEEDS[state.speedIdx]), long = 3 * speed, how = HITS[look.hit] || HITS.ticks;
+    let at = null;
+    for (const k of rec.kills) {
+      if (k.hitAt === null || k.hitAt === undefined || t < k.hitAt || t > k.hitAt + long) continue;
+      if (!at) at = new Map(shown.map((s) => [s.o, s]));
+      // (one shot down is marked where it was when it went: most don't outlast the mark)
+      const s = at.get(k.victim) || lostAt(k.victim, t, env), f = (t - k.hitAt) / long, u = Math.min(1, (t - k.hitAt) / (0.4 * speed)), go = 1 - (1 - u) ** 3;
+      if (!s) continue;
+      if (s.wreck && Math.hypot(s.wreck[0] - s.x, s.wreck[1] - s.y) > 12) {   // up in the air: a cross there, and a line down to its wreck
+        ctx.save(); ctx.strokeStyle = sideColor(k.victim); ctx.lineWidth = 1.5; ctx.globalAlpha = 0.9 * (1 - f ** 4);
+        cross(s.x, s.y, 5);
+        if (s.wreck[2]) { ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(s.x, s.y + 8); ctx.lineTo(s.wreck[0], s.wreck[1]); ctx.stroke(); }
+        ctx.restore();
+      }
+      const p = new Path2D(), as = how(p, go, f, (k.hitAt - rec.start) % 1000, k.likely) || {}, width = as.width || 3.4, col = k.shooter ? sideColor(k.shooter) : COLOR['ui-hi'];
+      ctx.save();
+      ctx.translate(s.x, s.y); ctx.scale(big, big);
+      const strong = (1 - f ** 4) * (as.strong || 1);
+      ctx.globalAlpha = strong; ctx.lineJoin = 'round';
+      if (as.glow) { ctx.globalAlpha = strong * (k.likely ? 0.14 : 0.32); ctx.fillStyle = col; ctx.fill(as.glow); ctx.globalAlpha = strong; }
+      if (k.likely && !as.solid) ctx.setLineDash([6, 3.5]);
+      ctx.strokeStyle = COLOR.bg; ctx.lineWidth = width + 3; ctx.stroke(p);
+      if (as.solid) { ctx.fillStyle = k.likely ? COLOR.bg : col; ctx.fill(as.solid); }   // (hollow if likely)
+      ctx.strokeStyle = col; ctx.lineWidth = width; ctx.stroke(p);
+      const word = as.word || as.solid ? (as.word || '') + (k.likely ? '?' : '') : '';
+      if (word) {
+        const [x, y] = as.at || [-42, -20];   // (on the left if it doesn't say: names go on the right)
+        ctx.setLineDash([]); ctx.font = look.label.replace(/^\d+ [\d.]+px/, '700 ' + (as.size || 15) + 'px'); ctx.textAlign = as.from || 'right'; ctx.textBaseline = 'middle';
+        if (!as.on) { ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 4; ctx.strokeText(word, x, y); }
+        ctx.fillStyle = as.on && !k.likely ? COLOR.bg : col; ctx.fillText(word, x, y);
+      }
+      ctx.restore();
+    }
+  }
+  // Where on the screen something was when it was destroyed, once it has been, and where
+  // its wreck is under that
+  function lostAt(o, t, env) {
+    if (o.destroyedAt === null || o.destroyedAt > t) return null;
+    const s = ACMI.stateAt(o, Math.min(o.destroyedAt, o.t1)) || lastState(o), q = s && env.P(s.lon, s.lat, env.unitZ(o, s));
+    if (!q || !q[2]) return null;
+    const g = env.P(s.lon, s.lat, env.raised ? env.gh(s.lon, s.lat) * env.E : 0);
+    return { x: q[0], y: q[1], wreck: g };
+  }
   function dashes(x0, y0, x1, y1, col) {
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
     let f0 = 0, f1 = 1;
@@ -1457,7 +1600,9 @@
           }
         }
         if (hit && !landed(v, hit.t, gone - 3)) { best = hit.w; hitAt = hit.t; likely = !!hit.likely; }
-      }
+      } else if (best && bestD <= 100 && (v.kind === 'air' || v.kind === 'heli')) hitAt = Math.min(best.t1, v.destroyedAt);
+      // (credited, but last recorded short of it: marked as it went)
+      if (hitAt === null && best && (v.kind === 'air' || v.kind === 'heli')) hitAt = v.destroyedAt;
       if (v.kind === 'building' && !best) continue;   // scenery that just went: not news
       rec.kills.push({ t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill, hitAt, likely });
     }
@@ -1726,6 +1871,10 @@
       i.title = fmtT(k.t - rec.start) + '  ' + k.victim.name;
       el.appendChild(i);
       tickEls.push([i, k]);
+      if (k.hitAt === null || k.hitAt === undefined || k.t - k.hitAt < 3) continue;
+      const h = document.createElement('i');   // where the hit was, if well before: seen only with one of the two picked
+      h.className = 'hit'; h.style.left = ((k.hitAt - rec.start) / len * 100) + '%'; h.title = fmtT(k.hitAt - rec.start) + '  ' + k.victim.name + ' hit';
+      el.appendChild(h); tickEls.push([h, k]);
     }
     markBooks();
     tickFor = undefined;
@@ -1926,8 +2075,11 @@
       if (terrainMap) rows.push(['GRID', Wire.gridRef(s.lon * Wire.DEG, s.lat * Wire.DEG)]);
       const off = markable(o) && Plan.offPlan(s.lon, s.lat, o.side);   // with a plan over the replay: how far from its nearest route
       if (off) rows.push(['PLAN', Tools.fmtLen(off.m) + ' FROM ' + off.name + '\'S ROUTE']);
-      const mode = v('LockedTargetMode'), tgt = state.rec.byId.get(ACMI.valueAt(o, 'LockedTarget', state.t));
-      if (tgt && (mode === null || mode > 0)) rows.push(['LOCK', label(tgt)]);
+      const some = (l) => label(l[0]) + (l.length > 1 ? ' + ' + (l.length - 1) + ' MORE' : '');
+      const on = ACMI.locksAt(o, state.t).map((id) => state.rec.byId.get(id)).filter(Boolean);
+      if (on.length) rows.push(['LOCK', some(on)]);
+      const by = LOCKERS.has(o.kind) ? lockedBy(o, state.t) : [];
+      if (by.length) rows.push(['THREAT', some(by)]);
     }
     else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN · SPAWNS ' + fmtT(o.t0 - state.rec.start) : 'LEFT' + back]);
     // a weapon: who fired it, what it was after, and (once it's done) what it did
@@ -2553,7 +2705,7 @@
   const VIEW = [
     ['labels', 'LABELS', 'L', () => state.labels, toggleLabels],
     ['weapons', 'WEAPONS AND FLARES', 'W', () => state.weapons, toggleWeapons],
-    ['locks', 'RADAR LOCK LINES', 'K', () => state.locks, toggleLocks],
+    ['locks', 'LOCKS', 'K', () => state.locks, toggleLocks],
     ['grid', 'GRID LETTERS', 'C', () => state.gridLabels, toggleGridLabels],
     ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
     ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],

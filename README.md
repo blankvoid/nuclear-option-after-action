@@ -24,7 +24,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 
 ## What it does
 
-- **Replay:** play, scrub, jump kill to kill, click a unit to follow it. Kill feed, a card per unit, and a debrief scoreboard (**Q**).
+- **Replay:** play, scrub, jump kill to kill, click a unit to follow it. Kill feed, a card per unit, and a debrief scoreboard (**Q**). Pick a jet to see everything it has locked (in brackets) and which enemies have it locked (in diamonds).
 - **Plan** (**J**): put units on a map and step them through a mission.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
@@ -103,6 +103,8 @@ Nuclear Option's recordings don't say who shot whom: there are no kill events, a
 An aircraft that limps off and goes down later goes to the last enemy to hit it in the two minutes before (the feed says HIT 31 S BEFORE), unless it landed in between. Failing that, it goes to whoever's gunfire was passing within 20 m in the last 30 seconds, marked LIKELY.
 
 It's right for most missile and bomb kills. NO HIT SEEN is usually a crash or a pilot bailing out, and gun kills in a crowded fight can go to the wrong pilot.
+
+A mark on an aircraft shows the hit a kill is put down to, as it lands: each look has its own, broken or hollow for a LIKELY one. If the hit came well before the loss, it's a small diamond on the timeline when either of the two is picked.
 
 ## Putting it on a website
 
