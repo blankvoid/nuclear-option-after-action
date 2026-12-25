@@ -54,3 +54,12 @@ test('every small map opens, with its ground and bases and nothing else of the g
   }
   assert.strictEqual(await page(['game.js']).Game.simple('terrain_modded'), false);
 });
+
+test('with no game files, every map is built in: ground, bases and names, but no pictures', async () => {
+  const { Game } = page(['game.js']), { maps } = JSON.parse(fs.readFileSync(path.join(ROOT, 'maps/index.json'), 'utf8'));
+  assert.strictEqual(await Game.init(), true); assert.strictEqual(Game.small(), true); assert.strictEqual(Game.hasSource(), false);
+  assert.deepStrictEqual(Object.keys(Game.maps()).sort(), [...maps].sort());
+  const R = await Promise.all(maps.map((k) => Game.relief(Game.mapFor('NuclearOption.' + k))));
+  assert.ok(R.every((r) => r.simple && r.heights.length === r.w * r.h));
+  assert.strictEqual(await Game.layers(Game.mapFor(maps[0])), null); assert.strictEqual(Game.mapFor('NuclearOption.Modded'), null);
+});

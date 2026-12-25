@@ -16,7 +16,7 @@
     ['bar', 'TIME', 'Play and pause (Space), drag along the timeline, and the marks on it are the kills. The buttons either side of play jump to the kill before or after.'],
     ['toolrail', 'THE TOOLS', 'Box-select, measure, draw lines and arrows, range rings, radar and visual ranges, the mission briefing, and the debrief. Delete removes a picked drawing; the bin clears them all.'],
     ['lookbtn', 'THE LOOK', 'The map\'s style: tactical, retro, flat and more. M steps through them.'],
-    ['groundbtn', 'THE GROUND', 'Contours, relief or the game\'s own map picture. G steps through them.'],
+    ['groundbtn', 'THE GROUND', 'Contours, a wireframe, or the game\'s own picture (that one needs your game folder). G steps through them.'],
     ['viewbtn', 'WHAT IT SHOWS', 'Labels, weapons, lock lines, the roster and the rest, on and off.'],
     ['sharebtn', 'SHARE', 'Save a picture of the map, or record a video.'],
     ['planbtn', 'PLAN', 'Plan a fight before it\'s flown: a mission or a blank map, units you place by side, type, height and heading. A short guide helps with the first one. REPLAY and PLAN switch between the two, each as you left it.'],

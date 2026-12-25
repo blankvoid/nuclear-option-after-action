@@ -41,7 +41,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
     const f = files.get(decodeURIComponent(u.pathname.slice(7)));
     return f ? ok(200, JSON.parse(f)) : ok(404, {});
   };
-  w.Game = { ready: () => true, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
+  w.Game = { ready: () => true, small: () => false, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
   let lines = [];
   vm.createContext(w);
   for (const f of ['store.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });

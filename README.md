@@ -4,13 +4,13 @@ Replay your **Nuclear Option** flights on the game's own map, and plan new ones.
 
 ![A replay: jets and their trails over the Heartland map, with a card for the picked jet and the kills marked on the timeline](docs/replay.jpg)
 
-An unofficial fan project, not affiliated with Shockfront Studios. Maps and unit names are read from **your own copy** of the game, in your browser. Its "upload" prompt just means letting the page read the folder.
+An unofficial fan project, not affiliated with Shockfront Studios. Simple contour and wireframe maps are built in. The game's own pictures, roads and missions are only ever read from **your own copy**, in your browser: its "upload" prompt just means letting the page read the folder.
 
 This is AI slop at its finest by the way, it's really something I made for my own amusement.
 
 ## Start
 
-**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, or choose your game folder once for the maps, then open a recording or make a plan. In Chrome or Edge, **REPLAY FOLDER** remembers where your recordings are and lists them each time.
+**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, open a recording or make a plan: the maps are built in. Choose your game folder once, if you like, to add roads, runways, the PICTURE ground and the game's missions. In Chrome or Edge, **REPLAY FOLDER** remembers where your recordings are and lists them each time.
 
 **Or on your own computer**, where it finds the game and your flights by itself:
 
@@ -25,6 +25,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 ## What it does
 
 - **Replay:** play, scrub, jump kill to kill, click a unit to follow it. Kill feed, a card per unit, and a debrief scoreboard (**Q**). Pick a jet to see everything it has locked (in brackets) and which enemies have it locked (in diamonds).
+- Click a missile or bomb for its name and what kind it is (AAM-29 Scythe, RADAR).
 - **Plan** (**J**): put units on a map and step them through a mission.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
@@ -110,7 +111,7 @@ A mark on an aircraft shows the hit a kill is put down to, as it lands: each loo
 
 [map.skyeaterstudio.com](https://map.skyeaterstudio.com/) is this repo on GitHub Pages. For your own, it's plain files, so any web host will do: fork it, delete `CNAME`, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
 
-A website can't look round your computer, so each visitor chooses their game folder once (every map is then kept in their browser) and, in Chrome or Edge, their replay folder (Firefox opens recordings one by one), and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
+A website can't look round your computer, so each visitor gets the built-in maps, can choose their game folder once for the full ones (then kept in their browser) and, in Chrome or Edge, picks their replay folder (Firefox opens recordings one by one), and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
 
 ## Sharing
 

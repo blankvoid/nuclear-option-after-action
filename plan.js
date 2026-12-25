@@ -2047,7 +2047,7 @@
   function gameReady() {   // they have been, or can't be found: true if the list took over
     if (linked && Game.ready()) { openLinked(); return true; }
     if (!waiting || $('planpick').hidden) { waiting = false; return false; }
-    waiting = false; open(); return true;
+    waiting = false; $('planpick').hidden = true; open(); return true;   // (shut first: open() on an open list shuts it)
   }
   // A plan in the page's own address (links.js): opened, once there are maps to draw it on.
   // True if there was one, whether or not it could be read
@@ -2061,7 +2061,7 @@
   }
   async function openLinked() {
     const p = linked; linked = null; waiting = false;
-    if (!Game.maps()[p.map]) { noLink('It\'s on a map your copy of the game doesn\'t have.'); return; }
+    if (!Game.maps()[p.map]) { noLink(Game.small() ? 'It\'s on a map that isn\'t built in. Choose your game folder (press O), then open the link again.' : 'It\'s on a map your copy of the game doesn\'t have.'); return; }
     await readDisk();
     $('picker').hidden = true;
     // the one you have already, if it's the same: a link leaves out ids, so the two are compared as links
@@ -2109,6 +2109,7 @@
       $('pp-close').onclick = () => { el.hidden = true; waiting = false; if (linked) { linked = null; history.replaceState(null, '', location.pathname); } if (!app.state.rec && !app.loading()) app.showPicker(); };
       return;
     }
+    if (Game.small()) waiting = true;   // (drawn again, with the game's missions, if its folder's chosen)
     const maps = Object.fromEntries(Object.entries(Game.maps()).filter(([, m]) => !/encyclopedia/i.test(m.name || '')));   // (not the game's unit viewer)
     const missions = Object.values(Game.missions()).filter((m) => !m.custom);
     const mapName = (k) => (maps[k] && maps[k].name) || k;
@@ -2119,7 +2120,7 @@
       '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
       '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
-      '<h2 class="sub">A MISSION</h2>' + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
+      '<h2 class="sub">A MISSION</h2>' + (Game.small() ? '<p class="hint">To start from one of the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label></div>' : '') + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
       '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
       '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
     el.hidden = false;

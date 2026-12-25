@@ -93,8 +93,28 @@
     if (UNKNOWN_NAME[o.name]) return UNKNOWN_NAME[o.name];
     if (o.name === 'plan.building') return 'Building';   // a plan's building of no type in particular
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
-    return u ? u.name : null;
+    return u ? u.name : ARMS[String(o.name).toLowerCase()] ? ARMS[String(o.name).toLowerCase()][0] : null;
   }
+  // The game's weapons, by the names recordings use: what the game calls each, and what
+  // kind it is, as its own description of it says (December 2026)
+  const ARMS = {
+    aam1: ['MMR-S3', 'HEAT'], aam3: ['IRM-S2', 'HEAT'], sam_ir1: ['IRM-S1', 'HEAT'],
+    aam2: ['AAM-29 Scythe', 'RADAR'], aam4: ['AAM-36 Scimitar', 'RADAR'], arh1: ['NL-98', 'RADAR'], sam_radar1: ['RAM-45', 'RADAR'], sam_radar2: ['StratoLance R9', 'RADAR'],
+    arm1: ['ARAD-116', 'ANTI-RADAR'], arm2: ['ARAD-45', 'ANTI-RADAR'],
+    agm1: ['AGM-48', 'GROUND ATTACK'], agm_heavy: ['AGM-68', 'GROUND ATTACK'], ashm3: ['Tusko-B (HE)', 'GROUND ATTACK'], agm_scanner1: ['Eyeball Mk.II', 'SCOUT'],
+    agm2: ['ATP-1', 'ANTI-TANK'], missile_g2g: ['AT-145', 'ANTI-TANK'], gtg1: ['AT-145', 'ANTI-TANK'],
+    ashm1: ['AShM-300', 'ANTI-SHIP'], ashm2: ['AGM-99', 'ANTI-SHIP'],
+    cruisemissile1: ['ALM-C450', 'CRUISE'], cruisemissile20kt: ['ALND-4 (20kt)', 'NUCLEAR CRUISE'],
+    ballisticmissile1: ['Piledriver TBM (HE)', 'BALLISTIC'], ballisticmissile1_tacnuke: ['Piledriver TBM (20kt)', 'NUCLEAR BALLISTIC'],
+    'air-2_genie': ['AIR-2 Genie', 'NUCLEAR ROCKET'],
+    rocket1: ['AGR-18 Lynchpin', 'ROCKET'], rocket2: ['AGR-24 Kingpin', 'ROCKET'], rocket_mlrs1: ['MLRS rocket', 'ROCKET'],
+    shell_76mm_guided: ['76mm Guided Shell', 'SHELL'], shell_127mm_guided: ['127mm Guided Shell', 'SHELL'], shell_155mm_guided: ['155mm Guided Shell', 'SHELL'],
+    bomb_125_hd: ['PAB-125HD', 'BOMB'], bomb_125_1: ['PAB-125', 'BOMB'], bomb_250_1: ['PAB-250', 'BOMB'], bomb500: ['GPO-500', 'BOMB'], bomb_penetrator1: ['GPO-2P Auger', 'BOMB'], bomb_demolition: ['Demolition Bomb', 'BOMB'],
+    bomb_glide1: ['PAB-80LR', 'GLIDE BOMB'], bomb_250_glide: ['PAB-250LR', 'GLIDE BOMB'], bomb_500_glide: ['GBM-500LR', 'GLIDE BOMB'],
+    bomb_cluster_1: ['CBO-400', 'CLUSTER BOMB'], bomb_cluster1: ['CBO-400', 'CLUSTER BOMB'], submunition1: ['GS25', 'SUBMUNITION'],
+    nuclearbomb1: ['GPO-N (1.5kt)', 'NUCLEAR BOMB'], nuclearbomb1_strategic: ['GPO-N (250kt)', 'NUCLEAR BOMB'],
+  };
+  function armKind(o) { const a = (o.kind === 'missile' || o.kind === 'bomb') && ARMS[String(o.name).toLowerCase()]; return a ? a[1] : ''; }
   // How much bigger than a fighter to draw an aircraft: by the hangar it needs. The
   // smallest place each spawns from, as the wiki lists them (nuclearoption.wiki.gg,
   // December 2026): a revetment or hardened shelter (fighter size), a medium hangar (a
@@ -199,6 +219,7 @@
       catch (e) { console.error(e); if (terrainMap === m) setStatus('COULD NOT BUILD THE PICTURE: ' + e.message); }
       if (terrainMap !== m) return;
       layers = L;
+      if (!L && relief && state.ground === 'picture') { setGround('contour', true); return; }   // (none to be had: only what's built in)
     }
     if (state.rec) await paintGround();
   }
@@ -256,13 +277,14 @@
     }
     return { data: await createImageBitmap(img) };
   });
+  function demId() { return 'dem-' + terrainMap.key + (relief && relief.simple ? '-small' : ''); }   // (the small map's and the game's own are different ground)
   function drape() {
     // In every mode, not only PICTURE: MapLibre then knows the raised ground, so a zoom at
     // the pointer holds what's under it (not the sea level beneath), and the camera turns
     // about the ground. In the hand-drawn modes there's nothing of its own to show on it.
     if (!map.getStyle() || !map.getStyle().sources) return;   // (the map isn't up yet)
     const want = !!relief && !!terrainMap;
-    const id = want ? 'dem-' + terrainMap.key : null;
+    const id = want ? demId() : null;
     const now = map.getTerrain();
     if (want && now && now.source === id && map.getSource(id)) { draped = true; return; }   // already so: a reload would jolt the view
     if (now) map.setTerrain(null);
@@ -358,9 +380,13 @@
     if (state.demo) { startDemo(); announceLook(); }
     setStatus();
   }
-  function cycleGround() { setGround(GROUNDS[(GROUNDS.indexOf(state.ground) + 1) % GROUNDS.length]); }
+  function cycleGround() { const l = Game.small() ? GROUNDS.filter((g) => g !== 'picture') : GROUNDS; setGround(l[(l.indexOf(state.ground) + 1) % l.length]); }
   // auto: put on with a side's look (see followSide), not picked, so not kept
   function setGround(g, auto) {
+    if (g === 'picture' && Game.small()) {   // the picture is the game's own: it isn't built in
+      if (!auto) { setStatus('PICTURE NEEDS THE GAME\'S OWN MAPS: PRESS O AND CHOOSE YOUR GAME FOLDER'); setTimeout(() => setStatus(), 4000); return; }
+      g = 'contour';
+    }
     state.ground = g;
     if (!auto) { store.set('ground', state.ground); autoGround = false; } markMenus();
     groundSig = '';
@@ -370,7 +396,7 @@
   }
   // Heights as drawn: laid flat in a flat look, so all sits right over where it is
   function heightE() { return look.flat ? 0 : state.exag; }
-  function setTerrainHeight() { if (draped) setTerrain('dem-' + terrainMap.key); }
+  function setTerrainHeight() { if (draped) setTerrain(demId()); }
   function cycleExag() {
     const E = [1, 2, 4];
     state.exag = E[(E.indexOf(state.exag) + 1) % E.length];
@@ -467,7 +493,7 @@
     return !s || rec.isPlan || /NuclearOption/i.test(s + rec.meta.Theater) ? '' : s.replace(/\s+v?\d.*$/i, '');
   }
   function askGround(msg) {
-    const el = $('noground'), lacking = Game.ready() ? !!terrainMap && groundTried && !relief && !painted && !Game.hasSource() : !terrainMap;
+    const el = $('noground'), lacking = Game.small() ? !terrainMap : Game.ready() ? !!terrainMap && groundTried && !relief && !painted && !Game.hasSource() : !terrainMap;
     if (busy && msg) busy = msg;
     const say = busy ? '<b>LOADING THE MAPS</b><p>' + esc(busy) + '</p>'
       : state.rec && !state.rec.isPlan && !otherGame(state.rec) && !loading && lacking && !notNow ? '<b>NO TERRAIN YET</b><p>' + (readErr ? '<em>' + esc(readErr) + '</em> ' : '') +
@@ -480,7 +506,9 @@
   function gameNote(err) {
     const el = $('game-note');
     if (!el) return;
-    el.textContent = err ? err : Game.ready()
+    el.textContent = err ? err : Game.small()
+      ? 'Contours and wireframe maps are built in, so you can skip this. To add roads, runways, the PICTURE ground and the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). They\'re kept in this browser for next time. Your browser will ask to "upload" it, which here just means letting this page read it.'
+      : Game.ready()
       ? 'Maps and unit names read from ' + (Game.status.source || 'your game files, earlier') + '. Kept in this browser only.'
       : 'Maps are drawn from your own copy of the game. Choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files) and they\'re kept in this browser for next time. Your browser will ask to "upload" it, which here just means letting this page read it.';
   }
@@ -713,6 +741,32 @@
 
     const order = state.selected && live.includes(state.selected) ? live.filter((o) => o !== state.selected).concat(state.selected) : live;   // the picked one on top
     const labels = [];
+    // A name by a unit, and a dimmer line under it. Two units side by side would print over
+    // each other: the later one moves down a line, up to 8 times; or (tries) fewer, and then
+    // goes without
+    const tag = (x, y, col, text, under, tries) => {
+      ctx.font = type;
+      const w = ctx.measureText(text).width + 4, lx = x + 10 * big, high = 24 * big;
+      let ly = y - 6 * big;
+      const taken = () => placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high);
+      for (let n = 0; n < (tries || 8) && taken(); n++) ly += high;
+      if (tries && taken()) return;
+      placed.push({ x: lx, y: ly, w });
+      // written after all the units (so over them, and left out of the bloom)
+      labels.push(() => {
+        ctx.font = type; ctx.lineWidth = 1;
+        if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
+        // on a dark halo, so it reads over the ground's lines and other labels
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
+        ctx.strokeText(text, lx, ly);
+        if (under) ctx.strokeText(under, lx, ly + 12 * big);
+        ctx.lineJoin = 'miter';
+        ctx.fillStyle = look.day ? mix(col, COLOR['ui-hi'], 0.45) : col; ctx.globalAlpha = 0.95;   // by day, a deep shade of it: ink on a light halo
+        ctx.fillText(text, lx, ly);
+        if (under) { ctx.fillStyle = COLOR.dim; ctx.fillText(under, lx, ly + 12 * big); }
+        ctx.globalAlpha = 1;
+      });
+    };
     for (const o of order) {
       if (Opening.hides(o)) continue;
       if (dot(o) || o.kind === 'marker') continue;
@@ -826,35 +880,14 @@
         ctx.strokeRect(x - 11 * k * big, y - 11 * k * big, 22 * k * big, 22 * k * big);
       } else if (grouped) brackets(x, y, 13 * k * big, col);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
-      // (in a plan, aircraft too: they sit parked in rows at their bases)
+      // (in a plan, aircraft too: they sit parked in rows at their bases). A missile or bomb
+      // only when it's picked, with what kind it is
       const labelled = o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
       if (state.labels && (labelled || picked || grouped)) {
-        ctx.font = type;
-        const text = label(o), w = ctx.measureText(text).width + 4;
-        // Two units side by side would print over each other: move the later label down a line
-        const lx = x + 10 * big, high = 24 * big;
-        let ly = y - 6 * big;
-        const taken = () => placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high);
+        const kind = armKind(o), high = fmtAlt(s.alt);
         // (a ground unit with no room close by goes without, until you zoom in or pick it: a
         // parked convoy is a heap of names otherwise)
-        const crowd = o.kind === 'ground' && !picked && !grouped;
-        for (let tries = 0; tries < (crowd ? 2 : 8) && taken(); tries++) ly += high;
-        const room = !crowd || !taken();
-        if (room) placed.push({ x: lx, y: ly, w });
-        // written after all the units (so over them, and left out of the bloom)
-        if (room) labels.push(() => {
-          ctx.font = type; ctx.lineWidth = 1;
-          if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
-          // on a dark halo, so it reads over the ground's lines and other labels
-          ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
-          ctx.strokeText(text, lx, ly);
-          if (flying) ctx.strokeText(fmtAlt(s.alt), lx, ly + 12 * big);
-          ctx.lineJoin = 'miter';
-          ctx.fillStyle = look.day ? mix(col, COLOR['ui-hi'], 0.45) : col; ctx.globalAlpha = 0.95;   // by day, a deep shade of it: ink on a light halo
-          ctx.fillText(text, lx, ly);
-          if (flying) { ctx.fillStyle = COLOR.dim; ctx.fillText(fmtAlt(s.alt), lx, ly + 12 * big); }
-          ctx.globalAlpha = 1;
-        });
+        tag(x, y, col, label(o), !flying ? '' : kind ? kind + ' · ' + high : high, o.kind === 'ground' && !picked && !grouped ? 2 : 0);
       }
       shown.push({ o, x, y });
     }
@@ -2061,7 +2094,7 @@
     el.hidden = false;
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
-    const rows = [['TYPE', shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
+    const rows = [['TYPE', armKind(o) ? armKind(o) + ' · ' + o.name : shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
     if (kramenka(o)) rows.push(['MAKER', 'KRAMENKA · UNDER LICENCE']);
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
@@ -2787,7 +2820,7 @@
   $('bugbtn').onclick = async () => {
     if (!listing) await fetchList();   // (a plan opened first: the server hasn't been asked)
     const text = ['After Action ' + VERSION, 'Browser: ' + navigator.userAgent, 'Window: ' + innerWidth + ' x ' + innerHeight + ' at ' + devicePixelRatio,
-      'Server: ' + (window.HOSTED ? 'a website' : listing && !listing.offline ? 'yes' : 'no'), 'Game files: ' + (Game.ready() ? 'read' : 'not found'),
+      'Server: ' + (window.HOSTED ? 'a website' : listing && !listing.offline ? 'yes' : 'no'), 'Game files: ' + (Game.small() ? 'none, built-in maps' : Game.ready() ? 'read' : 'not found'),
       'Showing: ' + (Plan.active() ? 'a plan' : state.rec ? 'a recording' : 'nothing') + (state.rec ? ', ' + state.rec.objects.length + ' objects, map ' + (terrainMap ? terrainMap.name : 'unknown') : ''),
       'Look: ' + state.look + ', ground: ' + state.ground, 'Errors: ' + (faults.length ? '\n  ' + faults.join('\n  ') : 'none seen')].join('\n');
     try { await navigator.clipboard.writeText(text); $('bugbtn').textContent = 'COPIED'; setTimeout(() => { $('bugbtn').textContent = 'COPY DETAILS'; }, 2000); }
@@ -3081,7 +3114,7 @@
       else if (otherGame(state.rec)) st.push('RECORDED IN ' + otherGame(state.rec).toUpperCase() + ' · NO MAP FOR IT · GRID 10 KM');
       else if (terrainMap && !relief && !painted && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');
-      else if (!terrainMap) st.push('A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
+      else if (!terrainMap) st.push(Game.small() ? 'THIS MAP ISN\'T BUILT IN: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM' : 'A MAP YOUR GAME FILES DON\'T HAVE · GRID 10 KM');
       if (state.rec.flat) st.push('FLAT-WORLD RECORDING');
       if (state.rec.kills.some((k) => k.inferred)) st.push('KILLS WORKED OUT: THE FILE HAS NO KILL EVENTS');
       if (state.rec.meta.Theater && !terrainMap && !otherGame(state.rec)) st.push('MAP ' + state.rec.meta.Theater.replace(/^NuclearOption\./, '').toUpperCase());

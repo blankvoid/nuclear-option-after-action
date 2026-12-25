@@ -10,10 +10,11 @@
  * Also the missions the game ships (their objectives, bases and briefings) and its own
  * table of unit values (radar and visual ranges).
  *
- * Or, for a briefing in somebody else's page (embed.js), simple(key): the small map of that
- * name from maps/, with no pictures, missions or game files behind it.
+ * Until there's a game folder to read, the small maps in maps/ stand in: contours and
+ * wireframe only, with no pictures, roads or missions. A briefing in somebody else's page
+ * (embed.js) always uses one of them: simple(key).
  *
- * window.Game = { init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, missionFor, statsOf, status }
+ * window.Game = { init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, missionFor, statsOf, small, status }
  */
 (function () {
   'use strict';
@@ -79,8 +80,8 @@
 
   async function init(progress) {
     index = await dbGet('index');
-    const s = await serverSource();
-    if (s) await use(s, progress);
+    try { const s = await serverSource(); if (s) await use(s, progress); }
+    finally { if (!index) await builtIn().catch((e) => console.warn('Built-in maps:', e)); }   // (none if this page was opened as a file)
     return ready();
   }
   async function setFolder(files, progress) {
@@ -91,6 +92,7 @@
   }
   async function use(s, progress) {
     source = s.src; stamp = s.stamp; status.source = s.where;
+    shaped.clear();   // (any small map's ground: the game's own can be had now)
     if (!index || index.stamp !== stamp) {
       index = await scan(source, progress);
       index.stamp = stamp;
@@ -98,19 +100,37 @@
       await dbPrune(stamp);
     }
   }
-  // One of the small maps (tools/make_maps.js): false if there isn't one of that name
-  async function simple(key) {
-    const get = async (f) => { const r = await fetch('maps/' + f + '.json'); if (!r.ok) throw new Error('maps/' + f + ': ' + r.status); return r.json(); };
-    const ix = await get('index'); key = String(key).toLowerCase();
-    if (!ix.maps.includes(key)) return false;
-    const m = await get(key), names = {}, stats = {};
+  // The small maps that come with this (maps/, by tools/make_maps.js): enough for contours
+  // and a wireframe, with the airbases and the units' names, for anyone without the game's
+  // files to hand. simple(key) is just one of them, its ground and all: false if there isn't
+  // one of that name. builtIn() is all of them, each one's ground worked out when it's asked for
+  const small = new Map();   // key -> what's in its file
+  async function smallFile(f) { const r = await fetch('maps/' + f + '.json'); if (!r.ok) throw new Error('maps/' + f + ': ' + r.status); return r.json(); }
+  function smallMap(key) {
+    if (!small.has(key)) { const p = smallFile(key); small.set(key, p); p.catch(() => small.delete(key)); }
+    return small.get(key);
+  }
+  async function smallIndex(want) {
+    const ix = await smallFile('index'), keys = want ? ix.maps.filter((k) => k === want) : ix.maps;
+    if (!keys.length) return null;
+    const names = {}, stats = {}, maps = {};
     for (const [k, [name, kind, size, radar, visual]] of Object.entries(ix.units)) { names[k] = { name, kind }; if (size !== undefined) stats[name] = { code: '', radar, visual, size, version: '' }; }
+    (await Promise.all(keys.map(smallMap))).forEach((m, i) => { maps[keys[i]] = { key: m.key, name: m.name, size: m.size, simple: true, tex: {}, runways: [], targets: [], places: [], bases: m.bases.map(([name, x, z]) => ({ name, x, y: 0, z })) }; });
+    return { maps, names, stats, missions: {}, stamp: 'simple' };
+  }
+  async function smallRelief(key) {
+    const m = await smallMap(String(key).toLowerCase()).catch(() => null);
+    if (!m) return null;   // (a map that isn't built in)
     const u = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(m.heights), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    const map = { key: m.key, name: m.name, size: m.size, simple: true, tex: {}, runways: [], targets: [], places: [], bases: m.bases.map(([name, x, z]) => ({ name, x, y: 0, z })) };
-    index = { maps: { [key]: map }, names, stats, missions: {}, stamp: 'simple' };
-    shaped.set('relief:' + m.key + ':simple', Promise.resolve(finer(new Int8Array(u.buffer), m)));
+    return finer(new Int8Array(u.buffer), m);
+  }
+  async function simple(key) {
+    const ix = await smallIndex(String(key).toLowerCase());
+    if (!ix) return false;
+    index = ix; await relief(Object.values(ix.maps)[0]);
     return true;
   }
+  async function builtIn() { const ix = await smallIndex(); if (!index) index = ix; }
   // Twice the points, smoothed, so its coasts and contours are curves rather than stairs
   function finer(d, m) {
     const w = m.w, h = m.h, W = w * 2, H = h * 2, a = new Float32Array(w * h), out = new Float32Array(W * H);
@@ -123,7 +143,7 @@
       const v = (b[i] * (1 - fx) + b[i + 1] * fx) * (1 - fy) + (b[i + w] * (1 - fx) + b[i + w + 1] * fx) * fy;
       out[r * W + c] = v; if (v < lo) lo = v; if (v > hi) hi = v;
     }
-    return { w: W, h: H, heights: out, lo, hi, roads: [], lanes: [] };
+    return { w: W, h: H, heights: out, lo, hi, roads: [], lanes: [], simple: true };
   }
   async function forget() { index = null; await dbClear(); }
   function ready() { return !!index; }
@@ -580,9 +600,10 @@
     const key = 'relief:' + m.key + ':' + (index && index.stamp);
     if (shaped.has(key)) return shaped.get(key);
     const job = (async () => {
+      if (m.simple) return smallRelief(m.key);
       const cached = await dbGet(key);
       if (cached) return cached;
-      if (!source || !m.ground) return null;
+      if (!source || !m.ground) return smallRelief(m.key);   // (known from an earlier visit, but its ground wasn't kept)
       const R = await buildRelief(m, progress);
       await dbPut(key, R);
       return R;
@@ -846,5 +867,5 @@
     }
   }
 
-  window.Game = { maps, missions, addMission, init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source };
+  window.Game = { maps, missions, addMission, init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source, small: () => !!index && index.stamp === 'simple' };
 })();
