@@ -18,7 +18,8 @@
   const M_PER_DEG_LAT = 110574, M_PER_DEG_LON = 111320;
   // Properties that change over a flight. Nuclear Option writes all of these
   // with "advanced telemetry" on. TAS is in m/s, AGL in metres, AOA in degrees.
-  const SERIES = new Set(['TAS', 'IAS', 'Mach', 'AGL', 'AOA', 'Throttle', 'LockedTarget', 'LockedTargetMode', 'RadarMode', 'LandingGear', 'Visible']);
+  // Radius: how far an explosion has spread, in metres.
+  const SERIES = new Set(['TAS', 'IAS', 'Mach', 'AGL', 'AOA', 'Throttle', 'LockedTarget', 'LockedTargetMode', 'RadarMode', 'LandingGear', 'Visible', 'Radius']);
 
   // ---------- zip (only what a .zip.acmi needs: one entry, stored or deflated) ----------
   async function unzipFirst(bytes) {

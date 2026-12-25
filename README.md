@@ -107,6 +107,12 @@ It's right for most missile and bomb kills. NO HIT SEEN is usually a crash or a 
 
 A mark on an aircraft shows the hit a kill is put down to, as it lands: each look has its own, broken or hollow for a LIKELY one. If the hit came well before the loss, it's a small diamond on the timeline when either of the two is picked.
 
+## Nuclear blasts
+
+A recording has how far each explosion has spread, so After Action can tell a nuclear one, work out its yield, and draw its shock wave over the ground it reaches at its true size. Each look has its own way: hexagons lighting up on TACTICAL, a dome on SLAB, grease pencil on CASEFILE. The number under the yield is how far the wave has got. The ground it reached stays marked for a minute, and each blast has a dot on the timeline (click it to go there). A warhead shot down before it goes off isn't marked.
+
+The ring is how far the wave goes, not how far it kills: the recording doesn't say how much damage it does on the way.
+
 ## Putting it on a website
 
 [map.skyeaterstudio.com](https://map.skyeaterstudio.com/) is this repo on GitHub Pages. For your own, it's plain files, so any web host will do: fork it, delete `CNAME`, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
@@ -126,6 +132,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
 | `wire.js`, `lines.js`, `looks.js` | Draw the ground, grid and targets; its lines on the graphics card; the looks |
+| `blasts.js` | Finds nuclear blasts and draws them in each look |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
 | `opening.js` | How a briefing opens in each look |

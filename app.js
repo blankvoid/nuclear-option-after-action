@@ -717,6 +717,9 @@
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)
     if (drawn < 1) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0, 0, 0,' + drawn + ')'; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.restore(); }
 
+    const blasts = { rec, relief: !!relief, speed: SPEEDS[state.speedIdx], distance: fmtReach };
+    timed('blasts', () => Blasts.draw(env, blasts));   // nuclear ones: the ground they reach
+
     // Wrecks first, under everything, and only for a while: an aircraft's for 20 s,
     // anything else's for a minute, fading out over the last third. Otherwise a long
     // game ends up covered in them.
@@ -836,6 +839,7 @@
       }
 
       if (o.kind === 'explosion') {   // a flash that spreads and fades over three seconds
+        if (o.blast) continue;   // (a nuclear one is drawn already)
         const age = t - o.t0;   // where it went off, in the air or on the ground
         ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2; ctx.globalAlpha = Math.max(0, 1 - age / 3);
         ctx.beginPath(); ctx.arc(tp[0], tp[1], 4 + age * 12, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
@@ -912,8 +916,10 @@
       if (me && LOCKERS.has(me.o.kind)) lockMarks(me, where, live, t);
     }
     Opening.arrive(ctx);
+    Blasts.flashes(env, blasts);
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
     for (const f of labels) f();
+    Blasts.labels(env, blasts);
     hitMarks(rec, t, env);   // over the locks and the names
     if (drawn >= 1) timed('tools', () => Tools.draw(env, false));
     else if (drawn > 0) {   // (on a canvas of their own, to fade)
@@ -1022,6 +1028,9 @@
   const SHAPES = {
     dart: { fill: [[0, -10], [4.5, 7], [0, 3.5], [-4.5, 7]] },
     delta: { fill: [[0, -9], [7, 7], [-7, 7]] },
+    // after Ace Combat 8's, as the Briefing Theatre's SLAB has it: two wings meeting at the
+    // nose, open at the back, with a dot inside (dot: its radius)
+    vee: { lines: [[[-7, 7], [0, -9], [7, 7]]], dot: 2.2 },
     arrow: { lines: [[[0, 8], [0, -8]], [[-5, -2], [0, -8], [5, -2]]] },
     chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
   };
@@ -1061,7 +1070,8 @@
   }
   // The look's aircraft through at(), which takes its px (nose up) to the screen; k
   // times the size. A heavy (k at BIG) gets its mark: a filled shape a second outline
-  // around it, and a line arrow a second head behind the first, like a rank chevron.
+  // around it (the vee too), and a line arrow a second head behind the first, like a rank
+  // chevron.
   function aircraft(at, k) {
     const shape = SHAPES[look.air] || SHAPES.chevron, heavy = k >= BIG;
     k *= big;
@@ -1076,6 +1086,21 @@
         ctx.beginPath(); trace(shape.fill, k * 1.45); ctx.closePath(); ctx.stroke();
         ctx.lineWidth = lw; ctx.globalAlpha = a;
       }
+    } else if (shape.dot) {
+      const lw = ctx.lineWidth, a = ctx.globalAlpha, cap = ctx.lineCap, join = ctx.lineJoin, vee = shape.lines[0];
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.2 * big + edge; ctx.beginPath(); trace(vee, k); ctx.stroke();
+      if (heavy) { ctx.lineWidth = 1.2 * big + edge; ctx.globalAlpha = a * 0.6; ctx.beginPath(); trace(vee, k * 1.45); ctx.stroke(); }
+      ctx.lineWidth = lw; ctx.globalAlpha = a; ctx.lineCap = cap; ctx.lineJoin = join;
+      // The dot faces the screen, as one lying on the tilted map would squash to nothing. So
+      // it's placed there: in from the line between the wingtips, until its edge touches it
+      const [l, n, r] = vee.map(([x, y]) => at([x * k, y * k])), mx = (l[0] + r[0]) / 2, my = (l[1] + r[1]) / 2;
+      const long = Math.hypot(n[0] - mx, n[1] - my) || 1, ux = (n[0] - mx) / long, uy = (n[1] - my) / long, wide = Math.hypot(r[0] - l[0], r[1] - l[1]) || 1;
+      const off = Math.abs(ux * (r[1] - l[1]) - uy * (r[0] - l[0])) / wide, rad = shape.dot * k, d = Math.min(rad / Math.max(0.2, off), long * 0.6);
+      const f = ctx.fillStyle;
+      if (!edge) ctx.fillStyle = mix(f, COLOR['ui-hi'], 0.55);   // hotter than the wings
+      ctx.beginPath(); ctx.arc(mx + ux * d, my + uy * d, rad + edge / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = f;
     } else {
       ctx.lineWidth = 2 * big + edge;
       ctx.beginPath();
@@ -1362,6 +1387,7 @@
 
   // ---------- units & time ----------
   function fmtAlt(m) { return state.imperial ? Math.round(m * 3.28084 / 10) * 10 + ' ft' : Math.round(m / 10) * 10 + ' m'; }
+  function fmtReach(m) { const d = m / (state.imperial ? 1852 : 1000); return d.toFixed(1) + (state.imperial ? ' NM' : ' KM'); }
   function fmtSpd(ms) { return state.imperial ? Math.round(ms * 1.94384) + ' kt' : Math.round(ms * 3.6) + ' km/h'; }
   function fmtT(s) {
     s = Math.max(0, Math.floor(s));
@@ -1398,6 +1424,7 @@
       for (let i = slot(o.t0), j = slot(o.t1); i <= j; i++) slots[i].push(o);
     }
     rec.liveAt = (t) => slots[slot(t)];
+    Blasts.find(rec);
     rec.squaddies = rec.objects.filter(squadOf);   // the few with a squadron's callsign: not every shell, ten times a second
     rec.wrecks = rec.objects.filter((o) => o.destroyedAt !== null && !WEAPON.has(o.kind)).sort((a, b) => a.destroyedAt - b.destroyedAt);
   }
@@ -1908,6 +1935,13 @@
       const h = document.createElement('i');   // where the hit was, if well before: seen only with one of the two picked
       h.className = 'hit'; h.style.left = ((k.hitAt - rec.start) / len * 100) + '%'; h.title = fmtT(k.hitAt - rec.start) + '  ' + k.victim.name + ' hit';
       el.appendChild(h); tickEls.push([h, k]);
+    }
+    for (const b of rec.blasts) {   // nuclear blasts, over the line: click to go to just before one
+      const i = document.createElement('i');
+      i.className = 'nuke'; i.style.left = ((b.t - rec.start) / len * 100) + '%';
+      i.title = fmtT(b.t - rec.start) + '  Nuclear blast, ' + Blasts.yieldName(b.kt).toLowerCase() + ', reaching ' + fmtReach(b.reach).toLowerCase();
+      i.onclick = () => seek(Math.max(rec.start, b.t - 2));
+      el.appendChild(i);
     }
     markBooks();
     tickFor = undefined;

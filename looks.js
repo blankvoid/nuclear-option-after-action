@@ -12,12 +12,14 @@
   // toward the background (ai: picks one by hand where that isn't right), so the few
   // players stand out from the hundreds of vehicles. selected: the picked unit's colour.
   // hit: how a hit is marked (HITS in app.js).
+  // blast: how a nuclear blast is drawn (blasts.js): hot and core its colours, edge its lines'
   // ui: the screen's colours; side: friendly, hostile and the rest; land and sea: colour
   // ramps (land by the map picture's brightness, sea by depth); coast and glow: the shore
   const LOOKS = {
     tactical: {
       name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
       hit: 'beam',
+      blast: { how: 'hex', hot: '#ff9a4d', core: '#fff6dc', edge: '#5fe0ff' },
       selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
       ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
@@ -34,6 +36,7 @@
     slab: {
       name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
       hit: 'callout',
+      blast: { how: 'dome', hot: '#ff8a3c', core: '#fff1d8', edge: '#ffc48a' },
       selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
       ribbon: 7,   // trails as ribbons across the wings, this many px from the track to a tip
       // after Ace Combat 8's briefings: charcoal relief, the enemy a hot orange-red, the
@@ -42,7 +45,7 @@
       side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ffb03c', violet: '#c48cff', neutral: '#e1e6ea' },
       // (an observer's replay keeps the factions' own colours, amber and violet, so it
       // doesn't look like a friend-or-foe one: those are the blue and the orange-red)
-      fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'delta', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', label: '600 13px Rajdhani, sans-serif',
       grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
       terrain: {
         land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
@@ -52,6 +55,7 @@
     flat: {
       name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
       hit: 'ticks',
+      blast: { how: 'ranged', hot: '#ff7a2a', core: '#fff3d6', edge: '#ffd27a' },
       // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map
       selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
@@ -66,6 +70,7 @@
     retro: {
       name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
       hit: 'flag',
+      blast: { how: 'blocks', hot: '#ffe25a', core: '#fff8b0', edge: '#ffd94a' },
       // after Ace Combat 04 and 5: a saturated blue chart under a crosshair, the units in
       // strong colours with a navy edge so they stand off the blue, the ground behind them
       chart: true, edge: true, groundDim: 0.72,
@@ -84,6 +89,7 @@
     fusion: {
       name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
       hit: 'cross',
+      blast: { how: 'heat', hot: '#ffb43c', core: '#ffffff', edge: '#9dffb8' },
       selected: '#fff04a',   // the unit you've picked: its icon, trail and label
       ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
@@ -100,6 +106,7 @@
     casefile: {
       name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true, flat: true,
       hit: 'pen',
+      blast: { how: 'pencil', hot: '#c4261c', core: '#7a120c', edge: '#be1e18' },
       selected: '#b0108a',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#d9d3c1', ui: '#3a2e22', hi: '#1c150e', dim: '#7a6a56', panel: 'rgba(236, 229, 210, .92)', font: '"Courier New", monospace', head: '"Courier New", monospace' },
       side: { blue: '#2846aa', red: '#be1e18', green: '#1e6e32', orange: '#c2600c', violet: '#6a3a9a', neutral: '#322c24' },
@@ -117,6 +124,7 @@
     colour: {
       name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', pitch: 50, bearing: 0, day: true,
       hit: 'pin',
+      blast: { how: 'discs', hot: '#ff7a1a', core: '#e3203a', edge: '#ffc21a', word: '#c23a00' },
       // The one in daylight: the ground in its own colours under a pale sky, light glass
       // panels, and the units solid chips of colour edged in white, like a modern map's
       selected: '#00b8a0',   // the unit you've picked: its icon, trail and label
@@ -139,6 +147,7 @@
     bdf: {
       name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
       hit: 'frame',
+      blast: { how: 'plot', hot: '#ffc04a', core: '#fff4d0', edge: '#f0f5f2' },
       group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
       ground: 'picture',   // the ground it's shown on when a side's plan puts it on
       // The BDF builds its own: a grey-green map of a temperate country under a hard
@@ -161,6 +170,7 @@
     pala: {
       name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', pitch: 42, bearing: 0,
       hit: 'angles',
+      blast: { how: 'cloud', hot: '#ff8a1e', core: '#fff0d0', edge: '#ffbe78' },
       group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',
       ground: 'wire',
       // PALA buys its own off the shelf: Kramenka's mission planner as sold abroad. Desert

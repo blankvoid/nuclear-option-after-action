@@ -165,6 +165,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks { position: absolute; inset: 0; pointer-events: none; }
 #ticks i { position: absolute; top: 4px; width: 2px; height: 8px; background: var(--red); opacity: .8; }
 #ticks i.book { top: -6px; width: 9px; height: 11px; margin-left: -4px; background: var(--ui-hi); opacity: 1; z-index: 2; pointer-events: auto; cursor: pointer; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 65%, 0 100%); }
+#ticks i.nuke { top: -5px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ui-hi); box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--orange); opacity: 1; z-index: 1; pointer-events: auto; cursor: pointer; }
 #ticks i.blue { background: var(--blue); }
 #ticks i.step { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: .9; }
 #ticks i.phase { top: -8px; height: 24px; background: var(--sel); opacity: 1; }
@@ -218,7 +219,7 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #ticks i.hit { display: none; }
 #ticks.picking i.hit.pick, #ticks.picking i.hit.picklost { display: block; top: 5px; width: 6px; height: 6px; margin-left: -2px; background: none; border: 1.5px solid var(--sel); box-shadow: none; transform: rotate(45deg); }
 #ticks.picking i { opacity: .22; }
-#ticks.picking i.book { opacity: 1; }
+#ticks.picking i.book, #ticks.picking i.nuke { opacity: 1; }
 #ticks.picking i.pick { opacity: 1; top: -2px; height: 18px; width: 3px; background: var(--sel); }
 #ticks.picking i.picklost { opacity: 1; top: -2px; height: 18px; width: 3px; background: var(--ui-hi); box-shadow: 0 0 0 1px var(--sel); }
 #speed { width: 70px; padding: 6px 0; text-align: center; white-space: nowrap; }   /* fits 0.25×, the widest */
