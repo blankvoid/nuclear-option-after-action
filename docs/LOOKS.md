@@ -90,6 +90,8 @@ node --test tests/*.js
 python -m unittest tests.test_server
 ```
 
+Before publishing, run `python tools/stamp.py`: it puts a version on the address of every script in `index.html`, so nobody's browser mixes this version's files with the last one's. The Python tests fail if it's been forgotten.
+
 `looks.test.js` checks every look has its parts, `ships.test.js` and `ground.test.js` that each draws within its size and differs from the rest.
 
 Then with your own eyes: `python server.py`, open a recording. In the browser's console, `aar` is the way in:

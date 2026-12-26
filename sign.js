@@ -12,13 +12,14 @@
  */
 (function () {
   'use strict';
-  const FILE = 'looks/carcosa.js', WORDS = /\byellow\s*sign\b/i, HASH = /^#(the)?-?yellow-?sign$/i;
+  const V = ((document.currentScript && document.currentScript.src) || '').split('?')[1], stamped = (f) => (V ? f + '?' + V : f);   // (the page's version: tools/stamp.py)
+  const FILE = stamped('looks/carcosa.js'), WORDS = /\byellow\s*sign\b/i, HASH = /^#(the)?-?yellow-?sign$/i;
   const found = () => !window.EMBED && (!!Store.get('sign', false) || Store.get('look', '') === 'carcosa');
   // known already: loaded along with the rest, in its place
   if (found() || (window.EMBED && /&look=carcosa\b/.test(location.hash))) document.write('<script src="' + FILE + '"><\/script>');
 
   // its entry in the list, marked in each look's own way
-  const mark = () => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'looks/carcosa.css'; document.head.appendChild(l); };
+  const mark = () => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = stamped('looks/carcosa.css'); document.head.appendChild(l); };
   if (found()) mark();
 
   let app = null, coming = false;

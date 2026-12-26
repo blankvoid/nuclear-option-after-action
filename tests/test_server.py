@@ -103,5 +103,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(server.running_on(self.srv.server_port), {'version': server.VERSION, 'folder': server.HERE})
 
 
+class StampTest(unittest.TestCase):
+    def test_the_page_is_stamped(self):   # or a browser can get half of one version and half of another
+        sys.path.insert(0, os.path.join(server.HERE, 'tools'))
+        import stamp
+        with open(os.path.join(server.HERE, 'index.html'), encoding='utf-8', newline='') as f:
+            page = f.read()
+        self.assertGreater(len(stamp.TAG.findall(page)), 25)
+        self.assertTrue(stamp.stamped(page) == page, 'run: python tools/stamp.py')
+
+
 if __name__ == '__main__':
     unittest.main()
