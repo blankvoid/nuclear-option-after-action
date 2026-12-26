@@ -101,7 +101,7 @@ Looks.add('bdf', {
   closing: ({ O, seg, rgba, W, H, text, emblem, mono, head, size, table }) => ({
     // the BDF's own return: the figures, a line of remarks, and filed
     bdf: {
-      time: 8.4, still: 7.4,
+      time: 8.4, still: 7.4, wait: [5.3, 7.5],
       over(g, t) {
         const w = W(), h = H(), I = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.6) * (1 - seg(t, 7.5, 8.3)), own = I.sides.find((d) => d.side === L.faction), R = Object.assign({}, I, { sides: [...I.sides].sort((p, q) => (q === own) - (p === own)) });
         const pw = 620 * s, ph = 520 * s, x = (w - pw) / 2, y = (h - ph) / 2;

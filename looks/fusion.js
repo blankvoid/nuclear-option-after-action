@@ -135,7 +135,7 @@ Looks.add('fusion', {
   closing: ({ O, seg, hash, rgba, W, H, text, corners, mono, size, table }) => ({
     // the picture goes dark, what it still held is let go a track at a time, and the file's sealed
     fusion: {
-      time: 8.2, still: 7.2,
+      time: 8.2, still: 7.2, wait: [6.6, 7.3],
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 1.2) * (1 - seg(t, 7.3, 8.1)), shut = seg(t, 5.9, 6.1);
         g.fillStyle = rgba(L.ui.bg, 0.86 * a + 0.1 * shut * a); g.fillRect(0, 0, w, h);

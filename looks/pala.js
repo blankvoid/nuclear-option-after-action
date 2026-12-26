@@ -131,7 +131,7 @@ Looks.add('pala', {
   closing: ({ O, seg, out, rgba, W, H, text, emblem, head, size, LOST }) => ({
     // PALA's report is Kramenka's, and it has something to sell
     pala: {
-      time: 8.4, still: 7.4,
+      time: 8.4, still: 7.4, wait: [4.4, 7.5],
       over(g, t) {
         const W0 = W(), H0 = H(), R = O.S.info.result, L = O.S.look, s = size() * 1.05, o = '#ff8a1e', own = R.sides.find((d) => d.side === L.faction), sides = [...R.sides].sort((p, q) => (q === own) - (p === own)), n = sides.length;
         const a = out(seg(t, 0, 0.6)) * (1 - seg(t, 7.5, 8.2)), w = 680, h = 230 + n * 96, k = out(seg(t, 0.9, 3.4));

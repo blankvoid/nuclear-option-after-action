@@ -160,7 +160,7 @@ Looks.add('tactical', {
   closing: ({ O, TAU, seg, out, inOut, rgba, W, H, text, head, size, losses }) => ({
     // the table powers down from its edges in, and those still there are the last lights on it
     tactical: {
-      time: 8.8, still: 7.4,
+      time: 8.8, still: 7.4, wait: [5.6, 5.7],
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), far = Math.hypot(w, h) / 2 * 1.2, open = far * (1 - inOut(seg(t, 0.2, 2.4))), a = 1 - seg(t, 7.6, 8.7), bg = L.ui.bg;
         if (open > 1) { const d = g.createRadialGradient(w / 2, h / 2, open * 0.72, w / 2, h / 2, open); d.addColorStop(0, rgba(bg, 0)); d.addColorStop(1, rgba(bg, 0.96)); g.fillStyle = d; } else g.fillStyle = rgba(bg, 0.96 * a);

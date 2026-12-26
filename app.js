@@ -2556,17 +2556,18 @@
   const lift = () => (map.getCenterElevation ? map.getCenterElevation() : 0);   // (the camera's height, which camKey leaves out)
   for (const e of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'keyup', 'click', 'input', 'change', 'resize', 'drop', 'focus']) addEventListener(e, () => { awake = performance.now() + 500; }, { capture: true, passive: true });
   function still(now) {
-    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && !Opening.on() && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
+    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && (!Opening.on() || Opening.waiting()) && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
   }
   // Played to its end, a replay closes in the look's own way (opening.js), with what each side
   // lost. Not if you'd only just gone there to look at something; CARCOSA has an end of its own
+  let closed = null;   // the replay whose closing it is
   let watched = 0;   // seconds it's been playing since you last moved it
   state.closing = store.get('closing', true);
   function toggleClosing() { state.closing = !state.closing; store.set('closing', state.closing); }
   function close(rec) {
     if (!state.closing || watched < 3 || rec.isPlan || look.play || window.EMBED || state.demo || state.touring || scrubbing || Opening.on() || !$('picker').hidden || !$('debrief').hidden) return;
     const R = result(rec), me = film;
-    if (R.sides.length) Opening.start({ title: R.title, cover: true, result: R, film: !!film, done: (over) => { if (over && me && film === me) stopFilm(); } });   // (a video ends with it)
+    if (R.sides.length) closed = rec, Opening.start({ title: R.title, cover: true, result: R, film: !!film, done: (over) => { closed = null; if (over && me && film === me) stopFilm(); } });   // (a video ends with it)
   }
   // { title, map, long, sides: [{ side, name, badge, col, lost: { air, sea, land }, all, left }], alive: the units still there }: yours first
   function result(rec) {
@@ -2595,6 +2596,7 @@
       const on = state.playing; setPlaying(false);
       Opening.start({ title: rec.title, scene: 'carcosa.again', cover: true, bill: Carcosa.held(rec), done: () => { if (on && state.rec === rec) setPlaying(true); } });
     }
+    if (closed && rec !== closed) Opening.stop();   // (another's been opened under it)
     stepTilt(now);
     Opening.step(now);
     // A picked pilot stays picked through a respawn (and following them goes on to

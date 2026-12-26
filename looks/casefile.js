@@ -142,7 +142,7 @@ Looks.add('casefile', {
   closing: ({ O, seg, out, inOut, rgba, W, H, text, size, table }) => ({
     // the folder's shut, with the losses typed on its label, and stamped; then it's opened again
     casefile: {
-      time: 8.6, still: 7.5, hint: '#5a4526',
+      time: 8.6, still: 7.5, wait: [5.8, 7.6], hint: '#5a4526',
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), k = inOut(seg(t, 0.2, 1.1)) * (1 - inOut(seg(t, 7.6, 8.5))), f = (px, b = 700) => b + ' ' + px + 'px "Courier New", monospace';
         if (k <= 0) return;

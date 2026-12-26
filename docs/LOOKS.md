@@ -29,7 +29,7 @@ Looks.add('slab', {
 
 The kinds are `air`, `ship`, `vehicle`, `hit`, `blast`, `dome`, `opening` and `closing`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
 
-A `closing` is what's shown when a replay has played to its end, over everything, for about eight seconds: `{ time, still, over(g, t) }`, under the look's key. `O.S.info.result` has what each side lost. It gives the losses and doesn't say who won, because the recording doesn't. `aar.close()` in the console plays it, and `Opening.hold(4)` stops it 4 seconds in. **VIEW > A CLOSING SCENE AT THE END** turns them off.
+A `closing` is what's shown when a replay has played to its end, over everything: `{ time, still, wait, over(g, t) }`, under the look's key. `wait: [a, b]` is where it stops with everything there to read, till a click; then it goes on from `b`, which must have the same picture, to `time`. A video doesn't wait. `O.S.info.result` has what each side lost. It gives the losses and doesn't say who won, because the recording doesn't. `aar.close()` in the console plays it, and `Opening.hold(4)` stops it 4 seconds in. **VIEW > A CLOSING SCENE AT THE END** turns them off.
 
 One look isn't in the page or the list until it's been found (`sign.js`). It's added after the page has loaded, so it says which look it goes `after`, and `Looks.add` puts its drawings into the tables already handed out. A new look also needs a line in `looks/carcosa.css`.
 

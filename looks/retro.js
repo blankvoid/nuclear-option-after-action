@@ -164,7 +164,7 @@ Looks.add('retro', {
   closing: ({ O, seg, out, W, H, text, mono, size, table }) => ({
     // the result comes up a line at a time, and then somebody switches the set off
     retro: {
-      time: 8.4, still: 7.2,
+      time: 8.4, still: 7.2, wait: [5.5, 5.59],
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, s = size(), off = seg(t, 5.6, 5.85), back = seg(t, 7.3, 8.3);
         if (t < 5.85) {

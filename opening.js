@@ -17,7 +17,10 @@
  *
  * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
  *
- * window.Opening = { init(app), start(info), stop(), on(), live(), step(now), ground(g), over(), hides(o), marks(), canvas(),
+ * wait: [a, b], a closing's: at a it's all there to read, and it stays so till a click or a key;
+ * then it goes on from b, which has the same picture, to its end. (A video doesn't wait.)
+ *
+ * window.Opening = { init(app), start(info), stop(), on(), live(), waiting(), step(now), ground(g), over(), hides(o), marks(), canvas(),
  *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving() }
  */
 (function () {
@@ -152,7 +155,7 @@
   const ENDS = Looks.drawings('closing', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, emblem, corners, mono, head, size, LOST, table, losses });
   // less motion asked for, or a look without one
   ENDS.plain = {
-    time: 5.6, still: 4.8,
+    time: 5.6, still: 4.8, wait: [1, 4.9],
     over(g, t) {
       const L = O.S.look, R = O.S.info.result, a = seg(t, 0, 0.8) * (1 - seg(t, 4.9, 5.6)), s = size(), x = W() / 2, y = H() * 0.34;
       g.fillStyle = rgba(L.ui.bg, 0.92 * a); g.fillRect(0, 0, W(), H());
@@ -200,6 +203,13 @@
     S.home = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: { left: 0, right: 0, top: 0, bottom: 0 } };
     S.ready = true; S.t0 = now;
   }
+  // a closing that's all there, and stays till it's sent away
+  const waiting = () => !!S && !!S.waiting;
+  // a click or a key: one that's waiting goes out its own way, anything else is over at once
+  function dismiss() {
+    if (!waiting()) { stop(); return; }
+    S.waiting = false; S.gone = true; S.t0 = S.last = performance.now(); S.t0 -= S.scene.wait[1] * 1000;
+  }
   // before each frame is drawn: on to its time, and the camera with it
   function step(now) {
     if (!S) return;
@@ -207,6 +217,7 @@
     if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
     S.last = now;
     S.t = S.held !== undefined ? S.held : Math.max(0, (now - S.t0) / 1000);
+    if (S.scene.wait && !S.info.film && !S.gone && S.held === undefined && S.t >= S.scene.wait[0]) { S.waiting = true; S.t = S.scene.wait[0]; return; }
     if (S.t >= (S.info.film && S.scene.still || S.scene.time)) { stop(true); return; }
     const T = S.scene.turn;
     if (!T || S.settled) return;
@@ -233,7 +244,10 @@
     g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
     if (!S.ready) { if (S.scene.first) { g2.fillStyle = S.scene.first; g2.fillRect(0, 0, W(), H()); } return; }
     g2.save(); S.scene.over(g2, S.t); g2.restore();
-    if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.scene.hint || S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
+    if (S.info.film || S.gone) return;
+    const say = (s, a) => text(g2, s, W() / 2, H() - (S.scene.wait ? 76 : 26), {   // (clear of the bar's buttons, dim under a closing)
+      font: '400 11px ' + S.look.ui.font, col: S.scene.hint || S.look.ui.ui, align: 'center', space: 2, a }), full = S.scene.wait && S.scene.wait[0];
+    if (full) say('CLICK TO CLOSE', 0.8 * seg(S.t, full - 0.5, full)); else say('ANY KEY SKIPS THIS', 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)));
   }
   const live = () => !!S && !!S.scene.live;   // it's only over the map, which goes on being drawn as ever
   function hides(o) { if (live()) return false; if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
@@ -290,13 +304,13 @@
 
   function init(a) {
     app = a; cv = document.getElementById('opening'); g2 = cv.getContext('2d');
-    addEventListener('pointerdown', (e) => { eat = !!S && !!S.info.cover; if (S) { stop(); e.preventDefault(); e.stopPropagation(); } }, true);
+    addEventListener('pointerdown', (e) => { eat = !!S && !!S.info.cover; if (S) { dismiss(); e.preventDefault(); e.stopPropagation(); } }, true);
     // over a replay: the press that ends it does nothing else, and any key does (a plan has its own: plan.js)
     for (const n of ['mousedown', 'mouseup', 'click']) addEventListener(n, (e) => { if (!eat) return; if (n === 'click') eat = false; e.preventDefault(); e.stopImmediatePropagation(); }, true);
-    addEventListener('keydown', (e) => { if (!S || !S.info.cover || /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return; stop(); e.preventDefault(); e.stopImmediatePropagation(); }, true);
-    addEventListener('wheel', () => stop(), { capture: true, passive: true });
-    addEventListener('resize', () => stop());
+    addEventListener('keydown', (e) => { if (!S || !S.info.cover || /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return; dismiss(); e.preventDefault(); e.stopImmediatePropagation(); }, true);
+    addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
+    addEventListener('resize', () => { if (!waiting()) stop(); });
   }
-  window.Opening = { init, start, stop, on: () => !!S, live, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
+  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

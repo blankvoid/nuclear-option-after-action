@@ -120,6 +120,8 @@ test('every look has a closing, but CARCOSA, and none of them trips over a quiet
       const o = { side: 'blue', kind: 'air' }; O.S = { look: l, units: [{ o, sx: 5, sy: 5, rnd: 0.5 }], info: { result: { title: 'A QUIET DAY', map: '', long: '1:00', sides, alive: new Set([o]) } } }; said.length = 0;
       for (let t = 0; t <= ends[k].time; t += 0.1) ends[k].over(g, t);
       for (const s of sides) assert.ok(said.some((x) => x.includes(s.name)), k + ' names ' + s.name);
+      const [full, go] = ends[k].wait, at = (t) => { said.length = 0; ends[k].over(g, t); return said.join('|'); };   // it waits with everything there, and goes on from the same picture
+      assert.ok(full < go && go < ends[k].time, k); for (const s of sides) assert.ok(at(full).includes(s.name), k + ' waits with ' + s.name); assert.strictEqual(at(full), at(go), k);
       assert.ok(!said.some((x) => /VICTORY|DEFEAT|WINNER|\bWON\b/i.test(x)), k + ': nobody is said to have won');
     }
   }

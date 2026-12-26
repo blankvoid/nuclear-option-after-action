@@ -143,7 +143,7 @@ Looks.add('colour', {
   closing: ({ O, TAU, seg, out, inOut, W, H, text, head, size, losses }) => ({
     // the day ends: the sun goes down over the map, with the figures against the sky
     colour: {
-      time: 8.8, still: 7.6, hint: '#ffffff',
+      time: 8.8, still: 7.6, wait: [6.9, 7.7], hint: '#ffffff',
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, s = size(), a = inOut(seg(t, 0, 1.6)) * (1 - inOut(seg(t, 7.7, 8.7))), low = h * 0.66, k = seg(t, 0.4, 6.8), n = R.sides.length;
         g.globalAlpha = a;

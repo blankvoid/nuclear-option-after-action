@@ -124,7 +124,7 @@ Looks.add('slab', {
   closing: ({ O, seg, out, over_, rgba, W, H, text, head, size, losses }) => ({
     // each side's losses, stood up out of the ground as a block of it: the higher, the more
     slab: {
-      time: 8, still: 7,
+      time: 8, still: 7, wait: [4, 7.1],
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.7) * (1 - seg(t, 7.1, 7.9)), n = R.sides.length, most = Math.max(1, ...R.sides.map((d) => d.all)), y = h * 0.7, step = Math.min(w / (n + 0.4), 360 * s);
         g.globalAlpha = a; g.fillStyle = rgba(L.ui.bg, 0.93); g.fillRect(0, 0, w, h);

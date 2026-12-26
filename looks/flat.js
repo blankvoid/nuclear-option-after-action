@@ -98,7 +98,7 @@ Looks.add('flat', {
   closing: ({ O, seg, out, rgba, W, H, text, head, size, LOST, losses }) => ({
     // the counters that came off the table, laid out in rows
     flat: {
-      time: 8, still: 7,
+      time: 8, still: 7, wait: [5, 7.1],
       over(g, t) {
         const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.6) * (1 - seg(t, 7.1, 7.9)), wide = Math.min(w * 0.84, 900 * s), x = (w - wide) / 2, n = R.sides.length, step = 22 * s, across = Math.floor(wide / step), most = across * (n > 2 ? 3 : 4), each = Math.max(1, Math.ceil(Math.max(...R.sides.map((d) => d.all)) / most));
         g.fillStyle = rgba(L.ui.bg, 0.93 * a); g.fillRect(0, 0, w, h);

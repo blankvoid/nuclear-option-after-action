@@ -29,7 +29,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
-- **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. Any key skips it, and **VIEW** turns it off.
+- **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. It stays up till you click or press a key, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
 - **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
 - **Make it yours:** nine looks (**M**), three grounds (**G**), and **VIEW** for what's shown. Right-click a player to mark them as your squadron.
