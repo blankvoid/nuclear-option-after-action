@@ -2,7 +2,8 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const w = { console }; w.window = w; vm.createContext(w);
-vm.runInContext(read('looks.js'), w); vm.runInContext(read('ships.js'), w);
+const looks = ['looks.js', ...read('index.html').match(/looks\/\w+\.js/g)];   // (in the page's order)
+for (const f of [...looks, 'ships.js']) vm.runInContext(read(f), w);
 const { Ships, Looks } = w, units = JSON.parse(read('maps/index.json')).units;
 
 test('every ship in the game has a size, by the name the game shows', () => {

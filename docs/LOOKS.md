@@ -1,0 +1,121 @@
+# Making a look
+
+For anyone adding a look (a theme) to After Action, person or AI agent. It says what a look is made of and where each part lives, so you don't have to read the whole app first. Function and table names are given rather than line numbers, which move: search for them.
+
+## The idea
+
+A look is more than a palette. Each has a place it comes from (a holo table, a CRT, a photocopied case file) and everything on the map is drawn the way that place would draw it. Decide that first, in one sentence, then ask it of each part below: *what would this be, there?*
+
+Four rules:
+
+1. **Never lie about the fight.** Positions, headings, names, counts, times, who hit whom and how far a blast reached are the same in every look. Style the drawing, not the facts. If a look plays tricks, they're kept to scenery that can't be mistaken for data.
+2. **The units come first.** Ground, borders and effects stay quieter than the aircraft. Check with fifty units on the screen, not one.
+3. **Don't look like the others.** Put the new arrow, ship and colours next to the existing ones at real size, about 16 px.
+4. **The same moment always looks the same.** Anything random comes from a seed (`own()` in `blasts.js`), and anything that moves goes by the recording's time, so pausing, winding back and videos all work.
+
+## The parts
+
+Each look is one file in [looks/](../looks), named after its key, with a `<script>` line in `index.html`. The order of those lines is the order of the menu, the M key and the demo. The file makes one call:
+
+```js
+Looks.add('slab', {
+  name: 'SLAB', air: 'vee', ship: 'open', hit: 'callout',   // its fields: the table below
+}, {
+  air: { vee: { lines: [], dot: 2.2 } },                     // its drawings, by kind, each under the name its field uses
+  ship: ({ outline, line }) => ({ open: { body() {}, draw() {} } }),
+  opening: ({ O, veil, full }) => ({ slab: {} }),            // (this one under the look's key)
+});
+```
+
+The kinds are `air`, `ship`, `vehicle`, `hit`, `blast`, `dome` and `opening`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
+
+A look can name another's drawing instead of having its own (the chevron is FLAT's, the arrow RETRO's). If a name isn't there, FLAT's is drawn.
+
+The fields, and who draws what they name:
+
+| Field | What it is | Drawn in |
+|---|---|---|
+| `name`, `era` | the menu's name and the line under it | |
+| `pitch`, `bearing`, `flat` | the camera's tilt. `flat: true` looks straight down and lays heights flat | |
+| `ink` or `day` | a light screen (paper, or daylight): turns off glows, darkens writing | `app.css`, `body.ink`, `body.light` |
+| `ui` | the page's colours and type: `bg`, `ui`, `hi`, `dim`, `panel`, `font`, `head` | `styleScreen()` in `app.js` |
+| `side`, `ai` | the sides' colours for players, and for AI units (left out, they're worked out by fading `side`) | |
+| `selected` | the picked unit's colour, unlike any side's | |
+| `label` | the font of names on the map. Must start with a weight and a size in px | |
+| `fx` | `scan`, `grain`, `vignette`, `bloom`, each 0 to 1 | `app.css`; `bloom()` in `app.js` |
+| `glow`, `edge` | a glow round units, or an edge in the screen's colour | `draw()` in `app.js` |
+| `terrain` | the ground's colours, for PICTURE (`land`, `sea`, `texture`, `amount`) and for every kind (`coast`, `glow`, `contour`) | `paint()` in `looks.js`; `wire.js` |
+| `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only) | `wire.js` |
+| `air` | the aircraft's shape | `air`; `aircraft()` in `app.js` |
+| `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `app.js` |
+| `ship` | ships **and** vehicles: the same name for both | `ship`, `ships.js`; `vehicle`, `ground.js` |
+| `hit` | how a hit is marked | `hit`; `hitMarks()` in `app.js` |
+| `blast` | a nuclear blast: `how`, and its `hot`, `core` and `edge` colours (`word`: the yield's, if `hot` can't be read) | `blast`, `blasts.js`; `dome`, for the wave standing over the ground in tilted looks, which the blast asks for with `shell(S, name)` |
+| `group`, `faction`, `badge`, `kicker`, `ground` | for a look that belongs to one of the game's sides | |
+
+And one that goes by the look's own key: its **opening**, run by [opening.js](../opening.js), for when a briefing is presented. Without one it's a plain fade.
+
+### How each drawing is asked for
+
+- **Aircraft** (`air`): `fill` (an outline) or `lines`, in px about 0, 0 with the nose up at -y. Some 16 to 20 px long. In a tilted look it's banked in 3D for you. With a `fill`, a point at x = 0 behind the middle is taken as the notch the ribbon runs into.
+- **Ships**: `body(a, b, deck)` gives the outline (`a` half the length, `b` half the width; `deck` is a carrier) and `draw()` draws it. The outline must stay inside that box. Carriers should read as carriers.
+- **Vehicles**: one function for all five kinds, from `PARTS`. Hundreds can be on the screen, so each is drawn once and stamped. Keep the parts that stick out in front: they're how the kinds are told apart.
+- **Hits**: add lines to `p` and return what else to draw. Handle `likely` (a kill worked out, not recorded): it has to look less certain.
+- **Blasts**: `S` has everything. `S.at(dx, dy)` puts metres from the burst on the ground, `S.R` is how far the wave has got, `S.left` and `S.going` fade it out. The rim must be at `S.R`. Lay shading on with `S.fill`, which thins itself when blasts overlap.
+- **Openings**: `time`, `units: [from, to]`, `unit()`, `ground(g, t)`, `over(g, t)`, 5 to 7.5 seconds. By the end all of the ground has to be showing (`full(g, 1)`). What's on now is `O.S` and the map `O.app`: ask each time, don't keep them. Nothing may flash quickly over much of the screen.
+
+To add something that isn't here, make it a field any look could turn on, not a check for one look's name.
+
+## Order of work
+
+1. Write the sentence, and what each part would be.
+2. Copy the nearest look's file (light or dark, flat or tilted), add its line to `index.html`, and change its fields, leaving the drawings out: it can use the old names till it has its own. Get this readable before drawing anything.
+3. `air`, `ship` and `vehicle`, `hit`, then `blast`, then the opening.
+4. `node --test tests/looks.test.js`, which says which parts are missing.
+5. Look at it, as below.
+6. The README's looks, if it's going out.
+
+## Checking it
+
+Tests, all quick:
+
+```
+node --test tests/*.js
+python -m unittest tests.test_server
+```
+
+`looks.test.js` checks every look has its parts, `ships.test.js` and `ground.test.js` that each draws within its size and differs from the rest.
+
+Then with your own eyes: `python server.py`, open a recording. In the browser's console, `aar` is the way in:
+
+```js
+aar.setLook('casefile', true)         // true: not kept as your choice
+aar.state.t = aar.state.rec.start + 600
+aar.state.rec.blasts                  // nuclear blasts, with their times (t)
+aar.state.rec.kills                   // to find a hit to look at
+aar.map.jumpTo({ center: [0, 0], zoom: 12 })
+Opening.hold(3)                       // while a briefing opens: stopped 3 seconds in
+aar.perf = {}                         // then play: ms per part of a frame, [total, times, worst]
+```
+
+What to look at:
+
+- [ ] CONTOURS, WIREFRAME and PICTURE (G). Names readable over all three, on land and sea
+- [ ] Zoomed out over the whole map, and close in on an airbase with vehicles
+- [ ] A carrier next to a corvette: which is which, and which way they're going
+- [ ] Player and AI, both sides, one picked, a squadron picked
+- [ ] A certain hit and a likely one
+- [ ] A nuclear blast as it goes off, spreading, just after, and a minute later. Several at once
+- [ ] A plan as well as a recording, and PRESENT from the start
+- [ ] Changing to it and away again (M): nothing of it left behind
+- [ ] The console: no errors. Playing: no slower than the other looks
+
+## Things that have caught people out
+
+- The ground's lines are on their own canvas, redrawn only when the camera, look or ground changes. If a look changes its own colours later, call `styleScreen()` and clear `groundSig`.
+- PICTURE is painted once for each look, so colours changed after that don't reach it.
+- A canvas `shadowBlur` fills small holes. Cut details out with `cut()` from `ships.js`, not as real holes.
+- Units drawn in pale colours vanish on pale tarmac in PICTURE. Use `edge`.
+- A colour that reads on the paper may not on a panel, a yellow wash or the sea. Side colours want a contrast of 3.5 or more, AI units 3.
+- The page works offline, with only the fonts in `vendor/fonts`. Anything else needs a fallback in its list.
+- Borrow a style, not somebody's artwork: draw your own symbols and write your own words.

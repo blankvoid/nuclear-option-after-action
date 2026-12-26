@@ -1,0 +1,98 @@
+/* FLAT: a plotting table from straight above, after Ace Combat Zero. Its aircraft (the
+ * chevron, which CASEFILE, COLOUR and BDF use too), counters, ticks and ranged blast are also
+ * what's drawn if a look names something that isn't there. */
+'use strict';
+Looks.add('flat', {
+  name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
+  hit: 'ticks',
+  blast: { how: 'ranged', hot: '#ff7a2a', core: '#fff3d6', edge: '#ffd27a' },
+  // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map
+  selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
+  ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+  side: { blue: '#a8d4ff', red: '#ff3434', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
+  fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', ship: 'counter', label: '600 13px Rajdhani, sans-serif',
+  grid: ['#d8b870', 0.14], groundDim: 0.8,
+  terrain: {
+    land: [[0, '#15110a'], [0.6, '#352c1c'], [1, '#a2916a']], sea: ['#060504', '#110e09'],
+    coast: '#f2d698', glow: '#6a4614', texture: 'mosaic', amount: 0.06, contour: '#a88c58',
+  },
+}, {
+  air: {
+    chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
+  },
+  ship: ({ outline, fill, cut, along, disc }) => ({
+    // FLAT, a wargame's counter: solid, with its turrets cut out, the more the longer it is;
+    // on a carrier, planes parked down the deck
+    counter: {
+      body: outline,
+      draw(c, a, b, deck, body, { pale }) {
+        const marks = [], n = deck ? along(a, 9, 2) : a < 7 ? 0 : along(a, 8);
+        for (let i = 0; i < n; i++) {
+          const y = -a * 0.35 + (n > 1 ? i / (n - 1) : 0.5) * a * 1.05;
+          marks.push(deck ? [[0, y - 2.6], [2.6, y + 2.2], [0, y + 0.9], [-2.6, y + 2.2]] : disc(0, y, Math.min(1.5, b * 0.42)));
+        }
+        fill(c, body); cut(c, pale, 1, marks);
+      },
+    },
+  }),
+  vehicle: ({ fill, cut, box, disc, arms }) => ({
+    // FLAT: a wargame's counter, its turret or load cut out
+    counter(c, P, kind, { pale }) { arms(c, P, 2); fill(c, ...P.body); if (P.eye) cut(c, pale, 1, [kind === 'support' ? box(P.eye[0], P.eye[1], 4, 4.6) : disc(...P.eye)]); },
+  }),
+  hit: ({ CORNERS }) => ({
+    // four ticks, as a gunsight's
+    ticks(p, go) { const a = 27 - 9 * go; for (const [x, y] of CORNERS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 11), y * (a + 11)); } },
+  }),
+  blast: ({ TAU, fireball, cross }) => {
+    const NICE = [100, 250, 500, 1000, 2000, 5000, 10000, 20000];
+    const step = (reach, n) => NICE.find((x) => reach / x <= n) || 50000;
+    return {
+      // FLAT: ranged like a gunsight: a ring at each round distance as the wave passes it,
+      // and a scale of ticks round the edge
+      ranged(S) {
+        const rim = S.ring(S.R), by = step(S.reach, 5);
+        S.fill(rim, S.hot, 0.12 * S.left);
+        for (let r = by; r < S.R - by * 0.15; r += by) { S.stroke(S.ring(r), S.edge, 0.5 * S.left, 1); }
+        const ticks = new Path2D(), k = S.R / S.reach;
+        for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, o = S.R + S.reach * (i % 6 ? 0.03 : 0.075) * k; ticks.addPath(S.line([S.at(Math.cos(a) * S.R, Math.sin(a) * S.R), S.at(Math.cos(a) * o, Math.sin(a) * o)])); }
+        S.stroke(ticks, S.edge, 0.85 * S.left, 1.2); S.stroke(rim, S.moving ? S.core : S.hot, 0.95 * S.left, 2.2);
+        cross(S, 0.12, S.edge, 0.8 * S.left);
+        fireball(S);
+      },
+    };
+  },
+  opening: ({ O, TAU, seg, out, rgba, W, H, veil, full, text, units, head }) => ({
+    // a radar sweep goes round once, uncovering the chart, contacts and all
+    flat: {
+      time: 5.6, units: [0.7, 4.1], order: (u) => u.turn,
+      swept: true,
+      reveal(p, x0, y0, x1, y1, k) { const x = (x0 + x1) / 2, y = (y0 + y1) / 2; p.moveTo(x, y); p.arc(x, y, Math.hypot(x1 - x0, y1 - y0), -TAU / 4, -TAU / 4 + TAU * k); p.closePath(); },   // swept round
+      span: [0, 1.1],
+      unit(g, u, q, age, col) { g.strokeStyle = col; g.lineWidth = 1.6; for (const d of [0, 0.25]) { const f = seg(age, d, d + 0.8); if (f <= 0 || f >= 1) continue; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], 6 + 30 * out(f), 0, TAU); g.stroke(); } g.globalAlpha = 1; },
+      R: () => Math.hypot(W(), H()) / 2,
+      ground(g, t) {
+        const k = seg(t, 0.7, 4.1);
+        if (k >= 1) { full(g, 1); return; }
+        const x = W() / 2, y = H() / 2, R = this.R(), a0 = -Math.PI / 2, a = a0 + k * TAU, p = new Path2D();
+        p.moveTo(x, y); p.arc(x, y, R, a0, a); p.closePath();
+        veil(g, 1, p); full(g, 1, p);
+        if (k > 0) {   // its light, trailing behind it
+          const f = g.createConicGradient(a - 0.7, x, y); f.addColorStop(0, rgba(O.S.look.ui.ui, 0)); f.addColorStop(0.7 / TAU, rgba(O.S.look.ui.ui, 0.34)); f.addColorStop(0.7 / TAU + 0.0005, rgba(O.S.look.ui.ui, 0));
+          g.save(); g.clip(p); g.fillStyle = f; g.fillRect(0, 0, W(), H()); g.restore();
+        }
+      },
+      over(g, t) {
+        const x = W() / 2, y = H() / 2, R = this.R(), k = seg(t, 0.7, 4.1), gone = 1 - seg(t, 4.1, 5), r = Math.min(W(), H()) * 0.44, L = O.S.look, open_ = out(seg(t, 0, 0.7));
+        g.save(); g.globalAlpha = gone; g.strokeStyle = L.ui.ui; g.lineWidth = 1;
+        for (let i = 1; i <= 4; i++) { g.globalAlpha = gone * (i === 4 ? 0.8 : 0.25); g.beginPath(); g.arc(x, y, r * i / 4, -Math.PI / 2, -Math.PI / 2 + TAU * open_); g.stroke(); }
+        g.globalAlpha = gone * 0.8; g.beginPath();
+        for (let d = 0; d < 360 * open_; d += 5) { const a = d * Math.PI / 180 - Math.PI / 2, l = d % 30 ? 5 : 12; g.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); g.lineTo(x + (r + l) * Math.cos(a), y + (r + l) * Math.sin(a)); }
+        g.stroke();
+        for (let d = 0; d < 360 * open_; d += 30) { const a = d * Math.PI / 180 - Math.PI / 2; text(g, String(d).padStart(3, '0'), x + (r + 26) * Math.cos(a), y + (r + 26) * Math.sin(a), { font: head(12), col: L.ui.ui, align: 'center', a: gone * 0.8 }); }
+        if (k > 0 && k < 1) { const a = -Math.PI / 2 + k * TAU; g.globalAlpha = 1; g.strokeStyle = L.ui.hi; g.lineWidth = 1.6; g.shadowColor = L.ui.ui; g.shadowBlur = 10; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R * Math.cos(a), y + R * Math.sin(a)); g.stroke(); }
+        g.restore();
+        units(g, this, O.S.units, O.S.t);
+      },
+    },
+  }),
+});

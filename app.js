@@ -1,7 +1,7 @@
 /* After Action: replays a Tacview recording on a briefing table.
  *
  * MapLibre draws the ground (from the player's own game files, see game.js, in
- * one of the looks in looks.js) and moves the camera. The units are drawn on a
+ * one of the looks in looks/) and moves the camera. The units are drawn on a
  * canvas over it every frame, from where each one is at the replay's current time.
  */
 (function () {
@@ -81,7 +81,7 @@
 
   // ---------- terrain and looks ----------
   // The ground comes from the player's own copy of the game, read in this browser
-  // (game.js) and drawn in the look of their choice (looks.js, after the Briefing
+  // (game.js) and drawn in the look of their choice (looks/, after the Briefing
   // Theatre's styles). Without the game's files the fight sits on the grid.
   let terrainMap = null, layers = null, painted = null, paintJob = 0;
   state.look = Looks.LOOKS[store.get('look', 'tactical')] ? store.get('look', 'tactical') : 'tactical';
@@ -1064,15 +1064,8 @@
   }
 
   // The look's aircraft shape (in px, nose up at -y, right wing +x), as drawn flat
-  const SHAPES = {
-    dart: { fill: [[0, -10], [4.5, 7], [0, 3.5], [-4.5, 7]] },
-    delta: { fill: [[0, -9], [7, 7], [-7, 7]] },
-    // after Ace Combat 8's, as the Briefing Theatre's SLAB has it: two wings meeting at the
-    // nose, open at the back, with a dot inside (dot: its radius)
-    vee: { lines: [[[-7, 7], [0, -9], [7, 7]]], dot: 2.2 },
-    arrow: { lines: [[[0, 8], [0, -8]], [[-5, -2], [0, -8], [5, -2]]] },
-    chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
-  };
+  // fill: an outline, or lines; dot: a dot inside, its radius
+  const SHAPES = Looks.drawings('air');
   // How far the look's arrow reaches behind its centre, in px: where its ribbon starts
   function tailPx() {
     const sh = SHAPES[look.air] || SHAPES.chevron;
@@ -1204,7 +1197,7 @@
     return l.filter((x) => x.side !== o.side && t >= x.t0 && t <= x.t1 && (x.destroyedAt === null || x.destroyedAt > t) && ACMI.locksAt(x, t).includes(o.id));
   }
   // The hits kills are put down to, as they land: marked in the colour of whoever hit it,
-  // the look's own way (its hit: in looks.js), broken or hollow where it's only likely.
+  // the look's own way (its hit: see looks/), broken or hollow where it's only likely.
   // Clear of where a lock's brackets and diamond go, on an edge of the screen's colour.
   // Three seconds, or longer at speed, to be seen.
   // Each adds its lines to p, about a middle of 0, 0: go is how far it's come in (0 to 1,
@@ -1213,63 +1206,8 @@
   // a word: its size, where it goes (at, from: its left, centre or right) and on: written
   // on the solid shape.
   // (Only a few go round the aircraft: the rest point at it, stand over it or call it out.)
-  const HITS = {
-    // four ticks, as a gunsight's
-    ticks(p, go) { const a = 27 - 9 * go; for (const [x, y] of CORNERS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 11), y * (a + 11)); } },
-    // a beam standing on it, off the table, with two arrowheads coming down it
-    beam(p, go) {
-      const top = -18 - 74 * go, glow = new Path2D();
-      p.moveTo(0, -18); p.lineTo(0, top);
-      for (const y of [-19, -28]) { const d = y - 45 * (1 - go); p.moveTo(-6, d - 6); p.lineTo(0, d); p.lineTo(6, d - 6); }
-      glow.moveTo(-2, -18); glow.lineTo(2, -18); glow.lineTo(6, top); glow.lineTo(-6, top); glow.closePath();
-      return { width: 2, glow };
-    },
-    // called out: a line drawn from it to a word
-    callout(p, go) {
-      const a = Math.min(1, go * 2), b = Math.max(0, go * 2 - 1);
-      p.moveTo(-17, -17); p.lineTo(-17 - 25 * a, -17 - 25 * a); if (b) p.lineTo(-42 - 44 * b, -42);
-      return { width: 2, word: go > 0.75 ? 'HIT' : '', at: [-84, -52], from: 'left', size: 17 };
-    },
-    // a flag over it, blinking for the first second as an old screen would
-    flag(p, go, f, seed, likely) {
-      const w = likely ? 27 : 23, solid = new Path2D();
-      for (const q of [p, solid]) { q.moveTo(-w, -58); q.lineTo(w, -58); q.lineTo(w, -34); q.lineTo(6, -34); q.lineTo(0, -22); q.lineTo(-6, -34); q.lineTo(-w, -34); q.closePath(); }
-      return { width: 2, solid, word: 'HIT', at: [0, -45], from: 'center', size: 17, on: true, strong: f < 0.34 && Math.floor(f * 18) % 2 ? 0.25 : 1 };
-    },
-    // a pin dropped on it, as on a phone's map
-    pin(p, go, f, seed, likely) {
-      const up = 46 * (1 - go), r = 14, y = -44 - up, solid = new Path2D();
-      for (const q of [p, solid]) { q.moveTo(0, -15 - up); q.quadraticCurveTo(-3, -26 - up, -r * 0.88, y + r * 0.48); q.arc(0, y, r, Math.PI * 0.84, Math.PI * 2.16); q.quadraticCurveTo(3, -26 - up, 0, -15 - up); q.closePath(); }
-      return { width: 2, solid, word: likely ? '' : '!', at: [0, y + 1], from: 'center', size: 20, on: true };
-    },
-    // a sensor's crosshair, drawn outward, with a scale along its arms and its readout
-    cross(p, go) {
-      const a = 19, b = 19 + 34 * go;
-      for (const [x, y] of SIDEWAYS) {
-        p.moveTo(x * a, y * a); p.lineTo(x * b, y * b);
-        for (const [d, w] of [[27, 6], [35, 4], [43, 3]]) if (d < b) { p.moveTo(x * d - y * w, y * d - x * w); p.lineTo(x * d + y * w, y * d + x * w); }
-      }
-      return { width: 2, word: 'HIT' };
-    },
-    // ringed in pen, by hand: each hit's ring its own (seed: where it starts, how round it
-    // is, which way it leans, how far past the start it runs), and the same on every replay
-    pen(p, go, f, seed) {
-      const own = (n) => { const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };   // 0 to 1, the same each time it's asked
-      const from = -2.9 + own(1) * 1.6, laps = 6.6 + own(2) * 2.6, wide = 1.02 + own(3) * 0.2, tall = 0.9 + own(4) * 0.14, lean = (own(5) - 0.5) * 0.9, out = 3 + own(6) * 5, lump = own(7) * 6;
-      const c = Math.cos(lean), s = Math.sin(lean);
-      for (let n = 0; n <= 48 * go; n++) {
-        const a = from + n / 48 * laps, r = 25 + n / 48 * out + Math.sin(a * 2 + lump) * 1.2 + Math.sin(n * 0.37 + lump * 2) * 0.9;
-        const x = Math.cos(a) * r * wide, y = Math.sin(a) * r * tall;
-        p[n ? 'lineTo' : 'moveTo'](x * c - y * s, x * s + y * c);
-      }
-      return { width: 2.8, word: go > 0.7 ? 'HIT' : '' };
-    },
-    // a plain frame with a tick at each side, and the word
-    frame(p, go) { const a = 34 - 10 * go; p.rect(-a, -a, a * 2, a * 2); for (const [x, y] of SIDEWAYS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 9), y * (a + 9)); } return { width: 2.8, word: 'HIT' }; },
-    // two slim angles closing from the sides, with a small word: an expensive display's
-    angles(p, go) { const a = 44 - 14 * go; for (const x of [-1, 1]) { p.moveTo(x * (a - 9), -20); p.lineTo(x * a, -11); p.lineTo(x * a, 11); p.lineTo(x * (a - 9), 20); } return { width: 2, word: 'HIT', size: 12 }; },
-  };
   const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], SIDEWAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const HITS = Looks.drawings('hit', { CORNERS, SIDEWAYS });
   function hitMarks(rec, t, env) {
     const speed = Math.max(1, SPEEDS[state.speedIdx]), long = 3 * speed, how = HITS[look.hit] || HITS.ticks;
     let at = null;

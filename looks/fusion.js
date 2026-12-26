@@ -1,0 +1,135 @@
+/* FUSION: a sensor's picture, put together from several. Heat, noise and brackets. */
+'use strict';
+Looks.add('fusion', {
+  name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
+  hit: 'cross',
+  blast: { how: 'heat', hot: '#ffb43c', core: '#ffffff', edge: '#9dffb8' },
+  selected: '#fff04a',   // the unit you've picked: its icon, trail and label
+  ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
+  ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
+  side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffb43c', violet: '#b6a8ff', neutral: '#c8dccd' },
+  fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'arrow', ship: 'heat', label: '400 11px "Share Tech Mono", monospace',
+  grid: ['#6fcf94', 0.12],
+  terrain: {
+    // the ground's own imagery, greyed and tinted like a sensor's picture
+    imagery: { mix: 0.75, contrast: 1.25 },
+    land: [[0, '#030a06'], [0.5, '#24402e'], [1, '#b0e0bc']], sea: ['#010403', '#06140d'],
+    coast: '#b9e6c6', glow: '#1f5a36', texture: 'noise', amount: 0.06,
+  },
+}, {
+  ship: ({ fill, line }) => ({
+    // FUSION, what a heat camera makes of it: rings, one in another, to a hot middle, aft
+    // where its engines are; its heading out in front
+    heat: {
+      body: (a, b) => [[0, -a * 0.7], [b * 0.8, -a * 0.35], [b, a * 0.45], [b * 0.55, a], [-b * 0.55, a], [-b, a * 0.45], [-b * 0.8, -a * 0.35]],
+      draw(c, a, b, deck, body, { hot }) {
+        const g = c.globalAlpha, ring = (f) => body.map(([x, y]) => [x * f, a * 0.35 + (y - a * 0.35) * f]);
+        c.lineJoin = 'round';
+        line(c, body, 1.2, true); line(c, [[0, -a], [0, -a * 0.7]], 1.5);
+        c.globalAlpha = g * 0.4; fill(c, ring(0.68)); c.globalAlpha = g;
+        if (a > 9) line(c, ring(0.66), 0.9, true);
+        c.fillStyle = hot; fill(c, ring(deck ? 0.36 : 0.3));
+      },
+    },
+  }),
+  vehicle: ({ fill, line, box, arms, backed }) => ({
+    // FUSION: a heat signature: cool outside, its engine hot at the back
+    heat(c, P, kind, { hot, pale }) {
+      backed(c, P, pale); const a = c.globalAlpha;
+      c.globalAlpha = a * 0.32; fill(c, ...P.body); c.globalAlpha = a;
+      for (const b of P.body) line(c, b, 1.2, true); arms(c, P, 1.3);
+      c.fillStyle = hot; fill(c, kind === 'support' ? box(0, -5, 3.4, 1.8) : box(0, 5, 5, 2));
+    },
+  }),
+  hit: ({ SIDEWAYS }) => ({
+    // a sensor's crosshair, drawn outward, with a scale along its arms and its readout
+    cross(p, go) {
+      const a = 19, b = 19 + 34 * go;
+      for (const [x, y] of SIDEWAYS) {
+        p.moveTo(x * a, y * a); p.lineTo(x * b, y * b);
+        for (const [d, w] of [[27, 6], [35, 4], [43, 3]]) if (d < b) { p.moveTo(x * d - y * w, y * d - x * w); p.lineTo(x * d + y * w, y * d + x * w); }
+      }
+      return { width: 2, word: 'HIT' };
+    },
+  }),
+  blast: ({ own, clamp, shell, fireball, cross }) => ({
+    // FUSION: a sensor's heat picture, uneven at the edges and cooling, bracketed
+    heat(S) {
+      const cool = clamp(S.age / (S.b.took * 1.8)), rough = (n) => (a) => 1 + 0.035 * Math.sin(a * 5 + own(S.seed, n) * 9) + 0.025 * Math.sin(a * 11 + own(S.seed, n + 7) * 9);
+      const bands = [[1, S.edge, 0.13], [0.8, S.edge, 0.14], [0.58, S.hot, 0.2], [0.36, S.hot, 0.3], [0.18, S.core, 0.7]];
+      bands.forEach(([k, col, a], n) => {
+        const p = S.ring(S.R * k * (n ? 1 - cool * 0.12 * n : 1), n ? rough(n) : null), hot = n < 2 ? 1 : 1 - cool * 0.75;
+        S.fill(p, col, a * hot * S.left); S.stroke(p, col, (n ? 0.4 : 0.95) * hot * S.left, n ? 1 : 1.8);
+      });
+      const c = S.R * 1.12, k = c * 0.22, br = new Path2D();
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) br.addPath(S.line([S.at(x * c, y * (c - k)), S.at(x * c, y * c), S.at(x * (c - k), y * c)]));
+      S.stroke(br, S.edge, 0.9 * S.left, 1.5);
+      cross(S, 1.12, S.edge, 0.28 * S.left);
+      shell(S, 'points');
+      fireball(S);
+    },
+  }),
+  dome: ({ TAU, own, ball }) => ({
+    // a scanner's points, thinning as it goes, with the line it's sweeping up them
+    points(S) {
+      const on = ball(S), N = 760, sweep = (S.age * 0.45) % 1.25, cold = new Path2D(), warm = new Path2D(), d = 2.1 * S.big;
+      for (let i = 0; i < N; i++) {   // (spread evenly, by the golden angle)
+        if (own(S.seed, i) > S.going) continue;
+        const up = Math.asin((i + 0.5) / N) / (Math.PI / 2), p = on(i * 2.399963, up);
+        if (!p[2]) continue;
+        const near = Math.abs(up - sweep) < 0.07, k = near ? d * 1.7 : d;
+        (near ? warm : cold).rect(p[0] - k / 2, p[1] - k / 2, k, k);
+      }
+      S.fill(cold, S.edge, 0.85); S.fill(warm, S.core, 0.95);
+      for (const up of [0, 0.25, 0.5, 0.75]) { const l = []; for (let i = 0; i <= 48; i++) l.push(on(i / 48 * TAU, up)); S.stroke(S.line(l), S.edge, 0.3 * S.going, 1); }
+      if (sweep < 1) { const l = []; for (let i = 0; i <= 48; i++) l.push(on(i / 48 * TAU, sweep)); S.stroke(S.line(l), S.core, 0.6 * S.going, 1.1); }
+    },
+  }),
+  opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, units, corners, tiles, mono }) => {
+    function noise() {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const x = c.getContext('2d'), d = x.createImageData(256, 256), [r, g, b] = [1, 3, 5].map((i) => parseInt(O.S.look.ui.ui.slice(i, i + 2), 16));
+      for (let i = 0; i < d.data.length; i += 4) { const v = Math.random(); d.data[i] = r * v; d.data[i + 1] = g * v; d.data[i + 2] = b * v; d.data[i + 3] = v * v * 255; }
+      x.putImageData(d, 0, 0); return c;
+    }
+    return {
+      // a sensor's picture resolving tile by tile out of noise; tracks locked one by one
+      fusion: {
+        time: 5.8, units: [3, 5], order: (u) => u.rnd,
+        reveal(p, x0, y0, x1, y1, k) { const n = 36; for (let y = y0, i = 0; y < y1; y += n) for (let x = x0; x < x1; x += n) if (hash(++i) < k) p.rect(x, y, n, n); },   // in tiles
+        span: [0.45, 0.9],
+        unit(g, u, q, age, col) {
+          const k = out(seg(age, -0.45, 0)), f = age < 0 ? k : 1 - seg(age, 0.3, 0.9), r = 60 - 46 * k;
+          corners(g, q[0], q[1], r, age < 0 ? O.app.look().ui.ui : col, f);
+          text(g, age < 0 ? 'ACQ' : 'TRK ' + String(u.i + 1).padStart(3, '0'), q[0], q[1] + r + 10, { font: mono(10), col: age < 0 ? O.app.look().ui.ui : col, a: f, align: 'center' });
+        },
+        at: (q) => 0.7 + 2.3 * (0.55 * hash(q[4]) + 0.45 * Math.hypot(q[5] - 0.5, q[6] - 0.5) * 1.4),   // the middle first, mostly
+        ground(g, t) {
+          if (t > 3.5) { full(g, 1); return; }
+          const p = new Path2D(), flash = [];
+          for (const q of tiles(64)) { const age = t - this.at(q); if (age > 0) p.rect(q[0], q[1], q[2], q[3]); if (age > -0.3 && age < 0.5) flash.push([q, age]); }
+          veil(g, 1, p); full(g, 1, p);
+          // noise where there's no picture yet
+          const n = O.S.noise || (O.S.noise = noise());
+          g.save(); const no = new Path2D(); no.rect(0, 0, W(), H()); no.addPath(p); g.clip(no, 'evenodd');
+          // (each lot melting into the next, a few a second: nothing here is to flash)
+          const f = Math.floor(t * 2.5), k = t * 2.5 - f;
+          for (const [i, a] of [[f, 1 - k], [f + 1, k]]) {
+            const ox = Math.floor(hash(i) * 256), oy = Math.floor(hash(i + 3) * 256); g.globalAlpha = 0.24 * Math.sqrt(a);
+            for (let y = -oy; y < H(); y += 256) for (let x = -ox; x < W(); x += 256) g.drawImage(n, x, y);
+          }
+          g.restore();
+          for (const [q, age] of flash) { g.fillStyle = rgba(O.S.look.ui.ui, 0.26 * (age < 0 ? 1 + age / 0.3 : 1 - age / 0.5)); g.fillRect(q[0] + 1, q[1] + 1, q[2] - 2, q[3] - 2); }
+        },
+        over(g, t) {
+          const L = O.S.look, a = 1 - seg(t, 4.6, 5.2), I = O.S.info, x = W() * 0.05, y = H() * 0.3;
+          const rows = [[0.15, 'SENSOR FUSION // ' + I.map], [0.45, 'SRC 1  EO/IR ........ ACQUIRED'], [0.9, 'SRC 2  SAR .......... ACQUIRED'], [1.4, 'SRC 3  ELINT ........ ACQUIRED'], [2, 'REGISTRATION ........ ' + (t < 3 ? (4.8 * (1 - seg(t, 2, 3)) + 0.3).toFixed(1) + ' M' : 'LOCKED')], [2.9, 'TRACKS .............. ' + String(O.S.units.filter((u) => t >= u.at).length).padStart(3, '0')]];
+          const shown = rows.filter((r) => t > r[0]).length;
+          if (a > 0 && shown) { g.fillStyle = rgba(L.ui.bg, 0.75 * a); g.fillRect(x - 14, y - 18, 330, shown * 20 + 16); g.fillStyle = rgba(L.ui.ui, 0.8 * a); g.fillRect(x - 14, y - 18, 2, shown * 20 + 16); }
+          rows.forEach(([from, s], i) => { if (t > from) text(g, s.slice(0, Math.floor((t - from) * 90)), x, y + i * 20, { font: mono(14), col: i ? L.ui.ui : L.ui.hi, a, space: 1 }); });
+          units(g, this, O.S.units, O.S.t);
+        },
+      },
+    };
+  },
+});

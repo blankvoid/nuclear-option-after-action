@@ -1,0 +1,143 @@
+/* COLOUR: daylight over the ground's own colours, like a well-made modern map or presentation. */
+'use strict';
+Looks.add('colour', {
+  name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', pitch: 50, bearing: 0, day: true,
+  hit: 'pin',
+  blast: { how: 'discs', hot: '#ff7a1a', core: '#e3203a', edge: '#ffc21a', word: '#c23a00' },
+  // The one in daylight: the ground in its own colours under a pale sky, light glass
+  // panels, and the units solid chips of colour edged in white, like a modern map's
+  selected: '#00b8a0',   // the unit you've picked: its icon, trail and label
+  ribbon: 6,   // trails as ribbons across the wings, this many px from the track to a tip
+  ui: { bg: '#e6ecf1', ui: '#2a3946', hi: '#0a1520', dim: '#77858f', panel: 'rgba(247, 250, 252, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+  side: { blue: '#1f6bff', red: '#e3203a', green: '#0f9c4c', orange: '#ff7400', violet: '#8a38ff', neutral: '#55626c' },
+  ai: { blue: '#5b8de0', red: '#d65a6a', green: '#4a9a6a', orange: '#e8964a', violet: '#9a74dc', neutral: '#86919a' },
+  fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', ship: 'wake', label: '600 12px Rajdhani, sans-serif',
+  edge: true,   // the edge is the screen's colour: here white
+  grid: ['#2a3946', 0.1], road: '#46535e', roadEdge: 0.4,   // roads a slate line on a faint light edge
+  terrain: {
+    imagery: { mix: 0, contrast: 1.05 },
+    sea: ['#2c6a94', '#5d9cbf'], coast: null, glow: null, contour: '#3f4f5c',
+  },
+}, {
+  ship: ({ outline, strip, fill, line, band, box, inset, disc }) => ({
+    // COLOUR, seen from a plane: a pale deck with its bridge on it, or a carrier's painted
+    // strip and island, and a wake behind it when it's under way
+    wake: {
+      body: outline,
+      draw(c, a, b, deck, body, { pale, way }) {
+        const own = c.fillStyle, g = c.globalAlpha;
+        if (way > 0) {
+          const long = (6 + a * 0.9) * way;
+          c.save(); c.strokeStyle = pale; c.shadowBlur = 0; c.lineCap = 'round';
+          for (const [f, k] of [[0.5, 0.85], [1, 0.4]]) { c.globalAlpha = g * k; for (const x of [-1, 1]) line(c, [[x * b * 0.6, a + 1.5], [x * (b * 0.6 + long * 0.3 * f), a + 1.5 + long * f]], 1.5); }
+          c.restore();
+        }
+        fill(c, body);
+        c.fillStyle = pale; c.globalAlpha = g * 0.75; fill(c, inset(body, a, b, 1.4)); c.globalAlpha = g; c.fillStyle = own;
+        if (deck) { fill(c, band(strip(a, b), 1.5)); fill(c, box(b * 0.6, -a * 0.02, b * 0.34, a * 0.34)); } else { fill(c, box(0, a * 0.2, b * 0.9, a * 0.42)); if (a > 9) fill(c, disc(0, -a * 0.32, b * 0.3)); }
+      },
+    },
+  }),
+  vehicle: ({ fill, cut, box, disc, inset, arms }) => ({
+    // COLOUR: a painted model seen from above: a pale top, the turret or load on it
+    wake(c, P, kind, { pale }) {
+      arms(c, P, 2); fill(c, ...P.body);
+      cut(c, pale, 0.72, P.body.map((b) => { const xs = b.map((p) => p[0]), ys = b.map((p) => p[1]), my = (Math.min(...ys) + Math.max(...ys)) / 2, h = Math.max(...ys) - my, w = Math.max(...xs); return inset(b.map(([x, y]) => [x, y - my]), h, w, 1.2).map(([x, y]) => [x, y + my]); }));
+      if (P.eye) fill(c, kind === 'support' ? box(P.eye[0], P.eye[1], 4, 5) : disc(...P.eye));
+    },
+  }),
+  hit: {
+    // a pin dropped on it, as on a phone's map
+    pin(p, go, f, seed, likely) {
+      const up = 46 * (1 - go), r = 14, y = -44 - up, solid = new Path2D();
+      for (const q of [p, solid]) { q.moveTo(0, -15 - up); q.quadraticCurveTo(-3, -26 - up, -r * 0.88, y + r * 0.48); q.arc(0, y, r, Math.PI * 0.84, Math.PI * 2.16); q.quadraticCurveTo(3, -26 - up, 0, -15 - up); q.closePath(); }
+      return { width: 2, solid, word: likely ? '' : '!', at: [0, y + 1], from: 'center', size: 20, on: true };
+    },
+  },
+  blast: ({ TAU, rgba, shell }) => ({
+    // COLOUR: soft shaded discs edged in white, as on a modern map
+    discs(S) {
+      for (const [k, col] of [[1, S.edge], [0.55, S.hot], [0.24, S.core]]) {
+        const p = S.ring(Math.min(S.R, S.reach * k));
+        S.fill(p, col, 0.27 * S.left); S.stroke(p, '#ffffff', 0.95 * S.left, k === 1 ? 2.6 : 1.4);
+      }
+      if (S.moving) S.stroke(S.ring(S.R), S.hot, 0.9, 1.6);
+      shell(S, 'bubble');
+      const f = 1 - S.age / Math.max(4, S.b.took);
+      if (f > 0) { const r = Math.max(6 * S.big, S.b.r0 * 2 * S.pxm); S.g.fillStyle = rgba('#ffffff', f); S.g.beginPath(); S.g.arc(S.c[0], S.c[1], r, 0, TAU); S.g.fill(); S.g.strokeStyle = rgba(S.core, f); S.g.lineWidth = 2.5 * S.big; S.g.stroke(); }
+    },
+  }),
+  dome: ({ TAU, rgba, trace, ball }) => ({
+    // the cloud a shock wave wrings out of damp air: a glassy bubble, clear in the middle,
+    // with the sun on its shoulder
+    bubble(S) {
+      const on = ball(S), all = new Path2D(), g = S.g, a = S.going;
+      for (let k = 0; k < 22; k++) { const l = []; for (let i = 0; i < 40; i++) l.push(on(i / 40 * TAU, k / 22)); if (l.every((p) => p[2])) all.addPath(trace(l)); }
+      const top = on(0, 1), [x, y] = S.c, r = Math.max(4, S.wave * S.pxm);
+      const gr = g.createRadialGradient(x, y, r * 0.35, x, y, r * 1.02);
+      gr.addColorStop(0, rgba('#ffffff', 0.05 * a)); gr.addColorStop(0.7, rgba('#ffffff', 0.2 * a)); gr.addColorStop(1, rgba('#ffffff', 0.72 * a));
+      g.fillStyle = gr; g.fill(all);
+      for (const up of [0.22, 0.44]) { const l = []; for (let i = 0; i < 48; i++) l.push(on(i / 48 * TAU, up)); S.stroke(trace(l), '#ffffff', 0.4 * a, 1); }
+      if (!top[2]) return;
+      const sx = x + (top[0] - x) * 0.62 - r * 0.36, sy = y + (top[1] - y) * 0.62, sun = g.createRadialGradient(sx, sy, 0, sx, sy, r * 0.34);
+      sun.addColorStop(0, rgba('#ffffff', 0.8 * a)); sun.addColorStop(1, rgba('#ffffff', 0));
+      g.save(); g.clip(all); g.fillStyle = sun; g.fillRect(sx - r, sy - r, r * 2, r * 2); g.restore();
+    },
+  }),
+  opening: ({ O, TAU, clamp, seg, out, inOut, W, H, veil, full, lines, text, units, head }) => ({
+    // a presentation's title page, whose picture of the map opens out to the screen
+    colour: {
+      // a page from a well-made presentation: the title and figures on white, the map in a
+      // window beside them, which then opens out to the whole screen
+      time: 6.6, units: [4.6, 5.7], order: (u) => u.far, turn: { b: 12, p: -8, z: -0.45, until: 4.8, left: 0.42, slide: [3, 4.4] }, first: '#fbfcfd',
+      span: [0, 0.8],
+      unit(g, u, q, age, col) {   // a clean pulse
+        const f = age / 0.8, r = 6 + 26 * out(f);
+        g.fillStyle = col; g.globalAlpha = 0.28 * (1 - f); g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.fill();
+        g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 1 - f; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); g.globalAlpha = 1;
+      },
+      ground(g, t) {
+        const done = seg(t, 4.9, 5.5);
+        if (O.app.state.ground !== 'picture') veil(g, 1 - done);
+        lines(g, 1 - done, (l) => { const s = 0.9 + 1.7 * l.far + 0.5 * l.rnd; return out(seg(t, s, s + 0.8)); });
+        full(g, done);
+      },
+      over(g, t) {
+        const w = W(), h = H(), I = O.S.info, page = '#fbfcfd', ink = '#0a1520', grey = '#6b7985', blue = O.S.look.side.blue, big = inOut(seg(t, 3, 4.3)), gone = seg(t, 2.8, 3.3);
+        if (big < 1) {
+          // the page, but for the window
+          const x = w * 0.47 * (1 - big), y = h * 0.12 * (1 - big), ww = w * (0.47 + 0.53 * big) , hh = h * (0.76 + 0.24 * big), r = 18 * (1 - big), win = new Path2D();
+          if (win.roundRect) win.roundRect(x, y, ww, hh, r); else win.rect(x, y, ww, hh);
+          const p = new Path2D(); p.rect(0, 0, w, h); p.addPath(win);
+          g.save(); g.fillStyle = page; g.shadowColor = 'rgba(20, 40, 60, .28)'; g.shadowBlur = 40; g.shadowOffsetY = 14; g.fill(win);   // (its shadow; then the map shows through)
+          g.restore(); g.save(); g.globalCompositeOperation = 'destination-out'; g.fill(win); g.restore();
+          g.save(); g.globalCompositeOperation = 'destination-over'; g.fillStyle = page; g.fill(p, 'evenodd'); g.restore();
+          // a block of blue across it, drawing the map in behind
+          const a = inOut(seg(t, 0.25, 0.8)), b = inOut(seg(t, 0.85, 1.5));
+          if (b < 1) { g.save(); g.clip(win); g.fillStyle = page; g.fillRect(x + ww * b, y, ww, hh); g.fillStyle = blue; g.fillRect(x + ww * b, y, ww * Math.max(0, a - b), hh); g.restore(); }
+        }
+        if (gone < 1) {
+          const x = w * 0.07 - 60 * gone * gone, fade = 1 - gone, room = w * 0.36, s = clamp(w / 1500) * 0.5 + 0.55;
+          // each line comes up from behind its own edge
+          const rise = (str, y, px, from, col, wt, sp = 0) => { const k = out(seg(t, from, from + 0.6)); if (k <= 0) return; g.save(); g.beginPath(); g.rect(x - 4, y - px * 0.62, room + 60, px * 1.2); g.clip(); text(g, str, x, y + px * 1.2 * (1 - k), { font: head(px, wt), col, a: fade, space: sp }); g.restore(); };
+          let px = 76 * s; const wrap = () => { const l = ['']; g.font = head(px, 700); for (const word of I.title.split(/\s+/)) { const n = (l[l.length - 1] + ' ' + word).trim(); if (l[l.length - 1] && g.measureText(n).width > room) l.push(word); else l[l.length - 1] = n; } return l; };
+          let rows = wrap();
+          while (px > 26 && (rows.length > 3 || rows.some((r) => g.measureText(r).width > room))) { px *= 0.92; rows = wrap(); }
+          const top = h * 0.44 - rows.length * px * 0.5, foot = top + rows.length * px * 0.98 + 14 * s;
+          g.globalAlpha = fade; g.fillStyle = blue; g.fillRect(x, top - px * 0.5 - 44 * s, 52 * s * out(seg(t, 0.2, 0.7)), 4); g.globalAlpha = 1;
+          rise('MISSION BRIEFING', top - px * 0.5 - 18 * s, 15 * s, 0.35, blue, 600, 3);
+          rows.forEach((r, i) => rise(r, top + i * px * 0.98 + px * 0.14, px, 0.5 + i * 0.12, ink, 700));
+          rise(I.map, foot, 21 * s, 0.85, grey, 500, 2);
+          g.globalAlpha = fade * 0.25; g.fillStyle = ink; g.fillRect(x, foot + 34 * s, room * out(seg(t, 0.9, 1.7)), 1); g.globalAlpha = 1;
+          const air = O.S.units.filter((u) => u.o.kind === 'air' || u.o.kind === 'heli').length;   // the figures, counting up
+          [[air, 'AIRCRAFT'], [O.S.units.length - air, 'SURFACE UNITS'], [I.steps, 'STEPS']].forEach(([n, name], i) => {
+            const k = out(seg(t, 1.1 + i * 0.12, 2.2 + i * 0.12)), cx = x + i * room / 3, a = fade * seg(t, 1.1 + i * 0.12, 1.4 + i * 0.12);
+            text(g, String(Math.round(n * k)), cx, foot + 76 * s, { font: head(46 * s, 600), col: ink, a });
+            text(g, name, cx, foot + 110 * s, { font: head(14 * s), col: grey, a, space: 1.2 });
+          });
+        }
+        units(g, this, O.S.units, O.S.t);
+      },
+    },
+  }),
+});

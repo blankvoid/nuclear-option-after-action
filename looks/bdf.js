@@ -1,0 +1,101 @@
+/* BDF: the Boscali Defense Force's own. A staff officer's symbols, and nothing for show. */
+'use strict';
+Looks.add('bdf', {
+  name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
+  hit: 'frame',
+  blast: { how: 'plot', hot: '#ffc04a', core: '#fff4d0', edge: '#f0f5f2' },
+  group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
+  ground: 'picture',   // the ground it's shown on when a side's plan puts it on
+  // The BDF builds its own: a grey-green map of a temperate country under a hard
+  // grid, the units in the alliance map colours, and nothing for show
+  selected: '#ffffff',   // the unit you've picked: its icon, trail and label
+  ui: { bg: '#0a0f0e', ui: '#b9c8c0', hi: '#f0f5f2', dim: '#64746c', panel: 'rgba(12, 18, 16, .9)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
+  side: { blue: '#80e0ff', red: '#ff6e6e', green: '#a8ffa8', orange: '#ffe066', violet: '#b8a4ff', neutral: '#d6e0da' },
+  fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'chevron', ship: 'frames', label: '600 12px Rajdhani, sans-serif',
+  grid: ['#c8d8d0', 0.24], groundDim: 0.85,
+  // TACTICAL's lattice in the BDF's grey-green, over the sea only (the land keeps its
+  // squares), fitted to the game's 1 km squares: each cell two squares across, its
+  // upright sides on the grid's lines (up and down it can't fit: a cell is 1.73 km
+  // from one row to the next)
+  hex: { size: 2000 / Math.sqrt(3), colour: '#c8d8d0', alpha: 0.32, sea: true },
+  terrain: {
+    land: [[0, '#121a17'], [0.5, '#2f3d36'], [1, '#a4b4a8']], sea: ['#070b0d', '#0e171b'],
+    coast: '#cfe0d6', glow: null, texture: 'relief', amount: 0.3, contour: '#a4bcae',   // the relief gentler, so the contours lead
+  },
+}, {
+  ship: ({ outline, trace, fill, line, box, along }) => ({
+    // BDF, off the damage control board: an outline in compartments, the bow one filled in;
+    // a carrier's have a passage down the middle
+    frames: {
+      body: outline,
+      draw(c, a, b, deck, body) {
+        const n = along(a, 6.5, 2), at = (i) => -a + 2 * a * i / n;
+        line(c, body, 1.4, true);
+        c.save(); c.beginPath(); trace(c, body); c.clip();
+        fill(c, box(0, (at(0) + at(1)) / 2, b * 2, at(1) - at(0)));
+        for (let i = 2; i < n; i++) line(c, [[-b, at(i)], [b, at(i)]], 0.9);
+        if (deck) line(c, [[0, at(1)], [0, a]], 0.9);
+        c.restore();
+      },
+    },
+  }),
+  vehicle: ({ fill, line, cut, box, disc }) => ({
+    // BDF: a staff officer's map symbols, as armies draw them: a frame with a sign in it.
+    // They stay upright; a tick on the frame has its heading
+    frames(c, P, kind, { pale, turn = 0 }) {
+      const w = 8, h = 5.4, f = box(0, 0, w * 2, h * 2);
+      cut(c, pale, 0.75, [f]); line(c, f, 1.4, true);
+      c.lineCap = 'round'; c.beginPath(); c.lineWidth = 1.3;
+      if (kind === 'armour') { c.moveTo(-2, -2.2); c.lineTo(2, -2.2); c.arc(2, 0, 2.2, -Math.PI / 2, Math.PI / 2); c.lineTo(-2, 2.2); c.arc(-2, 0, 2.2, Math.PI / 2, Math.PI * 1.5); }   // a track
+      else if (kind === 'defence') { c.moveTo(-w, h); c.bezierCurveTo(-w * 0.6, -h * 0.75, w * 0.6, -h * 0.75, w, h); }   // a dome over it
+      else if (kind === 'support') { c.moveTo(-w, h * 0.4); c.lineTo(w, h * 0.4); }   // supply
+      c.stroke();
+      if (kind === 'artillery') fill(c, disc(0, 0, 2.2));   // a cannonball
+      const x = Math.sin(turn), y = -Math.cos(turn), k = Math.min(w / Math.max(1e-6, Math.abs(x)), h / Math.max(1e-6, Math.abs(y)));
+      line(c, [[x * k, y * k], [x * (k + 3.4), y * (k + 3.4)]], 1.6);
+    },
+  }),
+  hit: ({ SIDEWAYS }) => ({
+    // a plain frame with a tick at each side, and the word
+    frame(p, go) { const a = 34 - 10 * go; p.rect(-a, -a, a * 2, a * 2); for (const [x, y] of SIDEWAYS) { p.moveTo(x * a, y * a); p.lineTo(x * (a + 9), y * (a + 9)); } return { width: 2.8, word: 'HIT' }; },
+  }),
+  blast: ({ fireball, hatch }) => ({
+    // BDF: a staff officer's plot: two plain rings, lines to the compass points, hatching
+    plot(S) {
+      const rim = S.ring(S.R);
+      S.stroke(hatch(S, S.R, 13, 1), S.hot, 0.5 * S.left, 1.2);
+      S.stroke(rim, S.hot, 0.95 * S.left, 2); S.stroke(S.ring(S.R * 0.94), S.hot, 0.6 * S.left, 1);
+      const l = new Path2D(); for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) l.addPath(S.line([S.at(x * S.R * 0.12, y * S.R * 0.12), S.at(x * S.R * 1.1, y * S.R * 1.1)]));
+      S.stroke(l, S.edge, 0.75 * S.left, 1);
+      if (S.moving) { S.g.setLineDash([7, 5]); S.stroke(S.ring(S.reach), S.edge, 0.6, 1); S.g.setLineDash([]); }   // how far it will go
+      const r = 6 * S.big, [x, y] = S.c0, d = new Path2D(); d.rect(x - r, y - r, r * 2, r * 2);
+      S.stroke(d, S.edge, 0.95 * S.left, 1.6);
+      fireball(S, 0.8);
+    },
+  }),
+  opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, emblem, units, corners, tiles, mono, head }) => ({
+    // logged on to the command net, the map's squares reporting in
+    bdf: {
+      time: 5.4, units: [3.6, 4.7], order: (u) => u.x,
+      span: [0, 0.7],
+      unit(g, u, q, age, col) { corners(g, q[0], q[1], 30 - 16 * out(seg(age, 0, 0.3)), col, 1 - seg(age, 0.3, 0.7)); },
+      ground(g, t) {
+        if (t > 4.2) { full(g, 1); return; }
+        const p = new Path2D(), q = new Path2D(), lit = [];
+        for (const b of tiles(80)) { const age = t - (2 + 1.5 * (b[5] * 0.5 + b[6] * 0.5) + 0.25 * hash(b[4])); if (age > 0) p.rect(b[0], b[1], b[2], b[3]); if (age > -0.2 && age < 0.25) { q.rect(b[0] + 3.5, b[1] + 3.5, b[2] - 7, b[3] - 7); if (age < 0.12) lit.push(b); } }
+        veil(g, 1, p); full(g, 1, p);
+        g.strokeStyle = rgba(O.S.look.ui.ui, 0.55); g.lineWidth = 1; g.stroke(q);
+        g.fillStyle = rgba(O.S.look.ui.ui, 0.1); for (const b of lit) g.fillRect(b[0] + 4, b[1] + 4, b[2] - 8, b[3] - 8);
+      },
+      over(g, t) {
+        const L = O.S.look, I = O.S.info, a = 1 - seg(t, 2, 2.5), x = W() / 2, y = H() * 0.4;
+        if (a > 0) {
+          emblem(g, 'boscali', x, y, 150, L.ui.hi, seg(t, 0.1, 1.3), a);
+          text(g, 'BOSCALI DEFENSE FORCE', x, y + 112, { font: head(26, 700), col: L.ui.hi, align: 'center', space: 6, a: a * seg(t, 0.6, 1) });
+          [[0.7, 'COMMAND NET ........ ' + (t > 1.1 ? 'JOINED' : '')], [1.1, 'AUTHENTICATION ..... ' + (t > 1.55 ? 'ACCEPTED' : '')], [1.5, 'ORDERS ............. ' + I.title.slice(0, 26)]].forEach(([from, s], i) => { if (t > from) text(g, s, x - 170, y + 152 + i * 22, { font: mono(14), col: i === 2 ? L.ui.hi : L.ui.ui, a }); });
+        }
+        units(g, this, O.S.units, O.S.t);
+      },
+    },
+  }),
+});

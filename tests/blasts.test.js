@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-vm.runInContext(src('acmi.js'), w); vm.runInContext(src('blasts.js'), w);
+vm.runInContext(src('acmi.js'), w); vm.runInContext(src('looks.js'), w); vm.runInContext(src('blasts.js'), w);
 
 // An explosion at 10 s whose radius starts at r0 and grows at 343 m/s to reach, as the game writes it
 function rec(r0, reach, end = 100, from = 10) {

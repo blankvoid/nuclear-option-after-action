@@ -141,13 +141,15 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `acmi.js` | Reads Tacview recordings |
 | `embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
-| `wire.js`, `lines.js`, `looks.js` | Draw the ground, grid and targets; its lines on the graphics card; the looks |
-| `blasts.js` | Finds nuclear blasts and draws them in each look |
-| `ships.js` | How big each ship is drawn, and its shape in each look |
-| `ground.js` | The four kinds of vehicle, and their shapes in each look |
+| `looks/` | The looks, a file each: colours, shapes, hits, blasts and opening. [Making one](docs/LOOKS.md) |
+| `looks.js` | Gathers the looks, and paints the ground in their colours |
+| `wire.js`, `lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
+| `blasts.js` | Finds nuclear blasts, and draws them each look's way |
+| `ships.js` | How big each ship is drawn, and what the looks draw them with |
+| `ground.js` | The four kinds of vehicle, and what the looks draw them with |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
-| `opening.js` | How a briefing opens in each look |
+| `opening.js` | Runs a look's opening when a briefing is presented |
 | `store.js` | Keeps settings and plans in the browser |
 | `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |

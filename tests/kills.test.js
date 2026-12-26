@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-vm.runInContext(src('acmi.js'), w); vm.runInContext(src('blasts.js'), w);
+for (const f of ['acmi.js', 'looks.js', 'blasts.js']) vm.runInContext(src(f), w);
 const app = src('app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
 vm.runInContext("const Wire = { DEG: 111319.49 }, WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);" + cut('  function lastState(o) {', '\n  }\n') + '\n}\n' +
   cut('  // Who fired each weapon', '  // The emblem of the side the replay') + '\nwindow.infer = inferShooters;', w);

@@ -1,0 +1,124 @@
+/* SLAB: a glowing relief, after Ace Combat 8. Open shapes round hot cores. */
+'use strict';
+Looks.add('slab', {
+  name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
+  hit: 'callout',
+  blast: { how: 'dome', hot: '#ff8a3c', core: '#fff1d8', edge: '#ffc48a' },
+  selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
+  ribbon: 7,   // trails as ribbons across the wings, this many px from the track to a tip
+  // after Ace Combat 8's briefings: charcoal relief, the enemy a hot orange-red, the
+  // other side a cool blue, the map a slab in a glowing blue frame
+  ui: { bg: '#050607', ui: '#b4c4d0', hi: '#f2f6fa', dim: '#5e6870', panel: 'rgba(8, 10, 12, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
+  side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ffb03c', violet: '#c48cff', neutral: '#e1e6ea' },
+  // (an observer's replay keeps the factions' own colours, amber and violet, so it
+  // doesn't look like a friend-or-foe one: those are the blue and the orange-red)
+  fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', ship: 'open', label: '600 13px Rajdhani, sans-serif',
+  grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
+  terrain: {
+    land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
+    coast: '#d8ecff', glow: '#2a5a7a', texture: 'relief', amount: 0.6, contour: '#a4adb6',
+  },
+}, {
+  air: {
+    // after Ace Combat 8's, as the Briefing Theatre's SLAB has it: two wings meeting at the
+    // nose, open at the back, with a dot inside (dot: its radius)
+    vee: { lines: [[[-7, 7], [0, -9], [7, 7]]], dot: 2.2 },
+  },
+  ship: ({ outline, strip, fill, line, along, disc, between }) => ({
+    // SLAB, with its open vee: a hull open at the stern round a hot core; a carrier has the
+    // lights of its landing strip instead
+    open: {
+      body: (a, b, deck) => { const p = outline(a, b, deck); return deck ? [[-b * 0.6, a], [-b, a * 0.55], [-b, -a * 0.2], [-b * 0.45, -a * 0.6], [-b * 0.3, -a], [b * 0.5, -a], [b, -a * 0.6], [b, a]] : [p[3], p[4], p[0], p[1], p[2]]; },
+      loose: true,
+      draw(c, a, b, deck, body, { hot }) {
+        c.lineCap = c.lineJoin = 'round';
+        line(c, body, 1.8);
+        c.fillStyle = hot;
+        const s = strip(a, b), n = along(a, 7, 4);
+        if (deck) for (let i = 0; i < n; i++) fill(c, disc(...between(s, i / (n - 1)), i ? 1 : 1.7));
+        else fill(c, disc(0, a * 0.4, Math.min(2.1, b * 0.52)));
+      },
+    },
+  }),
+  vehicle: ({ fill, line, disc, arms, backed }) => ({
+    // SLAB: open at the back, a hot core in it
+    open(c, P, kind, { hot, pale }) {
+      backed(c, P, pale); c.lineCap = c.lineJoin = 'round';
+      P.body.forEach((b, i) => { const n = b.length, back = i === P.body.length - 1; line(c, back ? (n === 4 ? [b[3], b[0], b[1], b[2]] : [b[4], b[5], b[0], b[1], b[2], b[3]]) : b, 1.6, !back); });
+      arms(c, P, 1.7);
+      if (P.eye) { c.fillStyle = hot; fill(c, disc(...P.eye)); }
+    },
+  }),
+  hit: {
+    // called out: a line drawn from it to a word
+    callout(p, go) {
+      const a = Math.min(1, go * 2), b = Math.max(0, go * 2 - 1);
+      p.moveTo(-17, -17); p.lineTo(-17 - 25 * a, -17 - 25 * a); if (b) p.lineTo(-42 - 44 * b, -42);
+      return { width: 2, word: go > 0.75 ? 'HIT' : '', at: [-84, -52], from: 'left', size: 17 };
+    },
+  },
+  blast: ({ TAU, fireball }) => ({
+    // SLAB: a dome of light swelling off the relief, and the ember of its rim left behind
+    dome(S) {
+      const rim = S.ring(S.R);
+      S.fill(rim, S.hot, 0.13 * S.left);
+      if (S.going > 0) {
+        const lift = (S.zb - S.zg), low = S.wave > lift ? Math.asin(Math.max(-1, -lift / S.wave)) : -Math.PI / 2, a = S.going;
+        for (const f of [0, 0.2, 0.4, 0.6, 0.8]) { const u = Math.max(0, low) + (Math.PI / 2) * f, p = S.level(S.wave * Math.cos(u), S.zb + S.wave * Math.sin(u)); S.fill(p, S.hot, 0.05 * a); S.stroke(p, S.edge, (0.5 - f * 0.35) * a, 1); }
+        for (let i = 0; i < 12; i++) {
+          const az = i / 12 * TAU, l = [];
+          for (let k = 0; k <= 14; k++) { const u = low + (Math.PI / 2 - low) * k / 14; l.push(S.abs(Math.cos(az) * S.wave * Math.cos(u), Math.sin(az) * S.wave * Math.cos(u), S.zb + S.wave * Math.sin(u))); }
+          S.stroke(S.line(l), S.edge, 0.28 * a, 1);
+        }
+      }
+      S.stroke(rim, S.hot, (S.moving ? 0.35 : 0.2) * S.left, 9); S.stroke(rim, S.moving ? S.core : S.hot, 0.95 * S.left, 2.2);
+      fireball(S);
+    },
+  }),
+  opening: ({ O, seg, out, rgba, W, H, veil, full, lines, text, units, head, frame }) => ({
+    // the frame is drawn, then the contours from the ground up behind a rising plane
+    slab: {
+      time: 6.6, units: [4.1, 5.6], order: (u) => u.high, turn: { b: 16, p: -6, until: 4.6 },
+      reveal: (p, x0, y0, x1, y1, k) => p.rect(x0, y1 - (y1 - y0) * k, x1 - x0, (y1 - y0) * k),   // from the ground up
+      span: [0, 0.8],
+      unit(g, u, q, age, col, b) {   // a line up from the ground, and a square closing on it
+        const f = 1 - age / 0.8, k2 = out(seg(age, 0, 0.35));
+        g.globalAlpha = f; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + (q[0] - b[0]) * k2, b[1] + (q[1] - b[1]) * k2); g.stroke();
+        g.lineWidth = 1.4; const r = 34 - 22 * k2; g.save(); g.translate(q[0], q[1]); g.rotate(Math.PI / 4); g.strokeRect(-r / 2, -r / 2, r, r); g.restore(); g.globalAlpha = 1;
+      },
+      ground(g, t) {
+        const done = seg(t, 4.7, 5.4), k = seg(t, 1, 4.4), h = k * O.S.top * 1.02;
+        veil(g, 1 - done);
+        frame(g, seg(t, 0.1, 1.2), 1 - done);
+        // each level as the plane comes to it: hot while it's drawn, then cooling to the ground's own
+        const when = (l) => (l.kind === 3 ? 1 : 1 + 3.4 * l.level / (O.S.top * 1.02));
+        lines(g, 1 - done, (l) => (l.kind === 3 ? seg(t, 1, 1.4) : seg(t, when(l) - 0.1, when(l) + 0.35 + 0.25 * l.rnd)), { cap: h, hot: '#ff7a3c', wide: 4, tips: 2 });
+        full(g, done);
+        if (k > 0 && k < 1) this.plane(g, h, t);
+      },
+      // the plane itself: a sheet of light over what's in view, at that height
+      plane(g, h, t) {
+        const P = O.app.P(), z = h * O.app.E(), n = 12, r = O.S.view * 1.5, p = new Path2D(), D = Wire.DEG;
+        for (let i = -n; i <= n; i++) for (const flip of [0, 1]) {
+          let on = false;
+          for (let j = -n; j <= n; j++) { const a = i / n * r, b = j / n * r, q = P((O.S.cx + (flip ? a : b)) / D, (O.S.cz + (flip ? b : a)) / D, z); if (!q[2]) { on = false; continue; } if (on) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); on = true; }
+        }
+        g.strokeStyle = rgba(O.S.look.frame, 0.1 + 0.03 * Math.sin(t * 6)); g.lineWidth = Wire.hairline(g); g.stroke(p);
+      },
+      over(g, t) {
+        // the height it has got to, on a scale at the side
+        const a = seg(t, 0.8, 1.1) * (1 - seg(t, 4.5, 5)), k = seg(t, 1, 4.4), x = W() * 0.06, y0 = H() * 0.78, y1 = H() * 0.24, L = O.S.look;
+        if (a > 0) {
+          g.globalAlpha = a; g.strokeStyle = L.ui.dim; g.lineWidth = 1; g.beginPath();
+          for (let i = 0; i <= 40; i++) { const y = y0 + (y1 - y0) * i / 40; g.moveTo(x, y); g.lineTo(x + (i % 10 ? 6 : 14), y); }
+          g.stroke(); g.globalAlpha = 1;
+          const y = y0 + (y1 - y0) * k;
+          g.fillStyle = rgba(L.frame, 0.9 * a); g.fillRect(x - 6, y, 3, y0 - y); g.fillRect(x - 6, y - 1, 30, 2);
+          text(g, String(Math.round(k * O.S.top)).padStart(4, '0'), x + 34, y, { font: head(30, 700), col: L.ui.hi, a, space: 2, glow: 8 });
+          text(g, 'METRES', x + 104, y + 5, { font: head(12), col: L.ui.ui, a, space: 3 });
+        }
+        units(g, this, O.S.units, O.S.t);
+      },
+    },
+  }),
+});

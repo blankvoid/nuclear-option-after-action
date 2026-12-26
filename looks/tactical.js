@@ -1,0 +1,160 @@
+/* TACTICAL: a tilted holo table, after Ace Combat 7. Light: slices, beams and hexagons. */
+'use strict';
+Looks.add('tactical', {
+  name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
+  hit: 'beam',
+  blast: { how: 'hex', hot: '#ff9a4d', core: '#fff6dc', edge: '#5fe0ff' },
+  selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
+  ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
+  ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
+  side: { blue: '#5fe0ff', red: '#ff3f9e', green: '#6effa0', orange: '#ffdc6e', violet: '#e27bff', neutral: '#dcebf5' },
+  fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', ship: 'slices', label: '600 13px Rajdhani, sans-serif',
+  grid: ['#8cb4dc', 0.16],
+  // after Ace Combat 7's briefings: cyan and magenta, a hexagon lattice, beams on targets
+  hex: { size: 1500, colour: '#5fe0ff', alpha: 0.32 }, beam: 140,
+  terrain: {
+    land: [[0, '#040d1a'], [0.45, '#123a52'], [1, '#8fe3ff']], sea: ['#02060e', '#062236'],
+    coast: '#dcf0ff', glow: '#2e6680', texture: 'cloud', amount: 0.025,
+  },
+}, {
+  air: {
+    dart: { fill: [[0, -10], [4.5, 7], [0, 3.5], [-4.5, 7]] },
+  },
+  ship: ({ outline, trace, fill, cut, line, box, along }) => ({
+    // TACTICAL, a hologram: the ship in slices of light, bow to stern, off the table
+    slices: {
+      body: outline,
+      draw(c, a, b, deck, body, { pale }) {
+        const n = along(a, 3.2, 4), h = 2 * a / n;
+        fill(c, body);
+        c.save(); c.beginPath(); trace(c, body); c.clip();
+        cut(c, pale, 0.78, Array.from({ length: n - 1 }, (_, i) => box(0, -a + (i + 1) * h, b * 2, h * 0.42)));
+        c.restore();
+        if (deck) line(c, body, 0.9, true);
+      },
+    },
+  }),
+  vehicle: ({ trace, fill, cut, box, arms }) => ({
+    // TACTICAL: a hologram in slices
+    slices(c, P, kind, { pale }) {
+      arms(c, P, 1.7); fill(c, ...P.body);
+      c.save(); c.beginPath(); for (const b of P.body) trace(c, b); c.clip();
+      cut(c, pale, 0.78, [-3, 0.9, 4.4].map((y) => box(0, y, 12, 1.3)));
+      c.restore();
+    },
+  }),
+  hit: {
+    // a beam standing on it, off the table, with two arrowheads coming down it
+    beam(p, go) {
+      const top = -18 - 74 * go, glow = new Path2D();
+      p.moveTo(0, -18); p.lineTo(0, top);
+      for (const y of [-19, -28]) { const d = y - 45 * (1 - go); p.moveTo(-6, d - 6); p.lineTo(0, d); p.lineTo(6, d - 6); }
+      glow.moveTo(-2, -18); glow.lineTo(2, -18); glow.lineTo(6, top); glow.lineTo(-6, top); glow.closePath();
+      return { width: 2, glow };
+    },
+  },
+  blast: ({ TAU, ease, rgba, shell, fireball }) => ({
+    // TACTICAL: the table's hexagon lattice lights up as the wave crosses it, under a beam
+    // and a honeycomb dome
+    hex(S) {
+      const s = S.reach / 13, w = Math.sqrt(3) * s, front = new Path2D(), lit = new Path2D();
+      for (let q = -14; q <= 14; q++) for (let r = -10; r <= 10; r++) {
+        const x = (q + (r & 1) / 2) * w, y = r * 1.5 * s, d = Math.hypot(x, y);
+        if (d > S.R) continue;
+        const pts = [];
+        for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU; pts.push(S.at(x + Math.cos(a) * s * 0.88, y + Math.sin(a) * s * 0.88)); }
+        if (pts.some((p) => !p[2])) continue;
+        (S.moving && S.R - d < s * 3 ? front : lit).addPath(S.line([...pts, pts[0]]));
+      }
+      S.fill(lit, S.edge, 0.1 * S.left); S.stroke(lit, S.edge, 0.42 * S.left, 1);
+      S.fill(front, S.hot, 0.38); S.stroke(front, S.core, 0.85, 1.2);
+      S.stroke(S.ring(S.R), S.hot, S.moving ? 0.95 : 0.7 * S.left, 2);
+      shell(S, 'honeycomb');
+      if (S.going > 0) {   // the beam
+        const [x, y] = S.c0, top = y - 230 * S.big * ease(S.age / 1.2), gr = S.g.createLinearGradient(0, y, 0, top);
+        gr.addColorStop(0, rgba(S.core, 0.75 * S.going)); gr.addColorStop(1, rgba(S.hot, 0));
+        S.g.fillStyle = gr; S.g.beginPath(); S.g.moveTo(x - 3 * S.big, y); S.g.lineTo(x + 3 * S.big, y); S.g.lineTo(x + 10 * S.big, top); S.g.lineTo(x - 10 * S.big, top); S.g.closePath(); S.g.fill();
+      }
+      fireball(S);
+    },
+  }),
+  dome: ({ TAU, own, ball }) => ({
+    // a honeycomb force field, some panels brighter than others; it goes a panel at a time
+    honeycomb(S) {
+      const on = ball(S), N = 7, w = Math.sqrt(3), faint = new Path2D(), lit = new Path2D();
+      for (let q = -N - 4; q <= N + 4; q++) for (let r = -N - 1; r <= N + 1; r++) {
+        const x = (q + (r & 1) / 2) * w, y = r * 1.5, d = Math.hypot(x, y) / (N * 1.5), k = own(S.seed, q * 31 + r * 7);
+        if (d > 0.98 || k > S.going * 1.05) continue;
+        const pts = [];
+        for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU, px = x + Math.cos(a) * 0.9, py = y + Math.sin(a) * 0.9; pts.push(on(Math.atan2(py, px), 1 - Math.min(1, Math.hypot(px, py) / (N * 1.5)))); }
+        if (pts.some((p) => !p[2])) continue;
+        (Math.sin(S.age * 3 + k * 40) > 0.75 || S.going < 1 && k > S.going * 0.8 ? lit : faint).addPath(S.line([...pts, pts[0]]));
+      }
+      const a = 0.4 + 0.6 * S.going;
+      S.fill(faint, S.edge, 0.05 * a); S.stroke(faint, S.edge, 0.34 * a, 1);
+      S.fill(lit, S.edge, 0.24 * a); S.stroke(lit, S.core, 0.7 * a, 1.1);
+    },
+  }),
+  opening: ({ O, seg, out, over_, hash, rgba, W, H, veil, full, lines, ring, units }) => ({
+    // a holo table: a wave of hexagons, then the ground swells up out of it, and
+    // the units come down in beams of light
+    tactical: {
+      time: 6.4, units: [3.6, 5.3], order: (u) => u.far, turn: { b: -24, p: -14, until: 4.4 },
+      reveal: (p, x0, y0, x1, y1, k) => p.rect(x0, y1 - (y1 - y0) * k, x1 - x0, (y1 - y0) * k),   // from the ground up
+      span: [0.35, 0.7],
+      unit(g, u, q, age, col) {
+        const k = age < 0 ? seg(age, -0.35, 0) : 1, f = age < 0 ? k : 1 - age / 0.7, top = q[1] - H() * 0.5;
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const beam = g.createLinearGradient(0, top, 0, q[1]); beam.addColorStop(0, rgba(col, 0)); beam.addColorStop(1, rgba(col, 0.75 * f));
+        g.fillStyle = beam; const bw = 1.5 + 5 * f; g.fillRect(q[0] - bw / 2, top, bw, (q[1] - top) * k);
+        g.strokeStyle = col; g.lineWidth = 1.2; g.globalAlpha = f;   // a wire octahedron closing on it
+        const r = 5 + 26 * (1 - out(seg(age, -0.35, 0.5))), sx = r * Math.cos(age * 7), m = r * 0.4 * Math.sin(age * 7);
+        g.beginPath(); for (const [ax, ay] of [[sx, m], [-sx, -m], [-m * 2.5, sx * 0.4], [m * 2.5, -sx * 0.4]]) { g.moveTo(q[0], q[1] - r); g.lineTo(q[0] + ax, q[1] + ay); g.lineTo(q[0], q[1] + r); } g.stroke();
+        g.restore();
+      },
+      ground(g, t) {
+        const done = seg(t, 4.5, 5.2), flick = t < 1.6 ? 0.8 + 0.2 * Math.sin(t * 13) : 1, rise = over_(seg(t, 1.5, 4.1));
+        veil(g, 1 - done);
+        this.hexes(g, t);
+        lines(g, flick * (1 - done), (l) => seg(t, 0.7 + 1.9 * l.far + 0.5 * l.rnd, 1.5 + 1.9 * l.far + 0.5 * l.rnd), { rise, hot: O.S.look.ui.ui, wide: 4, tips: 2 });
+        full(g, done);
+      },
+      // the table's own lattice, lit as the wave goes out across it, then let go
+      hexes(g, t) {
+        const s = O.S.view / 17, w = Math.sqrt(3) * s, h = 1.5 * s, P = O.app.P(), far = O.S.view * 1.9, wave = out(seg(t, 0.15, 2.6)) * far * 1.15, D = Wire.DEG, col = O.S.look.hex.colour;
+        if (t > 4.6) return;
+        const lit = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], fill = new Path2D(), nr = Math.ceil(far / h), nq = Math.ceil(far / w);
+        for (let r = -nr; r <= nr; r++) for (let q = -nq; q <= nq; q++) {
+          const cx = q * w + (r & 1 ? w / 2 : 0), cz = r * h, d = Math.hypot(cx, cz);
+          if (d > wave || d > far) continue;
+          const age = (wave - d) / far, b = age < 0.05 ? 0 : age < 0.13 ? 1 : age < 0.26 ? 2 : 3, pts = [];
+          for (let i = 0; i < 6; i++) { const a = (60 * i - 30) * Math.PI / 180, p = P((O.S.cx + cx + s * 0.94 * Math.cos(a)) / D, (O.S.cz + cz + s * 0.94 * Math.sin(a)) / D, 0); if (p[2]) pts.push(p); }
+          if (pts.length < 6 || pts.every((p) => p[0] < 0 || p[1] < 0 || p[0] > W() || p[1] > H())) continue;
+          for (const path of b === 0 && hash(r * 31 + q) > 0.45 ? [lit[b], fill] : [lit[b]]) { pts.forEach((p, i) => (i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1]))); path.closePath(); }
+        }
+        const a = 1 - seg(t, 3, 4.6);
+        g.lineWidth = Wire.hairline(g);
+        [0.95, 0.5, 0.28, 0.15].forEach((b, i) => { g.strokeStyle = rgba(col, b * a); g.stroke(lit[i]); });
+        g.fillStyle = rgba(col, 0.22 * a); g.fill(fill);
+        g.strokeStyle = rgba('#e6f7ff', 0.8 * (1 - seg(t, 1.6, 2.6))); g.lineWidth = 2; g.stroke(ring(O.S.cx, O.S.cz, wave));
+      },
+      over(g, t) {
+        // the projector's light, from under the near edge, and motes going up in it
+        const a = seg(t, 0, 0.4) * (1 - seg(t, 3.6, 4.8)), w = W(), h = H(), col = O.S.look.ui.ui;
+        if (a > 0) {
+          g.save(); g.globalCompositeOperation = 'lighter';
+          const b = g.createRadialGradient(w / 2, h * 1.12, 10, w / 2, h * 1.12, h * 1.15); b.addColorStop(0, rgba('#5fe0ff', 0.4 * a)); b.addColorStop(0.5, rgba('#5fe0ff', 0.09 * a)); b.addColorStop(1, rgba('#5fe0ff', 0));
+          g.fillStyle = b; g.globalAlpha = 1 / 14;   // (fans one in another, so its edges are soft)
+          for (let i = 0; i < 16; i++) { const f = i / 15, n = 0.02 + 0.13 * f, m = 0.25 + 0.6 * f; g.beginPath(); g.moveTo(w * (0.5 - n), h * 1.1); g.lineTo(w * (0.5 - m), -1); g.lineTo(w * (0.5 + m), -1); g.lineTo(w * (0.5 + n), h * 1.1); g.fill(); }
+          g.globalAlpha = 1;
+          for (let i = 0; i < 90; i++) { const y = 1 - ((hash(i) + t * (0.1 + 0.22 * hash(i + 200))) % 1), x = 0.5 + (hash(i + 90) - 0.5) * (1.25 - y * 0.6); g.fillStyle = rgba(col, 0.75 * a * Math.sin(y * Math.PI)); g.fillRect(x * w, y * h, 1.5, 1.5 + 7 * hash(i + 50)); }
+          g.restore();
+          // interlacing, and a band rolling up once as it settles
+          g.fillStyle = rgba(O.S.look.ui.bg, 0.35 * a); for (let y = (t * 30) % 4; y < h; y += 4) g.fillRect(0, y, w, 1);
+          if (t < 1.4) { g.fillStyle = rgba(col, 0.1 * (1 - t / 1.4)); g.fillRect(0, h * (1 - t / 1.4), w, 26); }
+        }
+        units(g, this, O.S.units, O.S.t);
+      },
+    },
+  }),
+});

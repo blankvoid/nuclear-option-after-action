@@ -1,4 +1,4 @@
-/* After Action. Each look (looks.js) sets these: the colours, the type, the effects.
+/* After Action. Each look (looks/) sets these: the colours, the type, the effects.
    These are TACTICAL's, until the script runs. */
 :root {
   --bg: #02040a; --ui: #8fd4ff; --ui-hi: #e6f7ff; --dim: #47708a;

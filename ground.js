@@ -1,5 +1,5 @@
 /* Vehicles: what broad kind each is, and its shape from above, each look its own way (its
- * ship: in looks.js says which, so they go with its ships). They're named on the map, so
+ * ship: says which, so they go with its ships). They're named on the map, so
  * there are only four kinds, told apart by what sticks out in front:
  *   armour     tanks, carriers, scouts: one gun
  *   defence    missiles, guns and radars against aircraft: two rails, spread
@@ -36,88 +36,8 @@
   const arms = (c, P, w) => { for (const l of P.arms) line(c, l, w); };
   const backed = (c, P, pale, a = 0.65) => cut(c, pale, a, P.body);   // the screen's colour behind an outline, so it doesn't read as a kink in a contour
 
-  // RETRO's, a sprite each as an old game would have them, a block 1.7 px across
-  const SPRITES = {
-    armour: ['...#...', '...#...', '...#...', '.#####.', '#######', '##...##', '##...##', '#######', '#######', '##...##'],
-    defence: ['#.....#', '##...##', '.#...#.', '.##.##.', '..###..', '#######', '##.#.##', '#######', '##...##'],
-    artillery: ['...#...', '#..#..#', '#..#..#', '#..#..#', '#######', '#######', '#.#.#.#', '#######', '##...##'],
-    support: ['.#####.', '.#...#.', '.#####.', '...#...', '#######', '#.....#', '#.###.#', '#.....#', '#######'],
-    plain: ['...#...', '...#...', '#######', '#.....#', '#.....#', '#.....#', '#######'],
-  };
-
-  // By the same names as STYLES in ships.js. Each: (canvas, parts, kind, { hot, pale })
-  const STYLES = {
-    // TACTICAL: a hologram in slices
-    slices(c, P, kind, { pale }) {
-      arms(c, P, 1.7); fill(c, ...P.body);
-      c.save(); c.beginPath(); for (const b of P.body) trace(c, b); c.clip();
-      cut(c, pale, 0.78, [-3, 0.9, 4.4].map((y) => box(0, y, 12, 1.3)));
-      c.restore();
-    },
-    // SLAB: open at the back, a hot core in it
-    open(c, P, kind, { hot, pale }) {
-      backed(c, P, pale); c.lineCap = c.lineJoin = 'round';
-      P.body.forEach((b, i) => { const n = b.length, back = i === P.body.length - 1; line(c, back ? (n === 4 ? [b[3], b[0], b[1], b[2]] : [b[4], b[5], b[0], b[1], b[2], b[3]]) : b, 1.6, !back); });
-      arms(c, P, 1.7);
-      if (P.eye) { c.fillStyle = hot; fill(c, disc(...P.eye)); }
-    },
-    // FLAT: a wargame's counter, its turret or load cut out
-    counter(c, P, kind, { pale }) { arms(c, P, 2); fill(c, ...P.body); if (P.eye) cut(c, pale, 1, [kind === 'support' ? box(P.eye[0], P.eye[1], 4, 4.6) : disc(...P.eye)]); },
-    // RETRO: a sprite
-    pegs(c, P, kind, { pale }) {
-      const rows = SPRITES[kind], u = 1.7, x0 = -rows[0].length * u / 2, y0 = -rows.length * u / 2;
-      cut(c, pale, 0.8, [box(0, 0, 7 * u, rows.length * u)]);
-      c.beginPath(); rows.forEach((row, j) => { for (const m of row.matchAll(/#+/g)) c.rect(x0 + m.index * u, y0 + j * u, m[0].length * u, u); }); c.fill();
-    },
-    // FUSION: a heat signature: cool outside, its engine hot at the back
-    heat(c, P, kind, { hot, pale }) {
-      backed(c, P, pale); const a = c.globalAlpha;
-      c.globalAlpha = a * 0.32; fill(c, ...P.body); c.globalAlpha = a;
-      for (const b of P.body) line(c, b, 1.2, true); arms(c, P, 1.3);
-      c.fillStyle = hot; fill(c, kind === 'support' ? box(0, -5, 3.4, 1.8) : box(0, 5, 5, 2));
-    },
-    // CASEFILE: sketched in ink, hatched down one side
-    sketch(c, P, kind, { pale }) {
-      backed(c, P, pale); c.lineCap = c.lineJoin = 'round';
-      P.body.forEach((b, n) => {
-        for (const [k, w] of [[0, 1.3], [2.2, 0.6]]) line(c, b.map(([x, y], i) => [x + 0.5 * Math.sin(i * 2.4 + k + n), y + 0.5 * Math.cos(i * 3.1 + k)]), w, true);
-        c.save(); c.beginPath(); trace(c, b); c.clip(); for (let y = -8; y < 10; y += 2.3) line(c, [[0.4, y + 2], [5, y - 1.4]], 0.7); c.restore();
-      });
-      arms(c, P, 1.5);
-    },
-    // COLOUR: a painted model seen from above: a pale top, the turret or load on it
-    wake(c, P, kind, { pale }) {
-      arms(c, P, 2); fill(c, ...P.body);
-      cut(c, pale, 0.72, P.body.map((b) => { const xs = b.map((p) => p[0]), ys = b.map((p) => p[1]), my = (Math.min(...ys) + Math.max(...ys)) / 2, h = Math.max(...ys) - my, w = Math.max(...xs); return inset(b.map(([x, y]) => [x, y - my]), h, w, 1.2).map(([x, y]) => [x, y + my]); }));
-      if (P.eye) fill(c, kind === 'support' ? box(P.eye[0], P.eye[1], 4, 5) : disc(...P.eye));
-    },
-    // BDF: a staff officer's map symbols, as armies draw them: a frame with a sign in it.
-    // They stay upright; a tick on the frame has its heading
-    frames(c, P, kind, { pale, turn = 0 }) {
-      const w = 8, h = 5.4, f = box(0, 0, w * 2, h * 2);
-      cut(c, pale, 0.75, [f]); line(c, f, 1.4, true);
-      c.lineCap = 'round'; c.beginPath(); c.lineWidth = 1.3;
-      if (kind === 'armour') { c.moveTo(-2, -2.2); c.lineTo(2, -2.2); c.arc(2, 0, 2.2, -Math.PI / 2, Math.PI / 2); c.lineTo(-2, 2.2); c.arc(-2, 0, 2.2, Math.PI / 2, Math.PI * 1.5); }   // a track
-      else if (kind === 'defence') { c.moveTo(-w, h); c.bezierCurveTo(-w * 0.6, -h * 0.75, w * 0.6, -h * 0.75, w, h); }   // a dome over it
-      else if (kind === 'support') { c.moveTo(-w, h * 0.4); c.lineTo(w, h * 0.4); }   // supply
-      c.stroke();
-      if (kind === 'artillery') fill(c, disc(0, 0, 2.2));   // a cannonball
-      const x = Math.sin(turn), y = -Math.cos(turn), k = Math.min(w / Math.max(1e-6, Math.abs(x)), h / Math.max(1e-6, Math.abs(y)));
-      line(c, [[x * k, y * k], [x * (k + 3.4), y * (k + 3.4)]], 1.6);
-    },
-    // PALA: two facets, one in shade, and a lit edge
-    facets(c, P, kind, { hot }) {
-      const a = c.globalAlpha;
-      arms(c, P, 1.8);
-      for (const b of P.body) {
-        const ys = b.map((p) => p[1]), x = Math.max(...b.map((p) => p[0])), y0 = Math.min(...ys), y1 = Math.max(...ys);
-        const wedge = [[0, y0 - 0.8], [x, y0 + 1.4], [x, y1 - 1], [x * 0.7, y1]], left = wedge.map(([u, v]) => [-u, v]);
-        cut(c, '#000000', 0.5, [[...left, [0, y1]]]);
-        fill(c, [...wedge, [0, y1]]); c.globalAlpha = a * 0.42; fill(c, [...left, [0, y1]]); c.globalAlpha = a;
-        c.save(); c.strokeStyle = hot; line(c, [[0, y0 - 0.8], [0, y1 - 1]], 0.9); c.restore();
-      }
-    },
-  };
+  // Each look's own, by the same names as its ships. Each: (canvas, parts, kind, { hot, pale })
+  const STYLES = Looks.drawings('vehicle', { trace, fill, line, cut, box, disc, inset, arms, backed });
   const upright = (how) => how === 'frames';
 
   // opt: edge, how much wider than it the dark edge round it is (when that's what's being
