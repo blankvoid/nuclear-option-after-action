@@ -2,7 +2,7 @@
 
 Replay your **Nuclear Option** flights on the game's own map, and plan new ones.
 
-![A replay: jets and their trails over the Heartland map, with a card for the picked jet and the kills marked on the timeline](docs/replay.jpg)
+![A replay: a 250 kt nuclear blast spreading over the Heartland map as a glowing honeycomb dome, with a card for the jet that dropped it and the kills marked on the timeline](docs/replay.jpg)
 
 An unofficial fan project, not affiliated with Shockfront Studios. Simple contour and wireframe maps are built in. The game's own pictures, roads and missions are only ever read from **your own copy**, in your browser: its "upload" prompt just means letting the page read the folder.
 
@@ -51,19 +51,27 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 
 | Planning | Presenting |
 | :---: | :---: |
-| [![A plan being edited: two jets sweeping into a hostile zone](docs/plan.jpg)](docs/plan.jpg) | [![The same plan being presented, at its assault phase](docs/present.jpg)](docs/present.jpg) |
+| [![A plan being edited: jets sweeping into a hostile zone](docs/plan.jpg)](docs/plan.jpg) | [![The same plan being presented, at its assault phase](docs/present.jpg)](docs/present.jpg) |
 
 ### Same fight, different looks
 
-Four of the nine; **M** steps through them.
+The same nuclear blast in four of the nine; **M** steps through them.
 
 | Fusion | Casefile |
 | :---: | :---: |
-| [![The Fusion look: green on black, tilted](docs/look-fusion.jpg)](docs/look-fusion.jpg) | [![The Casefile look: ink on old paper, flat](docs/look-casefile.jpg)](docs/look-casefile.jpg) |
+| [![The Fusion look: the same blast as a cloud of green scanner points](docs/look-fusion.jpg)](docs/look-fusion.jpg) | [![The Casefile look: the same blast as a red pencil spiral on old paper, each ring marked with its time](docs/look-casefile.jpg)](docs/look-casefile.jpg) |
 | **Colour** | **Retro** |
-| [![The Colour look: a light map in daylight, tilted](docs/look-colour.jpg)](docs/look-colour.jpg) | [![The Retro look: a blue chart terminal, flat](docs/look-retro.jpg)](docs/look-retro.jpg) |
+| [![The Colour look: the same blast as a glassy bubble over a light map](docs/look-colour.jpg)](docs/look-colour.jpg) | [![The Retro look: the same blast in chunky pixels on a blue chart](docs/look-retro.jpg)](docs/look-retro.jpg) |
 
-All of these are the demos that come with it: **TRY THE DEMO**, and the two under **PLAN**.
+### Ships and vehicles
+
+Ships are sized by class and point where they're heading; vehicles show what they are. Each look draws them its own way.
+
+| Ships (Tactical) | Vehicles at an airbase (Casefile) |
+| :---: | :---: |
+| [![A carrier and its escorts firing missiles, the carrier much the biggest](docs/ships.jpg)](docs/ships.jpg) | [![Tanks, air defence, artillery and trucks round an airbase, with its hangars and factory](docs/vehicles.jpg)](docs/vehicles.jpg) |
+
+The replays are real flights, with the pilot renamed. The plan is one of the two demos under **PLAN**; **TRY THE DEMO** has a short flight to start with.
 
 ## Keys
 
