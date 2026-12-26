@@ -831,10 +831,10 @@
       if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground, k);
       else if (tl) {
         const pts = ACMI.trail(o, t - tl, t);
-        if (pts.length > 1) {
+        if (pts.length) {   // (one is enough, as the line runs on to where it is now: a round of gunfire is only recorded every half second)
           // fading toward its tail, in a few bands of one stroke each, not a stroke a piece
           ctx.strokeStyle = col; ctx.lineWidth = WEAPON.has(o.kind) ? 1.2 : 1.5;
-          const bands = Math.min(6, pts.length);
+          const bands = Math.max(2, Math.min(6, pts.length));
           let px = 0, py = 0, band = -1;
           for (let i = 0; i <= pts.length; i++) {
             let qx, qy;
