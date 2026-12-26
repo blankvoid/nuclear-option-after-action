@@ -135,6 +135,8 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
 | `wire.js`, `lines.js`, `looks.js` | Draw the ground, grid and targets; its lines on the graphics card; the looks |
 | `blasts.js` | Finds nuclear blasts and draws them in each look |
+| `ships.js` | How big each ship is drawn, and its shape in each look |
+| `ground.js` | The four kinds of vehicle, and their shapes in each look |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
 | `opening.js` | How a briefing opens in each look |

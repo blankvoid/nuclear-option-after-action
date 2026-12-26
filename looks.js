@@ -12,6 +12,7 @@
   // toward the background (ai: picks one by hand where that isn't right), so the few
   // players stand out from the hundreds of vehicles. selected: the picked unit's colour.
   // hit: how a hit is marked (HITS in app.js).
+  // air, ship: the shape of its aircraft (SHAPES in app.js) and its ships (ships.js), which its vehicles go with (ground.js)
   // blast: how a nuclear blast is drawn (blasts.js): hot and core its colours, edge its lines'
   // ui: the screen's colours; side: friendly, hostile and the rest; land and sea: colour
   // ramps (land by the map picture's brightness, sea by depth); coast and glow: the shore
@@ -24,7 +25,7 @@
       ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#5fe0ff', red: '#ff3f9e', green: '#6effa0', orange: '#ffdc6e', violet: '#e27bff', neutral: '#dcebf5' },
-      fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', ship: 'slices', label: '600 13px Rajdhani, sans-serif',
       grid: ['#8cb4dc', 0.16],
       // after Ace Combat 7's briefings: cyan and magenta, a hexagon lattice, beams on targets
       hex: { size: 1500, colour: '#5fe0ff', alpha: 0.32 }, beam: 140,
@@ -45,7 +46,7 @@
       side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ffb03c', violet: '#c48cff', neutral: '#e1e6ea' },
       // (an observer's replay keeps the factions' own colours, amber and violet, so it
       // doesn't look like a friend-or-foe one: those are the blue and the orange-red)
-      fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', ship: 'open', label: '600 13px Rajdhani, sans-serif',
       grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
       terrain: {
         land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
@@ -60,7 +61,7 @@
       selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#a8d4ff', red: '#ff3434', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
-      fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', label: '600 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', ship: 'counter', label: '600 13px Rajdhani, sans-serif',
       grid: ['#d8b870', 0.14], groundDim: 0.8,
       terrain: {
         land: [[0, '#15110a'], [0.6, '#352c1c'], [1, '#a2916a']], sea: ['#060504', '#110e09'],
@@ -79,7 +80,7 @@
       side: { blue: '#ffffff', red: '#ff6ad2', green: '#7dffa0', orange: '#ffd94a', violet: '#c9a2ff', neutral: '#d2e6ff' },
       // AI units: dimmer by hand, as fading toward the navy would sink them into the blue ground
       ai: { blue: '#c8d8f0', red: '#d070b8', green: '#78d090', orange: '#d8b850', violet: '#a890e0', neutral: '#a8bce0' },
-      fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', label: '600 12px Rajdhani, sans-serif',
+      fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', ship: 'pegs', label: '600 12px Rajdhani, sans-serif',
       grid: ['#a0c8ff', 0.16],
       terrain: {
         land: [[0, '#1838b8'], [0.6, '#2e5ad8'], [1, '#a8c8ff']], sea: ['#04137a', '#0a2ca8'],
@@ -94,7 +95,7 @@
       ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
       side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffb43c', violet: '#b6a8ff', neutral: '#c8dccd' },
-      fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'arrow', label: '400 11px "Share Tech Mono", monospace',
+      fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'arrow', ship: 'heat', label: '400 11px "Share Tech Mono", monospace',
       grid: ['#6fcf94', 0.12],
       terrain: {
         // the ground's own imagery, greyed and tinted like a sensor's picture
@@ -113,7 +114,7 @@
       // AI units: a lighter ink by hand, as fading toward the paper left them tan on tan
       ai: { blue: '#6a80c4', red: '#cc6a5a', green: '#5a9468', orange: '#cf8a4a', violet: '#9474bc', neutral: '#7a6e5e' },
       groundDim: 0.8,   // the contours a touch lighter, behind the units
-      fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'chevron', label: '700 12px "Courier New", monospace',
+      fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'chevron', ship: 'sketch', label: '700 12px "Courier New", monospace',
       grid: ['#5a4a38', 0.18],
       terrain: {
         // a photocopy: the map picture's detail in ink on paper, the sea a shade darker
@@ -132,7 +133,7 @@
       ui: { bg: '#e6ecf1', ui: '#2a3946', hi: '#0a1520', dim: '#77858f', panel: 'rgba(247, 250, 252, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#1f6bff', red: '#e3203a', green: '#0f9c4c', orange: '#ff7400', violet: '#8a38ff', neutral: '#55626c' },
       ai: { blue: '#5b8de0', red: '#d65a6a', green: '#4a9a6a', orange: '#e8964a', violet: '#9a74dc', neutral: '#86919a' },
-      fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', label: '600 12px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', ship: 'wake', label: '600 12px Rajdhani, sans-serif',
       edge: true,   // the edge is the screen's colour: here white
       grid: ['#2a3946', 0.1], road: '#46535e', roadEdge: 0.4,   // roads a slate line on a faint light edge
       terrain: {
@@ -155,7 +156,7 @@
       selected: '#ffffff',   // the unit you've picked: its icon, trail and label
       ui: { bg: '#0a0f0e', ui: '#b9c8c0', hi: '#f0f5f2', dim: '#64746c', panel: 'rgba(12, 18, 16, .9)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
       side: { blue: '#80e0ff', red: '#ff6e6e', green: '#a8ffa8', orange: '#ffe066', violet: '#b8a4ff', neutral: '#d6e0da' },
-      fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'chevron', label: '600 12px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'chevron', ship: 'frames', label: '600 12px Rajdhani, sans-serif',
       grid: ['#c8d8d0', 0.24], groundDim: 0.85,
       // TACTICAL's lattice in the BDF's grey-green, over the sea only (the land keeps its
       // squares), fitted to the game's 1 km squares: each cell two squares across, its
@@ -180,7 +181,7 @@
       ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
       ui: { bg: '#0a0704', ui: '#e9ddd0', hi: '#ffffff', dim: '#8a7a66', panel: 'rgba(16, 11, 6, .88)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
       side: { blue: '#4ec2ff', red: '#ff3b2f', green: '#8ee07a', orange: '#ffa030', violet: '#c792ff', neutral: '#efe3cc' },
-      fx: { scan: 0, grain: 0.06, vignette: 0.6, bloom: 0.7 }, glow: 9, air: 'delta', label: '700 13px Rajdhani, sans-serif',
+      fx: { scan: 0, grain: 0.06, vignette: 0.6, bloom: 0.7 }, glow: 9, air: 'delta', ship: 'facets', label: '700 13px Rajdhani, sans-serif',
       grid: ['#ff9a3c', 0.12], frame: '#ff8a1e',
       terrain: {
         land: [[0, '#140d06'], [0.45, '#5a3e22'], [1, '#f0cf98']], sea: ['#040302', '#0c0905'],

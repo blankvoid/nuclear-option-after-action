@@ -145,6 +145,20 @@
     return o._k;
   }
 
+  // How big to draw a ship: its length and width in px (see ships.js)
+  function hullOf(o) {
+    if (o._hull) return o._hull;
+    const n = shownName(o), st = Game.statsOf && Game.statsOf(n), h = Ships.size(n, st && st.size);
+    if (Game.ready()) o._hull = h;   // (asked again once the game's table is read)
+    return h;
+  }
+
+  // How much of a wake a ship has, 0 to 1 (at 15 m/s): from how far it's come in 4 seconds
+  function underWay(o, s, t) {
+    const p = t - 4 >= o.t0 && ACMI.stateAt(o, t - 4);
+    return p ? Math.min(1, Math.hypot(s.lon - p.lon, s.lat - p.lat) * Wire.DEG / 4 / 15) : 0;
+  }
+
   // The screen's colours, type and effects, from the look
   function styleScreen() {
     const r = document.documentElement.style, u = look.ui;
@@ -699,18 +713,36 @@
     Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
     // Buildings never move and are only faint dots (there are more than a thousand of them
     // on Inverno): drawn solid on the empty canvas, then all thinned at once, so where they
-    // crowd they don't add up
+    // crowd they don't add up. Hangars and factories are drawn bigger, as plans laid on the
+    // ground the way they face, growing a little as you zoom in
     const dots = new Map(), dot = (o) => o.kind === 'building' && o !== state.selected && !o.planTok;   // (a picked one, or a plan's, is drawn in full)
+    const grow = big * Math.max(0.6, Math.min(2, 2 ** ((zoom - 12.5) / 2))), lie = Math.cos(pitch);
     for (const o of live) {
       if (!dot(o) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t) || t < o.t0 || t > o.t1) continue;
       const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n], q = P(lon, lat, raised ? gh(lon, lat) * E : 0);
       if (!q[2]) continue;
-      if (q[0] > -3 && q[0] < innerWidth + 3 && q[1] > -3 && q[1] < innerHeight + 3) { const col = sideColor(o), l = dots.get(col); if (l) l.push(q); else dots.set(col, [q]); }
+      if (q[0] > -20 && q[0] < innerWidth + 20 && q[1] > -20 && q[1] < innerHeight + 20) {
+        if (o._plan === undefined) o._plan = Ground.plan(o.name);
+        const col = sideColor(o), l = dots.get(col), at = [q[0], q[1], o._plan, o._plan ? ((o.shdg[n] || 0) - bearing) * Math.PI / 180 : 0];
+        if (l) l.push(at); else dots.set(col, [at]);
+      }
       shown.push({ o, x: q[0], y: q[1] });
     }
     if (dots.size) {
-      for (const [col, l] of dots) { ctx.fillStyle = col; for (const q of l) ctx.fillRect(q[0] - 1.5, q[1] - 1.5, 3, 3); }
+      for (const [col, l] of dots) { ctx.fillStyle = col; for (const [x, y, plan] of l) if (!plan) ctx.fillRect(x - 1.5, y - 1.5, 3, 3); }
       ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 2 * big; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.6;
+      for (const [col, l] of dots) {   // the plans, plainer, on a dark edge: airbases' tarmac is pale in PICTURE
+        ctx.fillStyle = col; ctx.beginPath();
+        for (const [x, y, plan, a] of l) {
+          if (!plan) continue;
+          const cos = Math.cos(a) * grow, sin = Math.sin(a) * grow;
+          plan.forEach(([u, v], i) => { const px = x + u * cos - v * sin, py = y + (u * sin + v * cos) * lie; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+          ctx.closePath();
+        }
+        ctx.stroke(); ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
@@ -747,9 +779,10 @@
     // A name by a unit, and a dimmer line under it. Two units side by side would print over
     // each other: the later one moves down a line, up to 8 times; or (tries) fewer, and then
     // goes without
-    const tag = (x, y, col, text, under, tries) => {
+    // out: how far to its right the unit itself comes
+    const tag = (x, y, col, text, under, tries, out = 0) => {
       ctx.font = type;
-      const w = ctx.measureText(text).width + 4, lx = x + 10 * big, high = 24 * big;
+      const w = ctx.measureText(text).width + 4, lx = x + Math.max(10, out + 3) * big, high = 24 * big;
       let ly = y - 6 * big;
       const taken = () => placed.some((r) => lx < r.x + r.w && r.x < lx + w && Math.abs(r.y - ly) < high);
       for (let n = 0; n < (tries || 8) && taken(); n++) ly += high;
@@ -758,7 +791,7 @@
       // written after all the units (so over them, and left out of the bloom)
       labels.push(() => {
         ctx.font = type; ctx.lineWidth = 1;
-        if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
+        if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + Math.max(4, out) * big, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
         // on a dark halo, so it reads over the ground's lines and other labels
         ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
         ctx.strokeText(text, lx, ly);
@@ -856,12 +889,17 @@
       }
       const x = tp[0], y = tp[1];
       const rot = (s.hdg - bearing) * Math.PI / 180;
+      const hull = o.kind === 'sea' ? hullOf(o) : null;
+      if (hull && look.ship === 'wake') hull.way = underWay(o, s, t);
+      const half = hull ? Math.max(11, hull.l / 2 + 3) : 11 * k;   // (half: of the box round it when it's picked)
       // a ground unit is stamped; anything else (or a picked one) drawn: first a dark edge in the screen's own colour, so the unit stands off whatever
       // lines run behind it; then the unit itself
-      if (o.kind !== 'ground' || picked || grouped || !groundUnit(x, y, rot, col)) {
+      const kindly = o.kind === 'ground' ? vehicle(o) : hull;   // (what icon() needs to know of it)
+      if (o.kind === 'ground' && !picked && !grouped) groundUnit(x, y, rot, col, kindly);
+      else {
         if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
           edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 * big + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
-          if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
+          if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k, kindly);
           edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
         }
         ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * big;
@@ -869,7 +907,7 @@
         else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
         if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
         else if (o.kind === 'shell') { ctx.globalAlpha = 0.7; ctx.fillRect(x - 1, y - 1, 2, 2); ctx.globalAlpha = 1; }
-        else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k);
+        else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k, kindly);
         ctx.shadowBlur = 0;
       }
       if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
@@ -881,8 +919,8 @@
       }
       if (picked) {
         ctx.strokeStyle = COLOR['ui-hi']; ctx.lineWidth = 1;
-        ctx.strokeRect(x - 11 * k * big, y - 11 * k * big, 22 * k * big, 22 * k * big);
-      } else if (grouped) brackets(x, y, 13 * k * big, col);   // one of the group
+        ctx.strokeRect(x - half * big, y - half * big, 2 * half * big, 2 * half * big);
+      } else if (grouped) brackets(x, y, (hull ? half + 2 : 13 * k) * big, col);   // one of the group
       // Labels for aircraft and ships; ground units only close up, where there's room
       // (in a plan, aircraft too: they sit parked in rows at their bases). A missile or bomb
       // only when it's picked, with what kind it is
@@ -891,9 +929,10 @@
         const kind = armKind(o), high = fmtAlt(s.alt);
         // (a ground unit with no room close by goes without, until you zoom in or pick it: a
         // parked convoy is a heap of names otherwise)
-        tag(x, y, col, label(o), !flying ? '' : kind ? kind + ' · ' + high : high, o.kind === 'ground' && !picked && !grouped ? 2 : 0);
+        tag(x, y, col, label(o), !flying ? '' : kind ? kind + ' · ' + high : high, o.kind === 'ground' && !picked && !grouped ? 2 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
       }
-      shown.push({ o, x, y });
+      // (a ship: how far from its middle its bow is, and how far out marks go to clear it)
+      shown.push(hull ? { o, x, y, bow: [Math.sin(rot) * hull.l / 2 * big, -Math.cos(rot) * hull.l / 2 * big], half } : { o, x, y });
     }
 
     // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
@@ -1146,14 +1185,14 @@
     ACMI.locksAt(me.o, t).forEach((id, n) => {
       const s = where.get(id);
       if (!s || s === me) return;
-      const r = (n ? 11 : 14) * big;
+      const r = Math.max(n ? 11 : 14, (s.half || 0) + (n ? 0 : 3)) * big;
       if (coming.has(id)) { ctx.globalAlpha = 0.28; ctx.fillStyle = COLOR.sel; ctx.fillRect(s.x - r, s.y - r, r * 2, r * 2); }
       brackets(s.x, s.y, r, COLOR.sel, n ? 1.2 : 2.4);
     });
     for (const o of lockedBy(me.o, t)) {
       const s = where.get(o.id);
       if (!s) continue;
-      const r = 15 * big, col = sideColor(o);
+      const r = Math.max(15, (s.half || 0) + 4) * big, col = sideColor(o);
       ctx.strokeStyle = col; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y); ctx.lineTo(s.x, s.y + r); ctx.lineTo(s.x - r, s.y); ctx.closePath(); ctx.stroke();
       if (ACMI.locksAt(o, t)[0] !== me.o.id) { ctx.globalAlpha = 0.5; dashes(s.x, s.y, me.x, me.y, col); ctx.globalAlpha = 1; }   // (a main lock has its line already)
@@ -1298,46 +1337,45 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  // A ground unit as icon() draws it, for the hundreds there can be: drawn once a colour
-  // (twice the size, so it's clean at any turn), then stamped, which the browser does many
-  // times faster than drawing each. False when the colour isn't one it can mix (icon()
-  // draws it then)
-  const stamps = new Map(), STAMP = 28;   // its square of the page, the unit in the middle
-  function stamp(col) {
-    const key = [col, COLOR.bg, big, dpr, !!look.edge].join('|');
+  // What kind of vehicle it is (ground.js): by both its names, once the game's are read
+  function vehicle(o) {
+    if (o._vehicle) return o._vehicle;
+    const k = UNKNOWN_NAME[o.name] ? 'plain' : Ground.kindOf(o.name, shownName(o));
+    if (Game.ready()) o._vehicle = k;
+    return k;
+  }
+  // A vehicle as icon() draws it, for the hundreds there can be: drawn once for each kind
+  // and colour (twice the size, so it's clean at any turn), then stamped, which the browser
+  // does many times faster than drawing each. One a look keeps upright (BDF's symbols) has
+  // its heading drawn on it, so there's a stamp for each of 24 of them
+  const stamps = new Map(), STAMP = 32;   // its square of the page, the unit in the middle
+  function stamp(col, kind, turn) {
+    const key = [col, kind, turn, look.ship, COLOR.bg, big, dpr, !!look.edge].join('|');
     let c = stamps.get(key);
-    if (c !== undefined) return c;
-    if (stamps.size > 60) stamps.clear();
-    const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null), a = hex(COLOR.bg), b = hex(col);
-    c = null;
-    if (a && b) {
-      const size = STAMP * big, g = (c = document.createElement('canvas')).getContext('2d');
-      c.width = c.height = Math.ceil(size * dpr * 2);
-      g.scale(c.width / STAMP, c.height / STAMP); g.translate(STAMP / 2, STAMP / 2);
-      const shape = () => { g.beginPath(); g.rect(-5, -5, 10, 10); g.moveTo(0, -5); g.lineTo(0, -10); g.stroke(); };
-      if (look.edge) { g.strokeStyle = COLOR.bg; g.lineWidth = 1.5 + 3 / big; g.lineJoin = 'round'; g.globalAlpha = 0.8; shape(); g.globalAlpha = 1; g.lineJoin = 'miter'; }
-      g.fillStyle = 'rgba(' + a.map((v, i) => Math.round((v * 0.42 + b[i] * 0.3) / 0.72)).join() + ',0.72)';   // (0.6 of the screen's, then 0.3 of its own over it)
-      g.fillRect(-5, -5, 10, 10);
-      g.strokeStyle = col; g.lineWidth = 1.5; shape();
-    }
+    if (c) return c;
+    if (stamps.size > 400) stamps.clear();
+    const g = (c = document.createElement('canvas')).getContext('2d');
+    c.width = c.height = Math.ceil(STAMP * big * dpr * 2);
+    g.scale(c.width / STAMP, c.height / STAMP); g.translate(STAMP / 2, STAMP / 2);
+    if (look.edge) { g.fillStyle = g.strokeStyle = COLOR.bg; g.globalAlpha = 0.8; Ground.draw(g, look.ship, kind, { edge: 3 / big, turn }); g.globalAlpha = 1; }
+    g.fillStyle = g.strokeStyle = col;
+    Ground.draw(g, look.ship, kind, { hot: mix(g.fillStyle, COLOR['ui-hi'], 0.55), pale: COLOR.bg, turn });
     stamps.set(key, c);
     return c;
   }
-  function groundUnit(x, y, rot, col) {
-    const im = stamp(col);
-    if (!im) return false;
-    const c = Math.cos(rot) * dpr, s = Math.sin(rot) * dpr, h = STAMP * big / 2;
+  function groundUnit(x, y, rot, col, kind) {
+    const up = Ground.upright(look.ship), at = Math.round(rot / (Math.PI / 12)), im = stamp(col, kind, up ? ((at % 24) + 24) % 24 * Math.PI / 12 : 0);
+    const c = (up ? 1 : Math.cos(rot)) * dpr, s = (up ? 0 : Math.sin(rot)) * dpr, h = STAMP * big / 2;
     ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
     ctx.drawImage(im, -h, -h, h * 2, h * 2);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return true;
   }
 
   // The units drawn with a dark edge first (edge: how much wider than the unit's own
   // lines, while that pass is drawn; 0 the rest of the time)
   const EDGED = new Set(['air', 'heli', 'sea', 'ground', 'para']);
   let edge = 0;
-  function icon(kind, x, y, rot, k = 1) {
+  function icon(kind, x, y, rot, k = 1, hull = null) {
     ctx.save(); ctx.translate(x, y);
     if (big !== 1 && kind !== 'air') { ctx.scale(big, big); ctx.lineWidth /= big; }
     switch (kind) {
@@ -1352,17 +1390,11 @@
         ctx.fillStyle = COLOR['ui-hi']; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
       case 'shell': case 'decoy':
         ctx.globalAlpha = 0.7; ctx.fillRect(-1, -1, 2, 2); break;
-      case 'ground':   // a square with a dark middle, so it doesn't read as a kink in a contour
-        ctx.rotate(rot);
-        if (!edge) {   // the middle: a deep shade of the unit's own colour (the screen's colour, then its own over it)
-          const f = ctx.fillStyle;
-          ctx.fillStyle = COLOR.bg; ctx.globalAlpha = 0.6; ctx.fillRect(-5, -5, 10, 10);
-          ctx.fillStyle = f; ctx.globalAlpha = 0.3; ctx.fillRect(-5, -5, 10, 10);
-          ctx.globalAlpha = 1;
-        }
-        ctx.strokeRect(-5, -5, 10, 10); ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(0, -10); ctx.stroke(); break;
+      case 'ground':   // (hull: which kind of vehicle)
+        if (!Ground.upright(look.ship)) ctx.rotate(rot);
+        Ground.draw(ctx, look.ship, hull || 'plain', { edge, hot: mix(ctx.fillStyle, COLOR['ui-hi'], 0.55), pale: COLOR.bg, turn: rot }); break;
       case 'sea':
-        ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(3, 7); ctx.lineTo(-3, 7); ctx.lineTo(-4, 0); ctx.closePath(); ctx.stroke(); break;
+        ctx.rotate(rot); Ships.draw(ctx, look.ship, hull || Ships.size(null), { edge, hot: mix(ctx.fillStyle, COLOR['ui-hi'], 0.55), pale: COLOR.bg, way: hull ? hull.way : 0 }); break;
       case 'building':
         ctx.globalAlpha = 0.3; ctx.fillRect(-1.5, -1.5, 3, 3); break;
       case 'plan-building':   // a plan's building: a house's outline, square to the screen, shaded inside like a vehicle
@@ -2951,13 +2983,15 @@
 
   // The unit drawn nearest the pointer, within 16 px. A missile or bomb only when no unit
   // is that close, and within 10 px: one leaving its launcher mustn't steal the click.
-  // (Gunfire and flares are never picked.) Tools ask with units only.
+  // (Gunfire and flares are never picked.) Tools ask with units only. A ship can be clicked
+  // anywhere along it, but whatever's on its deck comes first.
   function unitAt(e, weapons = false) {
     const r = map.getCanvas().getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     let best = null, bd = 16, bw = null, bwd = 10;
     for (const s of shown) {
-      const d = Math.hypot(s.x - x, s.y - y);
+      let d = Math.hypot(s.x - x, s.y - y);
+      if (s.bow) { const [bx, by] = s.bow, f = Math.max(-1, Math.min(1, ((x - s.x) * bx + (y - s.y) * by) / (bx * bx + by * by))); d = Math.min(d, Math.hypot(s.x + bx * f - x, s.y + by * f - y) + 8); }
       if (WEAPON.has(s.o.kind)) { if (weapons && (s.o.kind === 'missile' || s.o.kind === 'bomb') && d < bwd) { bwd = d; bw = s.o; } continue; }
       if (d < bd) { bd = d; best = s.o; }
     }
