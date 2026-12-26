@@ -88,9 +88,12 @@
   let followed = null, autoLook = false, autoGround = false;   // a side's look and its ground, and whether they're on (see followSide)
   let look = Looks.get(state.look);
 
+  const NUKE = /^plan\.nuke/;   // a plan's nuclear strike
+  const iconOf = (o) => (o.planTok && o.kind === 'building' ? (NUKE.test(o.name) ? 'plan-nuke' : 'plan-building') : o.kind);
   const UNKNOWN_NAME = { 'unknown.air': 'UNKNOWN AIRCRAFT', 'unknown.ground': 'UNKNOWN VEHICLE', 'unknown.sea': 'UNKNOWN SHIP' };   // a plan's unknown contacts (plan.js)
   function shownName(o) {
     if (UNKNOWN_NAME[o.name]) return UNKNOWN_NAME[o.name];
+    if (NUKE.test(o.name)) return 'Nuclear strike';
     if (o.name === 'plan.building') return 'Building';   // a plan's building of no type in particular
     const n = Game.names(), u = n[o.name] || n[String(o.name).toLowerCase()];
     return u ? u.name : ARMS[String(o.name).toLowerCase()] ? ARMS[String(o.name).toLowerCase()][0] : null;
@@ -173,9 +176,11 @@
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     r.setProperty('--bloom', look.fx.bloom || 0);
+    document.body.dataset.look = state.look;   // (for looks/carcosa.css)
     document.body.classList.toggle('ink', !!look.ink);
     document.body.classList.toggle('light', !!(look.ink || look.day));   // a light screen: no glow on the writing
     document.body.classList.toggle('chart', !!look.chart);
+    document.body.classList.toggle('overdark', !!look.dark);
     document.body.classList.toggle('tilted', !look.flat);
     markKicker();
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
@@ -436,7 +441,7 @@
 
   let lastLift = 0;
   function drawGround(now = performance.now()) {
-    if (Opening.on()) {   // a briefing opening: it draws the ground, its own way
+    if (Opening.on() && !Opening.live()) {   // a briefing opening: it draws the ground, its own way
       groundSig = '';
       Lines.clear(); gctx.setTransform(dpr, 0, 0, dpr, 0, 0); gctx.clearRect(0, 0, innerWidth, innerHeight);
       Opening.ground(gctx); return;
@@ -465,6 +470,9 @@
     gctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!terrainMap) { Lines.clear(); return; }
     const r = wireDraw(gctx, { whole: !!film });   // (a video doesn't wait for detail to come in)
+    if (look.play && state.ground === 'picture') {   // the picture's painted once: its paper yellows by a wash over it, under the names
+      gctx.save(); gctx.globalCompositeOperation = 'destination-over'; gctx.globalAlpha = 0.55 * Carcosa.depth(state.rec, state.t); gctx.fillStyle = look.ui.bg; gctx.fillRect(0, 0, innerWidth, innerHeight); gctx.restore();
+    }
     if (r.more) { groundSig = ''; awake = Math.max(awake, now + 100); }
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
@@ -700,6 +708,7 @@
     const rec = state.rec;
     if (!rec) { bloom(); return; }   // (so no glow is left behind)
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
+    if (look.play && Carcosa.dress(look, Carcosa.depth(rec, t), Carcosa.fall(rec, t), Carcosa.gone(rec, t), !!(rec && rec.isPlan))) { styleScreen(); groundSig = ''; }   // (its paper changes as the recording plays)
     sizeUp();
     const placed = [], zoom = map.getZoom() - Math.log2(big), type = typeSize(look.label);
     // Everything goes through one 3D projection. On the raised wireframe, heights are
@@ -744,6 +753,7 @@
       }
       ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
+    if (look.play) timed('play', () => Carcosa.under(Object.assign({}, env, { map: { size: terrainMap && terrainMap.size, pitch }, pilot: state.selected && state.selected.pilot }), rec));
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)
@@ -793,7 +803,7 @@
         ctx.font = type; ctx.lineWidth = 1;
         if (ly !== y - 6 * big) { ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.moveTo(x + Math.max(4, out) * big, y); ctx.lineTo(lx - 1, ly - 4 * big); ctx.stroke(); }
         // on a dark halo, so it reads over the ground's lines and other labels
-        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
+        ctx.lineJoin = 'round'; ctx.lineWidth = look.halo || 3; ctx.strokeStyle = COLOR.bg; ctx.globalAlpha = 0.85;
         ctx.strokeText(text, lx, ly);
         if (under) ctx.strokeText(under, lx, ly + 12 * big);
         ctx.lineJoin = 'miter';
@@ -899,7 +909,7 @@
       else {
         if (look.edge && EDGED.has(o.kind)) {   // only in a look that asks for it (edge: true)
           edge = 3; ctx.fillStyle = ctx.strokeStyle = COLOR.bg; ctx.lineWidth = 1.5 * big + edge; ctx.globalAlpha = 0.8; ctx.lineJoin = 'round';
-          if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k, kindly);
+          if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k); else icon(iconOf(o), x, y, rot, k, kindly);
           edge = 0; ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
         }
         ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * big;
@@ -907,7 +917,7 @@
         else if (look.glow && (o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea')) { ctx.shadowColor = col; ctx.shadowBlur = look.glow; }
         if (look.ribbon && o.kind === 'air' && flying) plane3d(s, topZ, P, k);   // banked with its ribbon
         else if (o.kind === 'shell') { ctx.globalAlpha = 0.7; ctx.fillRect(x - 1, y - 1, 2, 2); ctx.globalAlpha = 1; }
-        else icon(o.planTok && o.kind === 'building' ? 'plan-building' : o.kind, x, y, rot, k, kindly);
+        else icon(iconOf(o), x, y, rot, k, kindly);
         ctx.shadowBlur = 0;
       }
       if (UNKNOWN_NAME[o.name]) {   // an unknown contact: a question mark by it (left: the label is on the right)
@@ -929,11 +939,14 @@
         const kind = armKind(o), high = fmtAlt(s.alt);
         // (a ground unit with no room close by goes without, until you zoom in or pick it: a
         // parked convoy is a heap of names otherwise)
-        tag(x, y, col, label(o), !flying ? '' : kind ? kind + ' · ' + high : high, o.kind === 'ground' && !picked && !grouped ? 2 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
+        const note = look.play && flying ? Carcosa.aside(rec, o, t, SPEEDS[state.speedIdx]) : '';
+        tag(x, y, col, label(o), !flying ? '' : (kind ? kind + ' · ' + high : high) + (note && '  ' + note), o.kind === 'ground' && !picked && !grouped ? 2 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
       }
       // (a ship: how far from its middle its bow is, and how far out marks go to clear it)
       shown.push(hull ? { o, x, y, bow: [Math.sin(rot) * hull.l / 2 * big, -Math.cos(rot) * hull.l / 2 * big], half } : { o, x, y });
     }
+
+    if (look.play) Carcosa.strings(env, rec, shown.filter((s) => s.o.kind === 'air' || s.o.kind === 'heli').map((s) => ({ x: s.x, y: s.y, k: sizeOf(s.o), person: !!s.o.pilot && isPlayer(s.o) })));
 
     // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
     // Missiles get a fainter one to their target.
@@ -960,6 +973,7 @@
     for (const f of labels) f();
     Blasts.labels(env, blasts);
     hitMarks(rec, t, env);   // over the locks and the names
+    if (look.play && drawn >= 1) Carcosa.words(env, rec, SPEEDS[state.speedIdx]);
     if (drawn >= 1) timed('tools', () => Tools.draw(env, false));
     else if (drawn > 0) {   // (on a canvas of their own, to fade)
       const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cv.width; c.height = cv.height; g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1064,7 +1078,7 @@
   }
 
   // The look's aircraft shape (in px, nose up at -y, right wing +x), as drawn flat
-  // fill: an outline, or lines; dot: a dot inside, its radius
+  // fill: an outline, or lines; dot: a dot inside, its radius; face: a pale shape on it
   const SHAPES = Looks.drawings('air');
   // How far the look's arrow reaches behind its centre, in px: where its ribbon starts
   function tailPx() {
@@ -1112,6 +1126,7 @@
       ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
       if (edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
       else if (thin(shape.fill.map(([x, y]) => at([x * k, y * k])), 14 * k * k)) { const lw = ctx.lineWidth; ctx.lineWidth = 1.5 * big; ctx.stroke(); ctx.lineWidth = lw; }
+      if (shape.face && !edge) { const f = ctx.fillStyle; ctx.fillStyle = COLOR.bg; ctx.beginPath(); trace(shape.face, k); ctx.closePath(); ctx.fill(); ctx.fillStyle = f; }
       if (heavy) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
         ctx.lineWidth = 1.2 * big + edge; ctx.globalAlpha = a * 0.6;
@@ -1339,6 +1354,9 @@
         ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.lineTo(6, 6); ctx.closePath();
         if (!edge) { const f = ctx.fillStyle; ctx.fillStyle = COLOR.bg; ctx.globalAlpha = 0.6; ctx.fill(); ctx.fillStyle = f; ctx.globalAlpha = 0.3; ctx.fill(); ctx.globalAlpha = 1; }
         ctx.stroke(); break;
+      case 'plan-nuke':   // ground zero: a trefoil
+        for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 3; ctx.beginPath(); ctx.arc(0, 0, 9, a - 0.52, a + 0.52); ctx.arc(0, 0, 3.4, a + 0.52, a - 0.52, true); ctx.closePath(); ctx.fill(); if (edge) ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(0, 0, 1.9, 0, Math.PI * 2); ctx.fill(); if (edge) ctx.stroke(); break;
       case 'para':   // a canopy over a dot
         ctx.beginPath(); ctx.arc(0, -3, 5, Math.PI, 0); ctx.stroke(); ctx.fillRect(-1, 2, 2, 2); break;
       default:
@@ -1837,7 +1855,7 @@
       // into one line at the foot of the side (click it to see them all again)
       const fresh = dead.filter((r) => t - r.o.destroyedAt <= LOST_AFTER), old = dead.filter((r) => !fresh.includes(r));
       const order = shown.filter((r) => !r.ai).concat(shown.filter((r) => r.ai && r.st !== 'dead'), g.open ? dead : fresh);
-      const up = shown.filter((r) => r.st === 'up').length;
+      const up = shown.filter((r) => r.st === 'up' && !(r.o && NUKE.test(r.o.name))).length;
       g.h.firstChild.textContent = g.title + ' · ' + up + ' UP' + (dead.length ? ' · ' + dead.length + ' LOST' : '');
       if (!g.lost) {
         g.lost = document.createElement('div'); g.lost.className = 'u more lost';
@@ -1911,9 +1929,9 @@
     }
     for (const b of rec.blasts) {   // nuclear blasts, over the line: click to go to just before one
       const i = document.createElement('i');
-      i.className = 'nuke'; i.style.left = ((b.t - rec.start) / len * 100) + '%';
-      i.title = fmtT(b.t - rec.start) + '  Nuclear blast, ' + Blasts.yieldName(b.kt).toLowerCase() + (b.weapon && b.weapon.shooter ? ' from ' + label(b.weapon.shooter) : '') + ', reaching ' + fmtReach(b.reach).toLowerCase();
-      i.onclick = () => seek(Math.max(rec.start, b.t - 2));
+      i.className = 'nuke'; i.style.left = (((b.unit ? b.at : b.t) - rec.start) / len * 100) + '%';   // (a plan's: at its step)
+      i.title = (b.unit ? '' : fmtT(b.t - rec.start) + '  ') + 'Nuclear blast, ' + Blasts.yieldName(b.kt).toLowerCase() + (b.weapon && b.weapon.shooter ? ' from ' + label(b.weapon.shooter) : '') + ', reaching ' + fmtReach(b.reach).toLowerCase();
+      i.onclick = () => (b.unit ? Plan.toStep(Plan.stepOf(b.at), true) : seek(Math.max(rec.start, b.t - 2)));
       el.appendChild(i);
     }
     markBooks();
@@ -1946,7 +1964,7 @@
     if (!state.rec || Plan.active()) { setStatus('BOOKMARKS ARE FOR RECORDINGS: OPEN ONE FIRST'); setTimeout(() => setStatus(), 2500); return; }
     const t = state.t, was = state.playing;
     setPlaying(false);
-    const text = prompt('Bookmark at ' + fmtT(t - state.rec.start) + ': a note, if you like', '');
+    const text = prompt('Bookmark at ' + fmtT(t - state.rec.start) + ': a note, if you like', ''); if (window.Sign) Sign.heard(text);
     if (text !== null) setBooks(books().concat([{ t: +t.toFixed(1), text: text.trim().slice(0, 120) }]));
     if (was) setPlaying(true);
   }
@@ -1995,7 +2013,7 @@
     if (Opening.canvas()) { g.drawImage(Opening.canvas(), 0, 0, W, H); return; }   // (a briefing opening: its titles come after)
     // the title and captions, word by word where the page has them
     g.save(); g.scale(W / innerWidth, H / innerHeight);
-    g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.ui.bg; g.shadowBlur = 8;
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.dark ? look.ui.hi : look.ui.bg; g.shadowBlur = 8;
     const range = document.createRange();
     for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #bookcap')) {
       const n = el.firstChild;
@@ -2101,7 +2119,8 @@
     el.hidden = false;
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
-    const rows = [['TYPE', armKind(o) ? armKind(o) + ' · ' + o.name : shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
+    const boom = (state.rec.blasts || []).find((b) => b.unit === o);   // (a plan's nuclear strike)
+    const rows = [['TYPE', boom ? Blasts.yieldName(boom.kt) + ' · REACHES ' + fmtReach(boom.reach) : armKind(o) ? armKind(o) + ' · ' + o.name : shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
     if (kramenka(o)) rows.push(['MAKER', 'KRAMENKA · UNDER LICENCE']);
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
@@ -2109,9 +2128,10 @@
     if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '') + back]);
     else if (s) {
       const tas = v('TAS'), mach = v('Mach'), agl = v('AGL'), aoa = v('AOA');
-      rows.push(['ALT', fmtAlt(s.alt) + (agl !== null ? '  (' + fmtAlt(agl) + ' AGL)' : '')]);
-      rows.push(['SPD', fmtSpd(tas !== null ? tas : s.spd) + (mach !== null ? '  M' + mach.toFixed(2) : '')]);
-      rows.push(['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '°' + (aoa !== null ? '  AOA ' + aoa.toFixed(1) + '°' : '')]);
+      if (boom) rows.push(['BURST', o.planTok.agl ? fmtAlt(o.planTok.agl) + ' UP' : 'ON THE GROUND']);
+      else rows.push(['ALT', fmtAlt(s.alt) + (agl !== null ? '  (' + fmtAlt(agl) + ' AGL)' : '')]);
+      if (!boom) rows.push(['SPD', fmtSpd(tas !== null ? tas : s.spd) + (mach !== null ? '  M' + mach.toFixed(2) : '')]);
+      if (!boom) rows.push(['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '°' + (aoa !== null ? '  AOA ' + aoa.toFixed(1) + '°' : '')]);
       if (terrainMap) rows.push(['GRID', Wire.gridRef(s.lon * Wire.DEG, s.lat * Wire.DEG)]);
       const off = markable(o) && Plan.offPlan(s.lon, s.lat, o.side);   // with a plan over the replay: how far from its nearest route
       if (off) rows.push(['PLAN', Tools.fmtLen(off.m) + ' FROM ' + off.name + '\'S ROUTE']);
@@ -2542,8 +2562,12 @@
     lastNow = now;
     const rec = state.rec;
     if (rec && state.playing) {
-      state.t += dt * SPEEDS[state.speedIdx];
+      state.t += dt * (look.play && Carcosa.closing(rec, state.t) ? Math.min(1, SPEEDS[state.speedIdx]) : SPEEDS[state.speedIdx]);
       if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
+    }
+    if (rec && look.play && !film && !window.EMBED && !scrubbing && !Opening.on() && $('picker').hidden && Carcosa.reopens(rec, state.t)) {   // (a second night: the bill's up first, and the replay waits for it)
+      const on = state.playing; setPlaying(false);
+      Opening.start({ title: rec.title, scene: 'carcosa.again', cover: true, bill: Carcosa.held(rec), done: () => { if (on && state.rec === rec) setPlaying(true); } });
     }
     stepTilt(now);
     Opening.step(now);
@@ -2723,9 +2747,9 @@
       if (l) for (const c of l.children) c.classList.toggle('on', c.dataset.v === String(m.on()));
     }
   }
+  const fillMenu = (m) => { $(m.list).innerHTML = m.items().map((it) => it === '-' ? '<hr>' : it.head ? '<div class="mhead">' + it.head + '</div>' : '<button data-v="' + it[0] + '">' + it[1] + '</button>').join(''); };
   for (const m of MENUS) {
-    const l = $(m.list);
-    l.innerHTML = m.items().map((it) => it === '-' ? '<hr>' : it.head ? '<div class="mhead">' + it.head + '</div>' : '<button data-v="' + it[0] + '">' + it[1] + '</button>').join('');
+    const l = $(m.list); fillMenu(m);
     l.onclick = (e) => { const b = e.target.closest('button'); if (b) { m.pick(b.dataset.v); l.hidden = true; } };
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }
@@ -2867,8 +2891,17 @@
       return { o, lon: s.lon, lat: s.lat, base: raised ? g * E : 0, z: raised ? (up ? Math.max(s.alt, g) : g) * E : up ? Math.max(0, s.alt - g) * E : 0 };
     }).filter(Boolean),
   });
+  // The look that has to be found (sign.js)
+  Sign.init({
+    look: () => look, canvas: () => map.getCanvas(), redraw: () => { groundSig = ''; awake = performance.now() + 500; },
+    free: () => !!state.rec && !!terrainMap && !film && !state.demo && !Opening.on() && !Plan.presenting() && $('picker').hidden && !loading,
+    towns: () => (state.rec && !state.rec.isPlan && relief && terrainMap && window.Towns ? Towns.of(relief, terrainMap).towns : []),
+    at: (t) => { const lon = t.x / Wire.DEG, lat = t.z / Wire.DEG, up = relief && terrainMap && (state.ground !== 'picture' || draped), p = Wire.projector(map)(lon, lat, up ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0); return p[2] ? p : null; },
+    wear: (k) => { setLook(k); fillMenu(MENUS[1]); markMenus(); }, wornIn: () => { setStatus(); announceLook(); },
+  });
   // Planning (plan.js): a mission or a blank map, with units placed by hand
   Plan.init({
+    reachText: fmtReach,
     map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
     squadColour: () => COLOR.squad, stopFilm, snapFollow, held: () => buttonsDown > 0,
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),

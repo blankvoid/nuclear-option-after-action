@@ -24,17 +24,24 @@
   // them, or a function that's handed the tools of the file that draws that kind (its pens)
   // and gives one back: see docs/LOOKS.md. The looks are listed in the order index.html loads
   // them, for the menu, M and the demo: the dark screens, then the light ones (paper and
-  // daylight), each oldest first, then Nuclear Option's own
-  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], blast: [], dome: [], opening: [] };
+  // daylight), each oldest first, then Nuclear Option's own (after: the look one goes after,
+  // for one that isn't in the page: sign.js)
+  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], blast: [], dome: [], opening: [] }, ASKED = {};
   function add(key, look, drawings = {}) {
     if (LOOKS[key]) throw new Error('Two looks called ' + key);
-    LOOKS[key] = look; ORDER.push(key);
+    LOOKS[key] = look; ORDER.splice(look.after ? ORDER.indexOf(look.after) + 1 : ORDER.length, 0, key);
     for (const kind of Object.keys(drawings)) { if (!DRAWINGS[kind]) throw new Error(key + ': no such kind of drawing as ' + kind); DRAWINGS[kind].push([key, drawings[kind]]); }
+    // (added after the page has loaded: into the tables already handed out)
+    for (const kind of Object.keys(drawings)) for (const [all, pens] of ASKED[kind] || []) into(all, kind, pens, key, drawings[kind]);
+  }
+  function into(all, kind, pens, key, d) {
+    for (const [name, x] of Object.entries(typeof d === 'function' ? d(pens) : d)) { if (all[name]) throw new Error(key + ': two called ' + name + ' for ' + kind); all[name] = x; }
   }
   // All the looks' drawings of a kind, in one table by name: asked for once, as the page loads
   function drawings(kind, pens) {
     const all = {};
-    for (const [key, d] of DRAWINGS[kind]) for (const [name, x] of Object.entries(typeof d === 'function' ? d(pens) : d)) { if (all[name]) throw new Error(key + ': two called ' + name + ' for ' + kind); all[name] = x; }
+    for (const [key, d] of DRAWINGS[kind]) into(all, kind, pens, key, d);
+    (ASKED[kind] = ASKED[kind] || []).push([all, pens]);
     return all;
   }
   const isLight = (k) => !!(LOOKS[k].ink || LOOKS[k].day);

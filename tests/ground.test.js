@@ -2,7 +2,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const w = { console }; w.window = w; vm.createContext(w);
-const looks = ['looks.js', ...read('index.html').match(/looks\/\w+\.js/g)];   // (in the page's order)
+const looks = ['looks.js', ...read('index.html').replace('sign.js', 'looks/carcosa.js').match(/looks\/\w+\.js/g)];   // (in the page's order)
 for (const f of [...looks, 'ships.js', 'ground.js']) vm.runInContext(read(f), w);
 const { Ground, Looks } = w, units = JSON.parse(read('maps/index.json')).units;
 

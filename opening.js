@@ -13,12 +13,14 @@
  * its units come up when order() says, not evenly; reveal(path, x0, y0, x1, y1, k), how a new drawing in
  * a plan comes in: what shows of its box, k of the way through.
  *
- * window.Opening = { init(app), start(info), stop(), on(), step(now), ground(g), over(), hides(o), marks(), canvas(),
+ * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
+ *
+ * window.Opening = { init(app), start(info), stop(), on(), live(), step(now), ground(g), over(), hides(o), marks(), canvas(),
  *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving() }
  */
 (function () {
   'use strict';
-  let app = null, S = null, cv = null, g2 = null;
+  let eat = false, app = null, S = null, cv = null, g2 = null;
   const TAU = Math.PI * 2;
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const seg = (t, a, b) => clamp((t - a) / (b - a));   // how far t is from a to b
@@ -141,14 +143,14 @@
 
 
   // ---------- running one ----------
-  // info: { title, steps }. The camera must be on its way to where the briefing starts: the
+  // info: { title, steps }, and for a replay's { cover: over the panels too, scene: which, done }. The camera must be on its way to where the briefing starts: the
   // opening waits, dark, till it's there, works out what to draw, and begins
   function start(info) {
     stop();
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    S = { scene: SCENES[calm ? 'plain' : app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
+    S = { scene: SCENES[calm ? 'plain' : info.scene || app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
     S.info.title = String(info.title || 'BRIEFING').toUpperCase();
-    document.body.classList.add('opening'); cv.hidden = false;
+    document.body.classList.add('opening'); document.body.classList.toggle('covered', !!info.cover); cv.hidden = false;
   }
   function ready(now) {
     const { map } = app, R = app.relief(), m = app.terrain(), c = map.getCenter(), D = Wire.DEG, sc = S.scene;
@@ -160,7 +162,7 @@
     S.lines.forEach((l, i) => { l.rnd = hash(i); l.far = clamp(Math.hypot(l.c, l.r) / 1.2); l.across = clamp((l.c + 1) / 2); if (l.far < 1) for (let q = 2; q < l.p.length; q += 3) if (l.p[q] > top) top = l.p[q]; });
     S.top = top;
     S.full = document.createElement('canvas'); S.full.width = Math.round(W() * app.dpr()); S.full.height = Math.round(H() * app.dpr());
-    app.drawGround(S.full.getContext('2d'));
+    if (!sc.live) app.drawGround(S.full.getContext('2d'));
     // the units, in the order this look brings them up
     const P = app.P(), [a, b] = sc.units;
     const us = app.units().map((u, i) => {
@@ -178,6 +180,8 @@
   function step(now) {
     if (!S) return;
     if (!S.ready) { if (++S.wait > 3 && !app.state.gliding || S.wait > 60) ready(now); return; }
+    if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
+    S.last = now;
     S.t = S.held !== undefined ? S.held : Math.max(0, (now - S.t0) / 1000);
     if (S.t >= S.scene.time) { stop(); return; }
     const T = S.scene.turn;
@@ -192,7 +196,7 @@
     if (!S) return;
     const s = S; S = null;
     if (s.home && s.scene.turn && !s.settled) app.map.jumpTo(s.home);
-    document.body.classList.remove('opening');
+    document.body.classList.remove('opening', 'covered');
     cv.hidden = true; cv.width = cv.height = 1;
     app.redraw();
     if (s.done) s.done();
@@ -205,11 +209,12 @@
     g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
     if (!S.ready) { if (S.scene.first) { g2.fillStyle = S.scene.first; g2.fillRect(0, 0, W(), H()); } return; }
     g2.save(); S.scene.over(g2, S.t); g2.restore();
-    if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
+    if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.scene.hint || S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
   }
-  function hides(o) { if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
+  const live = () => !!S && !!S.scene.live;   // it's only over the map, which goes on being drawn as ever
+  function hides(o) { if (live()) return false; if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
   // how strongly the routes, arrows and drawings show: they come up last, together
-  function marks() { return !S ? 1 : S.ready ? seg(S.t, Math.max(S.scene.units[1] - 0.3, 0), S.scene.time - 0.1) : 0; }
+  function marks() { return !S || live() ? 1 : S.ready ? seg(S.t, Math.max(S.scene.units[1] - 0.3, 0), S.scene.time - 0.1) : 0; }
 
   // ---------- units that come later ----------
   // In a plan, a unit that wasn't there a moment ago (its step reached, or just placed)
@@ -261,10 +266,13 @@
 
   function init(a) {
     app = a; cv = document.getElementById('opening'); g2 = cv.getContext('2d');
-    addEventListener('pointerdown', (e) => { if (S) { stop(); e.preventDefault(); e.stopPropagation(); } }, true);
+    addEventListener('pointerdown', (e) => { eat = !!S && !!S.info.cover; if (S) { stop(); e.preventDefault(); e.stopPropagation(); } }, true);
+    // over a replay: the press that ends it does nothing else, and any key does (a plan has its own: plan.js)
+    for (const n of ['mousedown', 'mouseup', 'click']) addEventListener(n, (e) => { if (!eat) return; if (n === 'click') eat = false; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+    addEventListener('keydown', (e) => { if (!S || !S.info.cover || /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return; stop(); e.preventDefault(); e.stopImmediatePropagation(); }, true);
     addEventListener('wheel', () => stop(), { capture: true, passive: true });
     addEventListener('resize', () => stop());
   }
-  window.Opening = { init, start, stop, on: () => !!S, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
+  window.Opening = { init, start, stop, on: () => !!S, live, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

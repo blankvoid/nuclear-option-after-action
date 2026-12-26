@@ -26,7 +26,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 
 - **Replay:** play, scrub, jump kill to kill, click a unit to follow it. Kill feed, a card per unit, and a debrief scoreboard (**Q**). Pick a jet to see everything it has locked (in brackets) and which enemies have it locked (in diamonds).
 - Click a missile or bomb for its name and what kind it is (AAM-29 Scythe, RADAR).
-- **Plan** (**J**): put units on a map and step them through a mission.
+- **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
@@ -143,6 +143,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
 | `looks/` | The looks, a file each: colours, shapes, hits, blasts and opening. [Making one](docs/LOOKS.md) |
 | `looks.js` | Gathers the looks, and paints the ground in their colours |
+| `towns.js` | Finds the towns, where the roads are thick, and the water; names the towns that have a name |
 | `wire.js`, `lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
 | `blasts.js` | Finds nuclear blasts, and draws them each look's way |
 | `ships.js` | How big each ship is drawn, and what the looks draw them with |

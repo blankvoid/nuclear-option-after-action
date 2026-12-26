@@ -659,7 +659,7 @@
         }
         const at = ground(e), Z = at && zoneAt(at);
         if (!Z) return;
-        const v = prompt('Name this zone (leave it empty for none)', Z.name || '');
+        const v = prompt('Name this zone (leave it empty for none)', Z.name || ''); if (window.Sign) Sign.heard(v);
         if (v === null) return;
         if (v.trim()) Z.name = v.trim().slice(0, 40); else delete Z.name;
         touched = Z; save(); mark();

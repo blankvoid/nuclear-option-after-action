@@ -8,7 +8,7 @@ A look is more than a palette. Each has a place it comes from (a holo table, a C
 
 Four rules:
 
-1. **Never lie about the fight.** Positions, headings, names, counts, times, who hit whom and how far a blast reached are the same in every look. Style the drawing, not the facts. If a look plays tricks, they're kept to scenery that can't be mistaken for data.
+1. **Never lie about the fight.** Positions, headings, names, counts, times, who hit whom and how far a blast reached are the same in every look. Style the drawing, not the facts. Where a look plays tricks (Carcosa), they're kept to scenery that can't be mistaken for data.
 2. **The units come first.** Ground, borders and effects stay quieter than the aircraft. Check with fifty units on the screen, not one.
 3. **Don't look like the others.** Put the new arrow, ship and colours next to the existing ones at real size, about 16 px.
 4. **The same moment always looks the same.** Anything random comes from a seed (`own()` in `blasts.js`), and anything that moves goes by the recording's time, so pausing, winding back and videos all work.
@@ -29,6 +29,8 @@ Looks.add('slab', {
 
 The kinds are `air`, `ship`, `vehicle`, `hit`, `blast`, `dome` and `opening`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
 
+One look isn't in the page or the list until it's been found (`sign.js`). It's added after the page has loaded, so it says which look it goes `after`, and `Looks.add` puts its drawings into the tables already handed out. A new look also needs a line in `looks/carcosa.css`.
+
 A look can name another's drawing instead of having its own (the chevron is FLAT's, the arrow RETRO's). If a name isn't there, FLAT's is drawn.
 
 The fields, and who draws what they name:
@@ -43,15 +45,17 @@ The fields, and who draws what they name:
 | `selected` | the picked unit's colour, unlike any side's | |
 | `label` | the font of names on the map. Must start with a weight and a size in px | |
 | `fx` | `scan`, `grain`, `vignette`, `bloom`, each 0 to 1 | `app.css`; `bloom()` in `app.js` |
-| `glow`, `edge` | a glow round units, or an edge in the screen's colour | `draw()` in `app.js` |
+| `glow`, `edge`, `halo` | a glow round units, or an edge in the screen's colour; how wide a halo names have (px, 3 if left out) | `draw()` in `app.js` |
 | `terrain` | the ground's colours, for PICTURE (`land`, `sea`, `texture`, `amount`) and for every kind (`coast`, `glow`, `contour`) | `paint()` in `looks.js`; `wire.js` |
-| `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only) | `wire.js` |
+| `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only; `hex.waves`: cloud waves, and `hex.turned`, 0 to 1, how many curl the other way) | `wire.js` |
+| `called` | what a town is called, if not by its own name: `(name, which)` gives `{ name, there, struck }` | the towns in `wire.js`, found by `towns.js` |
 | `air` | the aircraft's shape | `air`; `aircraft()` in `app.js` |
 | `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `app.js` |
 | `ship` | ships **and** vehicles: the same name for both | `ship`, `ships.js`; `vehicle`, `ground.js` |
 | `hit` | how a hit is marked | `hit`; `hitMarks()` in `app.js` |
 | `blast` | a nuclear blast: `how`, and its `hot`, `core` and `edge` colours (`word`: the yield's, if `hot` can't be read) | `blast`, `blasts.js`; `dome`, for the wave standing over the ground in tilted looks, which the blast asks for with `shell(S, name)` |
 | `group`, `faction`, `badge`, `kicker`, `ground` | for a look that belongs to one of the game's sides | |
+| `play` | Carcosa only: it changes as the recording plays (and `dark`, once the page behind everything has gone: `body.overdark`), and isn't quite the same once a recording has been watched to its end: it opens in the dark, with a bill (`localStorage['aar.carcosa.nights']`: remove it for a first night again) | the first part of `looks/carcosa.js` |
 
 And one that goes by the look's own key: its **opening**, run by [opening.js](../opening.js), for when a briefing is presented. Without one it's a plain fade.
 
@@ -89,7 +93,7 @@ python -m unittest tests.test_server
 Then with your own eyes: `python server.py`, open a recording. In the browser's console, `aar` is the way in:
 
 ```js
-aar.setLook('casefile', true)         // true: not kept as your choice
+aar.setLook('carcosa', true)          // true: not kept as your choice
 aar.state.t = aar.state.rec.start + 600
 aar.state.rec.blasts                  // nuclear blasts, with their times (t)
 aar.state.rec.kills                   // to find a hit to look at

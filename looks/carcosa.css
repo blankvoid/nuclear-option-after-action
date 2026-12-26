@@ -1,0 +1,66 @@
+/* CARCOSA in the list of looks, once it's been found (sign.js fetches this then): marked a
+ * little, by whichever look you're in. Never wider or taller than its neighbours. What moves
+ * starts over whenever the list is opened, so it's timed to be seen in the first second or so. body[data-look] is the look that's on. */
+#looks { overflow-x: hidden; }   /* (a slip to the side isn't something to scroll to) */
+#looks button[data-v=carcosa] { position: relative; }
+#looks button[data-v=carcosa]::before, #looks button[data-v=carcosa]::after { pointer-events: none; }
+
+/* TACTICAL: something yellow behind the glass, breathing */
+body[data-look=tactical] #looks button[data-v=carcosa] { text-shadow: 0 0 9px rgba(240, 200, 70, .75); box-shadow: inset 0 0 14px rgba(240, 200, 70, .13); animation: ys-breathe 7s ease-in-out infinite; }
+@keyframes ys-breathe { 50% { text-shadow: 0 0 3px rgba(240, 200, 70, .2); box-shadow: inset 0 0 14px rgba(240, 200, 70, 0); } }
+
+/* RETRO: the line won't hold: a slip as the list opens, and two more every few seconds */
+body[data-look=retro] #looks button[data-v=carcosa] { text-shadow: -1px 0 rgba(233, 200, 78, .55); animation: ys-slip 3.6s steps(1) infinite; }
+@keyframes ys-slip {
+  0%, 24%, 74%, 100% { transform: none; text-shadow: -1px 0 rgba(233, 200, 78, .55); clip-path: none; }
+  12%, 66% { transform: translateX(4px) skewX(-9deg); text-shadow: -5px 0 rgba(233, 200, 78, .9); clip-path: inset(0 0 42% 0); }
+  15%, 69% { transform: translateX(-3px); text-shadow: 4px 0 rgba(233, 200, 78, .8); clip-path: inset(38% 0 0 0); }
+  18%, 71% { transform: translateX(2px) skewX(5deg); text-shadow: -3px 0 rgba(233, 200, 78, .9); clip-path: inset(18% 0 22% 0); }
+}
+
+/* CASEFILE: a photostat of a photostat, and something was stood on it */
+body[data-look=casefile] #looks button[data-v=carcosa] { transform: rotate(-.7deg); text-shadow: .7px .4px 0 rgba(20, 16, 8, .45), -.4px 0 0 rgba(20, 16, 8, .25);
+  background: radial-gradient(ellipse 17px 13px at 86% 62%, transparent 72%, rgba(150, 104, 20, .32) 79%, rgba(150, 104, 20, .12) 92%, transparent), radial-gradient(circle 2px at 14% 74%, rgba(20, 16, 8, .5) 60%, transparent), radial-gradient(circle 1px at 21% 28%, rgba(20, 16, 8, .5) 60%, transparent); }
+
+/* FLAT: a counter on the table, and something nudges it: once, again, and it's put back */
+body[data-look=flat] #looks button[data-v=carcosa] { transform: translate(2px, 1px) rotate(2deg); animation: ys-nudge 4.2s ease-out infinite; }
+@keyframes ys-nudge {
+  0%, 14%, 92%, 100% { transform: none; }
+  18%, 40% { transform: translate(3px, 0) rotate(1.6deg); }
+  44%, 84% { transform: translate(-2px, 2px) rotate(-3deg); }
+}
+
+/* SLAB: an ember under it */
+body[data-look=slab] #looks button[data-v=carcosa]::after { content: ''; position: absolute; left: 24%; right: 24%; bottom: 2px; height: 1px; background: linear-gradient(90deg, transparent, #ffc83c 35%, #ff8a2c 60%, transparent); opacity: .75; }
+
+/* FUSION: it's classified. The name is struck out, something else is under the bar for a
+   moment when it lifts, and that breaks up into the name: in yellow, and then as it was */
+body[data-look=fusion] #looks button[data-v=carcosa] { animation: ys-name 6s steps(1) infinite; }
+body[data-look=fusion] #looks button[data-v=carcosa]::after { content: ''; position: absolute; inset: 4px calc(50% - 56px); background: var(--ui); transform: scaleX(.4); transform-origin: 100% 50%; animation: ys-bar 6s linear infinite; }
+body[data-look=fusion] #looks button[data-v=carcosa]::before { content: 'HAVE YOU SEEN IT'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; letter-spacing: 0; -webkit-text-fill-color: #f0cf52; opacity: 0; animation: ys-under 6s steps(1) infinite; }
+@keyframes ys-name {
+  0%, 68%, 100% { -webkit-text-fill-color: currentColor; transform: none; clip-path: none; }
+  17% { -webkit-text-fill-color: transparent; transform: none; clip-path: none; }
+  42% { -webkit-text-fill-color: transparent; transform: translateX(4px) skewX(-9deg); clip-path: inset(0 0 45% 0); }
+  44% { -webkit-text-fill-color: #f0cf52; transform: translateX(-4px); clip-path: inset(40% 0 0 0); }
+  46% { -webkit-text-fill-color: transparent; transform: translateX(2px); clip-path: inset(20% 0 25% 0); }
+  48% { -webkit-text-fill-color: #f0cf52; transform: translateX(3px) skewX(7deg); clip-path: inset(0 0 30% 0); }
+  50%, 66% { -webkit-text-fill-color: #f0cf52; transform: none; clip-path: none; }
+  67% { -webkit-text-fill-color: #f0cf52; transform: translateX(-3px) skewX(-6deg); clip-path: inset(30% 0 0 0); }
+}
+@keyframes ys-bar { 0%, 10% { transform: scaleX(0); transform-origin: 0 50%; } 16%, 26% { transform: scaleX(1); transform-origin: 0 50%; } 26.01% { transform: scaleX(1); transform-origin: 100% 50%; } 30%, 100% { transform: scaleX(0); transform-origin: 100% 50%; } }
+@keyframes ys-under { 0%, 44%, 48%, 100% { opacity: 0; } 17%, 46% { opacity: 1; } }
+
+/* COLOUR: left out in the sun */
+body[data-look=colour] #looks button[data-v=carcosa] { background: linear-gradient(100deg, rgba(233, 196, 70, .05), rgba(233, 196, 70, .38) 70%, rgba(233, 196, 70, .16)); opacity: .8; }
+
+/* BDF: somebody has tried to take it off the list */
+body[data-look=bdf] #looks button[data-v=carcosa]::after { content: ''; position: absolute; left: 14%; right: 17%; top: 52%; height: 1px; background: currentColor; opacity: .55; transform: rotate(-1.2deg); }
+
+/* PALA: the yellow plate has slipped */
+body[data-look=pala] #looks button[data-v=carcosa] { text-shadow: 1.6px 1.1px 0 rgba(233, 184, 40, .75); }
+
+/* and in CARCOSA itself, a black star */
+body[data-look=carcosa] #looks button[data-v=carcosa]::after { content: '\2605'; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 9px; opacity: .75; }
+
+@media (prefers-reduced-motion: reduce) { #looks button[data-v=carcosa], #looks button[data-v=carcosa]::before, #looks button[data-v=carcosa]::after { animation: none !important; } }

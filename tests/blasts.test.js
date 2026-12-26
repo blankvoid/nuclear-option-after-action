@@ -26,6 +26,16 @@ test('the yield is worked out from the first radius', () => {
   }
 });
 
+test('a plan\'s strike has done spreading by its step, goes where its unit does, and is as big as a recorded one', () => {
+  const unit = { slon: [0.1], slat: [0.2], salt: [300] };
+  for (const [kt, reach] of [[1.5, 1480], [20, 3480], [250, 8140]]) {
+    const r = { objects: [], start: 0, end: 61, planned: [{ at: 60, kt, high: 500, unit }] }, b = w.Blasts.find(r)[0];
+    assert.ok(Math.abs(b.reach / reach - 1) < 0.02); assert.ok(b.t > 0 && b.t < 60); assert.strictEqual(w.Blasts.waveAt(b, 60), b.reach);
+    assert.ok(b.until > 60 && b.until <= 120); assert.strictEqual(b.alt, 800);
+    unit.slon[0] = 0.15; assert.strictEqual(b.lon, 0.15);
+  }
+});
+
 test('an ordinary explosion is not one', () => { assert.strictEqual(rec(10.8, 220).blasts.length, 0); });
 
 test('the wave is where the recording has it, and stops at its reach', () => {

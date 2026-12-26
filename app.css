@@ -27,8 +27,11 @@ h1, h2, .kicker, button, .btn { font-family: var(--head); font-weight: 600; lett
 /* a briefing's opening (opening.js), over the units and under the title, which comes after it */
 #opening { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 #head, #squads, #plcount, #plcaption, #ckey { transition: opacity .6s; }
+#plcaption { transition: opacity .6s, left .6s ease; }
 body.opening #head, body.opening #squads, body.opening #plcount, body.opening #plcaption, body.opening #ckey, body.opening #plkeys { opacity: 0; transition: none; pointer-events: none; }
 body.opening #plcaption.in { animation: none; }
+body.covered #opening { z-index: 30; pointer-events: auto; }   /* (over a replay's panels too) */
+body.covered :is(#head, #squads, #ckey, #plcaption) { opacity: 1; }
 .maplibregl-canvas { outline: 0; }
 .maplibregl-ctrl-attrib { display: none; }
 
@@ -54,7 +57,7 @@ body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare 
 /* in the tilted looks the far edge of the map rises behind the title and status: a fade under them */
 body.tilted::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 150px; z-index: 4; pointer-events: none;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 55%, transparent) 55%, transparent); }
-body.bare.tilted::before { display: none; }
+body.bare.tilted::before, body.opening.tilted::before { display: none; }
 #head { position: absolute; left: 22px; top: 16px; z-index: 5; pointer-events: none; text-shadow: 0 0 10px color-mix(in srgb, var(--ui) 40%, transparent); }
 body.light #head { text-shadow: none; }
 .kicker { font-size: 12px; color: var(--dim); }
@@ -133,7 +136,7 @@ body.bare #gridref { display: none; }
 #card { position: absolute; left: 76px; top: 110px; z-index: 5; min-width: 220px; max-width: min(560px, calc(100vw - 100px)); padding: 10px 14px; line-height: 1.6; }
 #card { box-shadow: inset 3px 0 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
 #card .n { font: 700 18px var(--head); color: var(--sel); letter-spacing: .1em; }
-#card .k { color: var(--dim); display: inline-block; width: 52px; }
+#card .k { color: var(--dim); display: inline-block; min-width: 52px; padding-right: 5px; box-sizing: border-box; }
 #card .follow { color: var(--orange); }
 #card .lives { display: flex; gap: 4px; margin: 4px 0 2px; flex-wrap: wrap; max-width: 260px; }
 #card .lives button { min-width: 24px; height: 22px; padding: 0 5px; font: inherit; font-size: 11px; color: var(--dim); background: none; border: 1px solid var(--dim); cursor: pointer; }
@@ -178,7 +181,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
 #plcaption.in { animation: plcap .7s ease-out; }
 @keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } #plcaption { transition: none; } }
 /* the squadron list: bottom right, under the unit list, and up while presenting too */
 #squads { position: absolute; right: 16px; bottom: 76px; width: 240px; z-index: 5; padding: 4px 0 6px; max-height: 30vh; overflow: auto; }
 #squads[hidden] { display: none; }
@@ -549,3 +552,8 @@ body.embed.presenting #squads { bottom: 60px; }
   body.embed.presenting #plcaption { bottom: 108px; }
   body.embed.presenting #plcaption span { display: none; }   /* (the row of steps says it) */
 }
+/* a light look with the page gone dark behind it (Carcosa's end): what has no panel under it */
+body.overdark { --bg: #1a1208; --panel: #1a1208; --ui: #e9c84e; --ui-hi: #e9c84e; --dim: #c9ab45; --line: #6b5520; }
+body.overdark :is(#head, #status) { text-shadow: none; }
+body.overdark { --blue: #93a9ff; --red: #ff8878; --green: #74d09e; --orange: #f0a463; --violet: #c79df2; --neutral: #cbbd95; --squad: #62d2c2; --sel: #62d2c2;
+  --ai-blue: #7488cc; --ai-red: #cf7063; --ai-green: #60a881; --ai-orange: #c08550; --ai-violet: #a081c2; --ai-neutral: #a59a7a; }

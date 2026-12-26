@@ -52,7 +52,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   const app = new Proxy({ state, store, openRec, map: element(), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
     { get: (t, k) => (k in t ? t[k] : () => null) });
   w.Plan.init(app);
-  return Object.assign(w, { said, files, kept, store, element: (id) => w.document.getElementById(id), others,
+  return Object.assign(w, { state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
     open: (p) => w.Plan.importFile({ name: 'x.plan.json', text: async () => JSON.stringify(p) }),
     recorded: () => state.rec.objects, draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
     fire: (n) => { for (const f of on[n] || []) f({}); } });
@@ -287,3 +287,15 @@ test('a link opened before the game folder is chosen waits for the maps', async 
 });
 
 require('./replays.test.js'); require('./embed.test.js'); require('./kills.test.js');   // (the release's checks run this file: these go with it)
+
+test('a nuclear strike is there at its own step only, with its yield and height, and a link and a side\'s copy keep it', async () => {
+  const w = page(), nuke = { id: 'n', type: 'plan.nuke20', side: 'Orange', label: '', lon: 0.1, lat: 0.1, agl: 400, hdg: 0, from: 's2', keys: { s3: { lon: 5 } } };
+  await w.open(plan({ steps: ['s1', 's2', 's3'].map((id) => ({ id, title: '' })), tokens: [{ id: 'a', type: 'jet', side: 'Violet', label: '', lon: 0, lat: 0, agl: 1000, hdg: 0 }, nuke] }));
+  const o = w.recorded().find((x) => x.planTok.type === 'plan.nuke20'), rec = w.state.rec;
+  assert.strictEqual(o.st[0], 60); assert.ok(o.t1 < 61); assert.strictEqual(o.kind, 'building');
+  assert.strictEqual(JSON.stringify(rec.planned.map((p) => [p.at, p.kt, p.high, p.unit === o])), '[[60,20,400,true]]');
+  const t = w.Plan.copyFor('Primeva').tokens.find((x) => x.type === 'plan.nuke20');
+  assert.ok(t && t.from === 's2' && t.agl === 400 && !t.keys);
+  const L = w.PlanLink, back = (await L.read(new URL(await L.pack(w.Plan.copyFor('Primeva'))).hash)).tokens.find((x) => x.type === 'plan.nuke20');
+  assert.ok(back && back.from === 's2' && back.agl === 400 && Math.abs(back.lon - 0.1) < 1e-4);
+});

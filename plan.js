@@ -22,7 +22,7 @@
   // the game's factions, as its recordings colour them
   const FACTION = { Boscali: 'Violet', Primeva: 'Orange' };
   const SIDES = [['Violet', 'VIOLET', 'violet'], ['Orange', 'ORANGE', 'orange'], ['Grey', 'UNKNOWN', 'neutral']];
-  const ACMI_TYPE = { aircraft: 'Air+FixedWing', heli: 'Air+Rotorcraft', vehicle: 'Ground+Vehicle', ship: 'Sea+Watercraft', building: 'Ground+Static+Building' };
+  const ACMI_TYPE = { aircraft: 'Air+FixedWing', heli: 'Air+Rotorcraft', vehicle: 'Ground+Vehicle', ship: 'Sea+Watercraft', building: 'Ground+Static+Building', nuke: 'Ground+Static+Building' };
 
   let app = null, plan = null, placing = false, drag = null, dragged = false, saveTimer = 0, lastSel;
   // what a new token gets; with a token picked, the panel edits that one instead
@@ -36,6 +36,10 @@
     'unknown.sea': { key: 'unknown.sea', name: 'Unknown ship', cat: 'ship', group: 'unknown' },
     'plan.building': { key: 'plan.building', name: 'Building', cat: 'building', group: 'building' },   // any building, game files or not
   };
+  // Nuclear strikes, at the yields the game has. One goes off on the way into the step it's placed
+  // at, so its wave has gone all the way by the time that's on screen, and it's gone by the next
+  for (const [kt, by] of [[1.5, 'GPO-N'], [20, 'ALND-4, PILEDRIVER'], [250, 'GPO-N']]) UNKNOWN['plan.nuke' + kt] = { key: 'plan.nuke' + kt, name: 'Nuclear strike ' + kt + ' kt (' + by + ')', cat: 'nuke', group: 'nuke', kt };
+  const ktOf = (key) => (UNKNOWN[key] && UNKNOWN[key].kt) || 0;
   let typeList = null;
   // what spawns from a helipad: the helicopters, and the Tarantula (the game calls it a VTOL)
   const HELIPAD = /helo|heli|^quadvtol/i;
@@ -63,6 +67,7 @@
   const flies = (key) => { const c = typeOf(key).cat; return c === 'aircraft' || c === 'heli'; };
 
   // ---------- keeping plans ----------
+  const lofty = (key) => flies(key) || !!ktOf(key);   // it has a height: a strike's is how high it bursts
   function index() { const v = app.store.get('plans', []); return Array.isArray(v) ? v : []; }
   // the plans that have had a file in plans/: one whose file has gone since was deleted or
   // moved there (by this browser or not), and isn't written back
@@ -342,11 +347,32 @@
     if (!show) return;
     el.innerHTML = (ph ? '<small>PHASE ' + ph.n + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
       '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>';
+    if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
+  // The caption stands in the middle, unless that's over a nuclear strike: then to the left or
+  // the right of it, clear of what else is there. home: the view the camera's going back to, if it is
+  function clearOf(el, home) {
+    const bs = (app.state.rec.blasts || []).filter((b) => b.unit && b.at === cur() * STEP);
+    if (!bs.length || el.hidden || Opening.on()) return;
+    const m = app.map, box = m.getContainer().getBoundingClientRect(), W = box.width, big = parseFloat(getComputedStyle(document.body).getPropertyValue('--big')) || 1;
+    const boxes = () => bs.map((b) => {   // all of it on the screen, a dome's top too, and what's written under it
+      const r = b.reach / DEG, q = [[-r, 0], [r, 0], [0, -r], [0, r]].map(([x, y]) => m.project([b.lon + x, b.lat + y])), xs = q.map((p) => p.x), ys = q.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), mid = m.project([b.lon, b.lat]);
+      return [Math.min(x0, mid.x - 45 * big), Math.min(...ys, m.getPitch() > 5 ? mid.y - (x1 - x0) / 2 * Math.sin(m.getPitch() * Math.PI / 180) : mid.y), Math.max(x1, mid.x + 45 * big), Math.max(...ys, mid.y + 75 * big)];
+    });
+    const no = boxes().concat(home ? atView(home, boxes) : []);
+    for (const id of ['squads', 'ckey', 'toolrail', 'roster', 'planpanel']) { const e = $(id), r = e && e.getClientRects().length && e.getBoundingClientRect(); if (r) no.push([r.left - box.left, r.top - box.top, r.right - box.left, r.bottom - box.top]); }
+    const w = el.offsetWidth / 2, y1 = el.offsetTop + el.offsetHeight, y0 = el.offsetTop, at = parseFloat(el.style.left) || W / 2;
+    const clear = (x) => x - w >= 12 && x + w <= W - 12 && !no.some((q) => x + w + 14 > q[0] && x - w - 14 < q[2] && y1 + 6 > q[1] && y0 - 6 < q[3]);
+    if (clear(at)) return;
+    // the nearest place to the middle that's clear, if there is one
+    const to = [W / 2].concat(no.flatMap((q) => [q[0] - w - 16, q[2] + w + 16])).filter(clear).sort((a, b) => Math.abs(a - W / 2) - Math.abs(b - W / 2))[0];
+    if (to !== undefined) el.style.left = to + 'px';
+  }
+  let clearAt = 0;
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // its last step (tk.until): gone after it
-  function untilIdx(tk) { const i = tk.until ? plan.steps.findIndex((x) => x.id === tk.until) : -1; return i < 0 ? Infinity : i; }
+  function untilIdx(tk) { if (ktOf(tk.type)) return fromIdx(tk); const i = tk.until ? plan.steps.findIndex((x) => x.id === tk.until) : -1; return i < 0 ? Infinity : i; }
   // What shows at a step: radar ranges, objectives, capture rings, routes (tools.js asks).
   // Set at a step, it holds until a later step sets it again; else the tools' own setting
   function flag(k, i = cur()) {
@@ -438,12 +464,14 @@
     }
     const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
+    // Nuclear strikes at the step: on to just before the first goes off, then slower, for it to be seen
+    const booms = on ? (app.state.rec.blasts || []).filter((b) => b.at === to) : [], first = Math.min(...booms.map((b) => b.t)) - 0.2, stop = booms.length && first > from ? first : to, slow = stop < to ? (presenting ? 2600 : 1500) : 0;
     const t0 = performance.now();
     heading = i;
     const go = (now) => {
-      const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
-      app.seek(from + (to - from) * e);
-      if (f < 1) glide = requestAnimationFrame(go); else arrive();
+      const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2, s = slow ? Math.max(0, Math.min(1, (now - t0 - dur) / slow)) : 1;
+      app.seek(from + (stop - from) * e + (to - stop) * (f < 1 ? 0 : 1 - (1 - s) ** 1.5));
+      if (f < 1 || s < 1) glide = requestAnimationFrame(go); else arrive();
     };
     glide = requestAnimationFrame(go);
   }
@@ -509,7 +537,10 @@
   // what a step brings: each new unit's place, each new drawing's points
   function newAt(i) {
     const id = plan.steps[i].id;
-    return plan.tokens.filter((tk) => tk.from === id && !hides(tk)).map((tk) => [[tk.lon, tk.lat]])
+    return plan.tokens.filter((tk) => tk.from === id && !hides(tk)).map((tk) => {
+      const r = ktOf(tk.type) ? Blasts.size(ktOf(tk.type)).reach / DEG : 0;   // (a strike: all it reaches)
+      return r ? [[tk.lon - r, tk.lat], [tk.lon + r, tk.lat], [tk.lon, tk.lat - r], [tk.lon, tk.lat + r]] : [[tk.lon, tk.lat]];
+    })
       .concat(Tools.lines().filter((L) => L.from === id && !hides(L) && L.pts && L.pts.length).map((L) => L.pts));
   }
   // Following, the camera doesn't come all the way back from a long way out, only to where
@@ -597,6 +628,7 @@
       return;
     }
     for (const tk of plan.tokens) {
+      if (ktOf(tk.type) && !tk.from) tk.from = was.id;   // (a strike goes off when it did)
       if (tk.from || typeOf(tk.type).cat === 'building') continue;
       tk.keys = Object.assign({}, tk.keys, { [was.id]: poseAt(tk, 0) });
     }
@@ -799,6 +831,8 @@
     // leaves early is read as shot down)
     plan = p;
     for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
+    plan = p;
+    rec.planned = rec.objects.filter((o) => o.planTok && ktOf(o.planTok.type)).map((o) => ({ at: fromIdx(o.planTok) * STEP, kt: ktOf(o.planTok.type), high: o.planTok.agl || 0, unit: o }));   // (blasts.js makes them blasts)
     plan = prev;
     // briefed for a side: seen from it, as a player's recording is (theirs red, yours blue)
     rec.linesKey = linesKey(p);   // (the tools keep its drawings there)
@@ -885,7 +919,7 @@
     $('planpanel').hidden = true; $('plcaption').hidden = true; $('plcard').hidden = true;
     if (quietly !== true) { app.store.set('lastPlan', null); app.closePlan(); }
   }
-  function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || flies(t.type))) { if (pend) note(); rebuild(); if (kept !== null) settle(); } }   // (heights worked out from the ground: not a change of yours)
+  function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || lofty(t.type))) { if (pend) note(); rebuild(); if (kept !== null) settle(); } }   // (heights worked out from the ground: not a change of yours)
 
   // ---------- the panel ----------
   function panel() {
@@ -893,7 +927,7 @@
     el.hidden = false;
     const opts = types();
     // aircraft by the hangar they need: small (a shelter), medium, large
-    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS'], ['building', 'BUILDINGS']];
+    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS'], ['building', 'BUILDINGS'], ['nuke', 'NUCLEAR']];
     const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
     // two boxes: the plan's (its name, steps and phases), and under it the unit's
     el.innerHTML = '<div class="panel box" id="pl-plan">' +
@@ -994,6 +1028,7 @@
   function edit(ch) {
     const toks = pickedAll();
     if (ch.type && !flies(ch.type)) ch.agl = 0;
+    if (ktOf(ch.type)) for (const tk of toks) { if (!cur() || ktOf(tk.type)) continue; const at = poseAt(tk, cur()); Object.assign(tk, at, { from: plan.steps[cur()].id }); delete tk.keys; delete tk.msl; }   // (a unit made one: here, now)
     if (!toks.length) { Object.assign(next, ch); if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500; sync(true); return; }
     // where it stands is the step's; what it is, all of them
     const pose = {}, rest = {};
@@ -1001,7 +1036,7 @@
     for (const tk of toks) {
       Object.assign(tk, rest);
       const to = Object.assign({}, pose);
-      if (to.agl && !flies(tk.type)) delete to.agl;
+      if (to.agl && !lofty(tk.type)) delete to.agl;
       if (Object.keys(to).length) setPose(tk, to);
       if (ch.type && flies(ch.type) && !(poseAt(tk, cur()) || tk).agl) setPose(tk, { agl: 1500 });
     }
@@ -1012,8 +1047,8 @@
   const TOP = 20000;
   function climb(by) {
     const toks = pickedAll(), to = (h) => Math.max(0, Math.min(TOP, Math.round((h || 0) + by)));
-    if (!toks.length) { if (flies(next.type)) next.agl = to(next.agl); sync(true); return; }
-    const up = toks.filter((t) => flies(t.type));
+    if (!toks.length) { if (lofty(next.type)) next.agl = to(next.agl); sync(true); return; }
+    const up = toks.filter((t) => lofty(t.type));
     for (const tk of up) {
       if (tk.msl != null && cur() <= fromIdx(tk)) tk.msl = Math.max(0, tk.msl + by);   // (above the sea until the ground's known)
       else setPose(tk, { agl: to((poseAt(tk, cur()) || tk).agl) });
@@ -1104,7 +1139,7 @@
     if (!plan || $('planpanel').hidden) return;
     const tk = picked(), i = cur();
     // LAST STEP: on what's picked, a unit or a line (picking a line doesn't come through here)
-    const all = pickedAll().concat(Tools.picked()), last = $('pl-last'), on = !!all.length && all.every((x) => x.until === plan.steps[i].id), off = !all.length || plan.steps.length < 2;
+    const all = pickedAll().concat(Tools.picked()), last = $('pl-last'), on = !!all.length && all.every((x) => x.until === plan.steps[i].id), off = plan.steps.length < 2 || !all.some((x) => !ktOf(x.type));
     if (last.disabled !== off) last.disabled = off;
     if (last.classList.contains('on') !== on) last.classList.toggle('on', on);
     shape(); guide();
@@ -1137,7 +1172,7 @@
     lastSel = sel;
     // a group: what they share, blank where they differ
     const same = (f) => (g.every((t) => f(t) === f(g[0])) ? f(g[0]) : '');
-    const aglOf = (t) => Math.round(t.msl != null && i <= fromIdx(t) ? t.msl : (poseAt(t, i) || t).agl || 0), fly = g.filter((t) => flies(t.type));
+    const aglOf = (t) => Math.round(t.msl != null && i <= fromIdx(t) ? t.msl : (poseAt(t, i) || t).agl || 0), fly = g.filter((t) => lofty(t.type));
     const at = tk && poseAt(tk, i), v = g.length ? { side: same((t) => t.side), type: same((t) => t.type) } : tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
     // the side buttons in the colours the units are drawn in: blue yours, red theirs
     const rs = app.state.rec, f = rs && rs.friendly;
@@ -1152,9 +1187,9 @@
     if (strange && !(own && own.value === v.type)) { const o = document.createElement('option'); o.value = v.type; o.textContent = typeOf(v.type).name; o.dataset.odd = '1'; $('pl-type').append(o); }
     $('pl-type').value = v.type;
     $('pl-agl').value = g.length ? (fly.length && fly.every((t) => aglOf(t) === aglOf(fly[0])) ? aglOf(fly[0]) : '') : tk ? aglOf(tk) : Math.round(v.agl || 0);
-    $('pl-agl').disabled = g.length ? !fly.length : !flies(v.type);
+    $('pl-agl').disabled = g.length ? !fly.length : !lofty(v.type);
     $('pl-hdg').value = g.length ? '' : Math.round(v.hdg || 0);
-    $('pl-hdg').disabled = $('pl-ccw').disabled = $('pl-cw').disabled = !!g.length;   // (a group turns by its knob)
+    $('pl-hdg').disabled = $('pl-ccw').disabled = $('pl-cw').disabled = !!g.length || !!ktOf(v.type);   // (a group turns by its knob)
     const cs = g.map((t) => callsign(t.label));   // (a group: the name they share)
     $('pl-label').value = tk ? tk.label || '' : cs.length && cs.every((c) => c && c.name.toUpperCase() === (cs[0] || c).name.toUpperCase()) ? cs[0].name : '';
     $('pl-label').disabled = !tk && !g.length;
@@ -1193,12 +1228,23 @@
     app.store.set('planGuided', false); app.store.set('planShown', false); guideSig = '';
     if (plan) sync(true); else open();
   }
+  // What a strike does, for the hint: how far it reaches, and who's inside that at its step
+  function strikeOf(tk) {
+    const i = fromIdx(tk), far = Blasts.size(ktOf(tk.type)).reach, n = { Violet: 0, Orange: 0, Grey: 0 };
+    for (const t of plan.tokens) {
+      const q = !ktOf(t.type) && i <= untilIdx(t) && poseAt(t, i); if (!q) continue;
+      if (Math.hypot((q.lon - tk.lon) * DEG, (q.lat - tk.lat) * DEG, (flies(t.type) ? q.agl : 0) - (tk.agl || 0)) <= far) n[t.side]++;
+    }
+    const who = [['Violet', 'BDF'], ['Orange', 'PALA'], ['Grey', 'UNKNOWN']].filter(([k]) => n[k]).map(([k, s]) => n[k] + ' ' + s).join(', ');
+    return 'REACHES ' + app.reachText(far).toUpperCase() + ' · ' + (who ? 'INSIDE IT: ' + who : 'NOBODY INSIDE IT');
+  }
   function mark() {
     if (!plan || !$('pl-place')) return;
     shape(); guide();
     $('pl-place').classList.toggle('on', placing);
     const tk = picked(), n = tk ? 1 : pickedAll().length;
     $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · ESC TO STOP' :
+      tk && ktOf(tk.type) ? strikeOf(tk) + (fromIdx(tk) ? ' · GOES OFF ON THE WAY INTO STEP ' + (fromIdx(tk) + 1) : ' · HAS JUST GONE OFF AS THE PLAN OPENS') + ' · HGT IS HOW HIGH IT BURSTS · DRAG IT TO MOVE · DELETE REMOVES IT' :
       tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · DELETE REMOVES IT · ESC LETS GO' :
       n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · ESC LETS GO' :
       !plan.tokens.length ? '' : 'CLICK A UNIT TO EDIT IT · DRAG ONE TO MOVE IT' + (plan.steps.length > 1 ? ' · SPACE PLAYS THE NEXT STEP' : '');
@@ -1220,9 +1266,9 @@
       return true;
     }
     if (dragged) { dragged = false; return true; }
-    if (placing && !unit) {
+    if (placing && (!unit || (ktOf(next.type) && !(unit.planTok && ktOf(unit.planTok.type))))) {   // (a strike goes on top of what it's for)
       const at = ll(e); if (!at) return true;
-      const tk = { id: 't' + newId(), type: next.type, side: next.side, label: '', lon: at[0], lat: at[1], agl: flies(next.type) ? next.agl : 0, hdg: next.hdg };
+      const tk = { id: 't' + newId(), type: next.type, side: next.side, label: '', lon: at[0], lat: at[1], agl: lofty(next.type) ? next.agl : 0, hdg: next.hdg };
       if (cur() > 0) tk.from = plan.steps[cur()].id;   // there from this step on
       app.seek(cur() * STEP);
       plan.tokens.push(tk);
@@ -1482,6 +1528,7 @@
   let cardOpen = false, cardSig = '';
   function flight() {   // whose card: the picked unit's, or the picked squadron's
     const tk = picked();
+    if (tk && ktOf(tk.type)) return null;   // (a strike doesn't fly the plan)
     if (tk) return { name: tk.label || typeOf(tk.type).name, tks: [tk] };
     const os = app.squadUnits(), tks = os.map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
     return tks.length > 1 ? { name: tks[0].label.replace(/[\s-]*\d+$/, ''), tks } : null;
@@ -1545,7 +1592,7 @@
     if (!plan || !app.state.rec) return [];
     for (const o of app.state.rec.objects) {
       const tk = o.planTok, n = tk && app.squadOf(o);
-      if (!n || done.has(tk) || hidden_(tk) || !plan.tokens.includes(tk) || (FACTION[plan.side] && tk.side !== FACTION[plan.side])) continue;
+      if (!n || ktOf(tk.type) || done.has(tk) || hidden_(tk) || !plan.tokens.includes(tk) || (FACTION[plan.side] && tk.side !== FACTION[plan.side])) continue;
       done.add(tk);
       const k = tk.side + '|' + n;
       if (!by.has(k)) by.set(k, { name: n, side: tk.side, tks: [] });
@@ -1561,7 +1608,7 @@
   // The ground all the pages share: everything in the plan, and a margin round it
   function pageMap(lines) {
     const at = [];
-    for (const t of plan.tokens) if (!hidden_(t)) plan.steps.forEach((s, i) => { const q = i <= untilIdx(t) && poseAt(t, i); if (q) at.push([q.lon, q.lat]); });
+    for (const t of plan.tokens) if (!hidden_(t)) plan.steps.forEach((s, i) => { const q = i <= untilIdx(t) && poseAt(t, i); if (!q) return; const r = ktOf(t.type) ? Blasts.size(ktOf(t.type)).reach / DEG : 0; at.push([q.lon - r, q.lat - r], [q.lon + r, q.lat + r]); });
     for (const L of lines) for (const p of L.pts) at.push(p);
     let [w, e, s, n] = [0, 0, 1, 1].map((k, i) => at.reduce((a, p) => (i % 2 ? Math.max(a, p[k]) : Math.min(a, p[k])), i % 2 ? -Infinity : Infinity));
     const cx = (w + e) / 2, cy = (s + n) / 2, deg = Math.max((e - w) * 1.16 / PW, (n - s) * 1.16 / PH, 20000 / DEG / PW);   // (degrees to a pixel; 20 km across at least)
@@ -1597,7 +1644,11 @@
       if (L.name) { const n = L.shape === 'circle' ? 1 : L.pts.length; put(2, L.pts.slice(0, n).reduce((a, p) => a + X(p[0]), 0) / n, L.shape === 'circle' ? Y(L.pts[0][1]) : Math.min(...L.pts.map((p) => Y(p[1]))) - 4, L.name, 'dl'); }
     }
     // the other side where it starts, or first shows: a diamond
-    for (const t of plan.tokens) if (!hidden_(t) && t.side !== q.side) { const p = poseAt(t, fromIdx(t)); if (p) { const x = X(p.lon), y = Y(p.lat); marks += '<path class="e" d="M' + f(x) + ' ' + f(y - 4.5) + 'l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>'; } }
+    for (const t of plan.tokens) if (!hidden_(t) && ktOf(t.type)) {   // a strike: a ring round all it reaches
+      const x = X(t.lon), y = Y(t.lat), r = Blasts.size(ktOf(t.type)).reach / DEG / m.deg;
+      s += '<circle class="d" cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r) + '"/>'; put(1, x, y + r + 11, ktOf(t.type) + ' KT, STEP ' + (fromIdx(t) + 1), 'dl');
+    }
+    for (const t of plan.tokens) if (!hidden_(t) && !ktOf(t.type) && t.side !== q.side) { const p = poseAt(t, fromIdx(t)); if (p) { const x = X(p.lon), y = Y(p.lat); marks += '<path class="e" d="M' + f(x) + ' ' + f(y - 4.5) + 'l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>'; } }
     const way = (sq, cls) => { const w = squadPath(flat, sq.tks); return [w, w.legs.filter(Boolean).map((pts) => '<polyline class="' + cls + '" points="' + pts.map(xy).join(' ') + '"/>').join('')]; };
     for (const o of all) if (o !== q && o.side === q.side) { const [w, p] = way(o, 'o'), a = w.points[0]; s += p; if (a) put(1, X(a.at[0]) + 5, Y(a.at[1]) - 4, o.name, 'ol', 1); }
     const [w, p] = way(q, 'r');
@@ -1626,11 +1677,12 @@
         if (ph) last = ph.at;
         const v = cells(r); return head + '<tr>' + H.map((i) => '<td>' + esc(v[i]) + '</td>').join('') + '</tr>';
       }).join('');
-      const own = new Set(all.flatMap((o) => o.tks)), rest = plan.tokens.filter((t) => t.side === q.side && !hidden_(t) && !own.has(t));
+      const own = new Set(all.flatMap((o) => o.tks)), rest = plan.tokens.filter((t) => t.side === q.side && !ktOf(t.type) && !hidden_(t) && !own.has(t));
+      const nukes = plan.tokens.filter((t) => ktOf(t.type) && !hidden_(t)).sort((a, b) => fromIdx(a) - fromIdx(b)).map((t) => ktOf(t.type) + ' KT at step ' + (fromIdx(t) + 1) + (app.gridRef([t.lon, t.lat]) ? ', ' + app.gridRef([t.lon, t.lat]) : '') + ', reaching ' + app.reachText(Blasts.size(ktOf(t.type)).reach));
       const others = all.filter((o) => o !== q && o.side === q.side).map((o) => '<b>' + esc(o.name) + '</b> ' + esc(typesOf(o.tks))).concat(rest.length ? [esc(rest.map((t) => (t.label ? t.label + ' (' + typeOf(t.type).name + ')' : typeOf(t.type).name)).join(', '))] : []);
       const ink = PAPER[q.side], k = ink && Emblems.ofSide(q.side.toLowerCase());
       return '<section' + (ink ? ' style="--c:' + ink[0] + ';--t:' + ink[1] + '"' : '') + '><header>' + (k ? Emblems.html(k) : '') + '<h1>' + esc(q.name) + '</h1>' + (k ? '<b>' + esc(Emblems.short(k)) + '</b>' : '') + '</header><p>' + esc(plan.title) + ' · ' + esc(typesOf(q.tks)) + (pace.spd ? ' · ' + Math.round(pace.spd * (kt ? 1.94384 : 3.6)) + (kt ? ' KT' : ' KM/H') : '') + ' · ' + c.total + ' in all</p>' + pageSvg(m, q, all, lines) +
-        '<table><tr>' + H.map((i) => '<th>' + HEADS[i] + '</th>').join('') + '</tr>' + rows + '</table>' + (others.length ? '<p class="with">With you: ' + others.join(' · ') + '</p>' : '') + (plan.tokens.some((t) => t.side !== q.side && !hidden_(t)) ? '<p class="with"><span style="color:#c33">◆</span> Enemy and unknown units, where they start</p>' : '') + '</section>';
+        '<table><tr>' + H.map((i) => '<th>' + HEADS[i] + '</th>').join('') + '</tr>' + rows + '</table>' + (others.length ? '<p class="with">With you: ' + others.join(' · ') + '</p>' : '') + (nukes.length ? '<p class="with"><b>Nuclear strike' + (nukes.length > 1 ? 's' : '') + '</b>: ' + esc(nukes.join(' · ')) + '</p>' : '') + (plan.tokens.some((t) => t.side !== q.side && !ktOf(t.type) && !hidden_(t)) ? '<p class="with"><span style="color:#c33">◆</span> Enemy and unknown units, where they start</p>' : '') + '</section>';
     };
     w.document.write('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>' + esc(plan.title) + ' squadrons</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:24px auto;max-width:720px;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}section{--c:#111;--t:#eee;break-after:page;margin-bottom:48px}section:last-of-type{break-after:auto}header{display:flex;align-items:center;gap:10px;color:var(--c);border-bottom:3px solid var(--c);padding-bottom:6px;margin-bottom:6px}header b{margin-left:auto;letter-spacing:.12em}.emb{width:30px;height:30px;fill:currentColor}h1{font-size:24px;margin:0}p{margin:4px 0 10px}section>svg{display:block;width:100%;border:1px solid var(--c)}.tint{fill:var(--c);opacity:.07}' +
       'text{font:600 10px system-ui,sans-serif;fill:#111;stroke:#fff;stroke-width:3px;paint-order:stroke}.g{stroke:#999;stroke-width:.4;fill:none}.gl{font-size:9px;fill:#666;text-anchor:middle}.b{stroke:#555;fill:none}.bl{font-size:8px;font-weight:400;fill:#555}.d{fill:none;stroke:#777;stroke-width:1.2;stroke-dasharray:5 3}.d.a{stroke-width:3;stroke-dasharray:none}.dl{font-size:9px;fill:#555}.e{fill:#c33;stroke:#fff;stroke-width:.8}.o{fill:none;stroke:#888;stroke-width:1.4}.ol{font-size:9px;fill:#666}.r{fill:none;stroke:var(--c);stroke-width:2.8;stroke-linejoin:round}.w{fill:#fff;stroke:var(--c);stroke-width:2}.wl{font-size:12px;font-weight:700;fill:var(--c)}' +
@@ -1736,6 +1788,7 @@
   let lastEnv = null;   // (how units are drawn: for a paste)
   function draw(env) {
     handle = null; handles = []; knob = null; lastEnv = env;
+    if (plan && heading < 0 && !back && !app.state.gliding && !app.held() && performance.now() - clearAt > 400) { clearAt = performance.now(); clearOf($('plcaption')); }   // (the map moved by hand, or a strike dragged)
     if (!plan || presenting || audience) return;
     drawTags(env);
     if (Tools.active() && Tools.tool() !== 'select') return;
@@ -1769,6 +1822,7 @@
     const o = app.state.selected, tk = picked(), i = cur(), { ctx, P } = env;
     let c, z, hdg, at;
     if (tk && o) {
+      if (ktOf(tk.type)) return;   // (a strike has no heading)
       if (Math.abs(app.state.t - i * STEP) > 0.01 || i > untilIdx(tk) || i < fromIdx(tk)) return;   // (at a step, not between)
       const s = ACMI.stateAt(o, app.state.t);
       if (!s) return;
@@ -2428,7 +2482,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { show, lookBack, present: () => present(true), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { show, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
