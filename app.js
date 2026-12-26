@@ -2544,16 +2544,17 @@
   let drawnCam = '', mapCam = '', mapDrewAt = -1e9;
   function camKey() { const c = map.getCenter(); return c.lng + ',' + c.lat + ',' + map.getZoom() + ',' + map.getBearing() + ',' + map.getPitch(); }
   function drawOverlays() {
-    drawnCam = camKey();
+    drawnCam = camKey(); drawnT = state.t;
     timed('ground', drawGround);
     timed('draw', draw);
     if (Opening.on()) timed('opening', Opening.over);
   }
-  // In MapLibre's own frame, whenever its camera is somewhere we haven't drawn: the
-  // picture and everything over it move together
+  // In MapLibre's own frame, whenever its camera is somewhere we haven't drawn, or the
+  // recording has played on: the picture and everything over it move together. (Between
+  // notches of the wheel, and for a moment after the last, it draws with its camera still)
   map.on('render', () => {
     mapDrewAt = performance.now(); mapCam = camKey();
-    if (mapCam !== drawnCam) drawOverlays();
+    if (mapCam !== drawnCam || state.t !== drawnT) drawOverlays();
   });
   // With nothing moving (paused, the camera still, no hand on the mouse or keys) the
   // picture is the same frame after frame, so it's drawn five times a second, not at
@@ -2567,7 +2568,7 @@
     return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && !Opening.on() && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
   }
   function tick(now) {
-    const dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
+    const before = lastNow, dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
     lastNow = now;
     const rec = state.rec;
     if (rec && state.playing) {
@@ -2607,8 +2608,9 @@
     // map moves (a drag, a zoom, a glide) MapLibre moves its camera in its own frame,
     // after this has run; and a camera moved here (following, a tilt) it only draws in
     // the next frame. Either way the drawing waits for MapLibre's (see 'render' below):
-    // here, only with the camera where the map last drew it
-    if (camKey() === mapCam && !(map.isMoving() && now - mapDrewAt < 50) && !still(now)) { drawnAt = now; drawnT = state.t; drawnRec = rec; drawnLift = lift(); drawOverlays(); }
+    // here, only with the camera where the map last drew it, and the map not drawing (it
+    // hasn't since the last frame: a button held still, say)
+    if (camKey() === mapCam && !(map.isMoving() && mapDrewAt >= before) && !still(now)) { drawnAt = now; drawnRec = rec; drawnLift = lift(); drawOverlays(); }
     filmFrame(now);
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
