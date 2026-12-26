@@ -161,4 +161,40 @@ Looks.add('retro', {
       },
     },
   }),
+  closing: ({ O, seg, out, W, H, text, mono, size, table }) => ({
+    // the result comes up a line at a time, and then somebody switches the set off
+    retro: {
+      time: 8.4, still: 7.2,
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, s = size(), off = seg(t, 5.6, 5.85), back = seg(t, 7.3, 8.3);
+        if (t < 5.85) {
+          g.fillStyle = 'rgba(4, 21, 122, ' + 0.8 * seg(t, 0, 0.5) + ')'; g.fillRect(0, 0, w, h);
+          const up = out(seg(t, 0.3, 0.6)), bw = Math.min(w * 0.86, 760 * s), bh = 400 * s * up, x = (w - bw) / 2, y = (h - bh) / 2;
+          if (up > 0) {
+            g.save(); g.fillStyle = 'rgba(4, 18, 90, .9)'; g.fillRect(x, y, bw, bh); g.strokeStyle = 'rgba(255, 190, 170, .55)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, bw, bh);
+            g.beginPath(); g.rect(x, y, bw, bh); g.clip();
+            const strip = g.createLinearGradient(x, 0, x + bw, 0); strip.addColorStop(0, 'rgba(255, 190, 170, .6)'); strip.addColorStop(1, 'rgba(255, 190, 170, .15)');
+            g.fillStyle = strip; g.fillRect(x, y, bw, 16); text(g, 'CHART 01 // END OF TAPE', x + 8, y + 8.5, { font: mono(11), col: '#ffffff', space: 2 });
+            const rows = [R.title.slice(0, 34), 'TIME ON CHART  ' + R.long, '', ...table(R), '', 'END OF RECORDING'], all = rows.reduce((n, r) => n + r.length + 4, 0);
+            let n = Math.floor(seg(t, 0.7, 4.3) * all);
+            rows.forEach((r, i) => {
+              if (n <= 0) return;
+              const cur = n < r.length || i === rows.length - 1 && Math.floor(t * 2.5) % 2;
+              text(g, r.slice(0, n) + (cur ? '\u2588' : ''), x + 36 * s, y + (54 + i * 32) * s, { font: mono(19 * s), col: '#ffffff', space: 3 * s, glow: 4 }); n -= r.length + 4;
+            });
+            g.restore();
+          }
+        }
+        if (t < 5.6) return;
+        // the picture falls in to a line, the line to a dot, and the dot takes its time
+        g.fillStyle = '#000';
+        if (t >= 7.3) { const y = Math.floor(back * h / 4) * 4; g.fillRect(0, y, w, h - y); if (back < 1) { g.fillStyle = 'rgba(232, 242, 255, .6)'; g.fillRect(0, y, w, 2); } return; }
+        const half = h / 2 * (1 - off * off) + 1; g.fillRect(0, 0, w, h / 2 - half); g.fillRect(0, h / 2 + half, w, h / 2);
+        if (off < 1) return;
+        g.fillRect(0, 0, w, h);
+        const k = 1 - out(seg(t, 5.85, 6.2)), a = 1 - seg(t, 6.3, 7.1), l = Math.max(5, w * 0.9 * k);
+        g.globalAlpha = a; g.fillStyle = '#e8f2ff'; g.shadowColor = '#9cc8ff'; g.shadowBlur = 18; g.fillRect(w / 2 - l / 2, h / 2 - 1.5 - (k ? 0 : 1), l, k ? 3 : 5);
+      },
+    },
+  }),
 });

@@ -95,4 +95,30 @@ Looks.add('flat', {
       },
     },
   }),
+  closing: ({ O, seg, out, rgba, W, H, text, head, size, LOST, losses }) => ({
+    // the counters that came off the table, laid out in rows
+    flat: {
+      time: 8, still: 7,
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.6) * (1 - seg(t, 7.1, 7.9)), wide = Math.min(w * 0.84, 900 * s), x = (w - wide) / 2, n = R.sides.length, step = 22 * s, across = Math.floor(wide / step), most = across * (n > 2 ? 3 : 4), each = Math.max(1, Math.ceil(Math.max(...R.sides.map((d) => d.all)) / most));
+        g.fillStyle = rgba(L.ui.bg, 0.93 * a); g.fillRect(0, 0, w, h);
+        const room = (n > 2 ? 3 : 4) * step + 74 * s; let y = h / 2 - (room * n) / 2 + 10 * s;
+        text(g, R.title, x, y - 34 * s, { font: head(30 * s, 700), col: L.ui.hi, a, space: 2 }); text(g, 'OFF THE TABLE AFTER ' + R.long + (each > 1 ? '  \u00b7  ONE COUNTER FOR EVERY ' + each : ''), x + wide, y - 32 * s, { font: head(14 * s), col: L.ui.ui, align: 'right', a, space: 2 });
+        for (const d of R.sides) {
+          g.globalAlpha = a; g.fillStyle = rgba(L.ui.ui, 0.4); g.fillRect(x, y - 8 * s, wide * out(seg(t, 0.3, 1)), 1); g.globalAlpha = 1;
+          text(g, d.name, x, y + 12 * s, { font: head(22 * s, 700), col: d.col, a, space: 2 }); text(g, losses(d), x + wide, y + 12 * s, { font: head(16 * s), col: L.ui.hi, align: 'right', a: a * seg(t, 4.4, 4.9), space: 1 });
+          const marks = LOST.flatMap(([k]) => Array(Math.ceil(d.lost[k] / each)).fill(k));
+          g.strokeStyle = g.fillStyle = d.col; g.lineWidth = 1.6; g.lineJoin = 'round';
+          marks.forEach((k, i) => {
+            const at = 0.9 + 3.3 * i / Math.max(24, marks.length), f = seg(t, at, at + 0.18); if (f <= 0) return;
+            const cx = x + (i % across + 0.5) * step, cy = y + 42 * s + Math.floor(i / across) * step, r = 6.5 * s * (1.5 - 0.5 * f);
+            g.globalAlpha = a * f; g.beginPath();
+            if (k === 'air') { g.moveTo(cx - r, cy + r * 0.7); g.lineTo(cx, cy - r); g.lineTo(cx + r, cy + r * 0.7); g.lineTo(cx, cy + r * 0.2); } else if (k === 'sea') { g.moveTo(cx, cy - r); g.lineTo(cx + r * 0.7, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r * 0.7, cy); } else g.rect(cx - r * 0.75, cy - r * 0.75, r * 1.5, r * 1.5);
+            g.closePath(); g.stroke(); g.globalAlpha = a * f * 0.3; g.fill();
+          });
+          g.globalAlpha = 1; y += room;
+        }
+      },
+    },
+  }),
 });

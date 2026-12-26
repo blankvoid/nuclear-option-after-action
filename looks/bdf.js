@@ -98,4 +98,21 @@ Looks.add('bdf', {
       },
     },
   }),
+  closing: ({ O, seg, rgba, W, H, text, emblem, mono, head, size, table }) => ({
+    // the BDF's own return: the figures, a line of remarks, and filed
+    bdf: {
+      time: 8.4, still: 7.4,
+      over(g, t) {
+        const w = W(), h = H(), I = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.6) * (1 - seg(t, 7.5, 8.3)), own = I.sides.find((d) => d.side === L.faction), R = Object.assign({}, I, { sides: [...I.sides].sort((p, q) => (q === own) - (p === own)) });
+        const pw = 620 * s, ph = 520 * s, x = (w - pw) / 2, y = (h - ph) / 2;
+        g.fillStyle = rgba(L.ui.bg, 0.9 * a); g.fillRect(0, 0, w, h); g.strokeStyle = rgba(L.ui.ui, 0.5 * a); g.lineWidth = 1; g.strokeRect(x, y, pw, ph);
+        emblem(g, 'boscali', x + 64 * s, y + 62 * s, 72 * s, L.ui.hi, seg(t, 0.2, 1.2), a);
+        text(g, 'BOSCALI DEFENSE FORCE', x + 120 * s, y + 46 * s, { font: head(26 * s, 700), col: L.ui.hi, a, space: 4 }); text(g, 'RETURN OF LOSSES // RESTRICTED', x + 120 * s, y + 76 * s, { font: mono(15 * s), col: L.ui.ui, a, space: 1 });
+        g.fillStyle = rgba(L.ui.ui, 0.4 * a); g.fillRect(x + 24 * s, y + 116 * s, pw - 48 * s, 1);
+        const rows = ['OPERATION   ' + R.title.slice(0, 32), 'DURATION    ' + R.long, '', ...table(R, 12, 11), '', 'REMARKS     ' + (!own ? 'RETURN MADE AS AN OBSERVER.' : own.all ? 'NEXT OF KIN TO BE INFORMED.' : 'NOTHING TO REPORT.')];
+        rows.forEach((r, i) => { const from = 0.9 + i * 0.32; if (t > from) text(g, r, x + 28 * s, y + (150 + i * 31) * s, { font: mono(18 * s), col: i < 2 || i === 7 || i === 9 ? L.ui.hi : L.ui.ui, a: a * seg(t, from, from + 0.12), space: 1 }); });
+        if (t > 5) { text(g, 'FILED', x + pw - 60 * s, y + ph - 24 * s, { font: mono(18 * s), col: L.ui.hi, align: 'center', a: a * seg(t, 5, 5.15), space: 3 }); g.strokeStyle = rgba(L.ui.hi, 0.8 * a); g.strokeRect(x + pw - 104 * s, y + ph - 40 * s, 88 * s, 30 * s); }
+      },
+    },
+  }),
 });

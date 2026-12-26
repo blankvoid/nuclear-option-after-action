@@ -13,6 +13,8 @@
  * its units come up when order() says, not evenly; reveal(path, x0, y0, x1, y1, k), how a new drawing in
  * a plan comes in: what shows of its box, k of the way through.
  *
+ * And how a replay closes, each look's own too (its closing:): see below.
+ *
  * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
  *
  * window.Opening = { init(app), start(info), stop(), on(), live(), step(now), ground(g), over(), hides(o), marks(), canvas(),
@@ -138,17 +140,39 @@
   // Each look's own. O: what's on now (O.S) and the map (O.app), as they change
   const O = { get S() { return S; }, get app() { return app; } };
   const SCENES = Looks.drawings('opening', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, veil, full, lines, ring, text, emblem, units, corners, tiles, mono, head, frame });
+  // ---------- how a replay closes ----------
+  // Each look's own (its closing:, by the look's key): { time, still, over(g, t) }, over the map as it was left.
+  // still: when a video ends, before the map comes back. O.S.info.result has what they say (see
+  // result() in app.js): what each side lost. None of them says who won: the recording doesn't
+  const size = () => Math.max(0.55, Math.min(1.5, W() / 1300, H() / 720));
+  const LOST = [['air', 'AIRCRAFT'], ['sea', 'SHIPS'], ['land', 'GROUND']];
+  // the losses as typed lines: the sides across the top, then a line for each kind
+  const table = (R, first = 12, each = 9) => [['LOSSES', (s) => s.name.slice(0, each - 2)], ...LOST.map(([k, n]) => [n, (s) => String(s.lost[k])]), ['ALL', (s) => String(s.all)]].map(([n, f]) => n.padEnd(first) + R.sides.map((s) => f(s).padStart(each)).join(''));
+  const losses = (s) => LOST.filter(([k]) => s.lost[k]).map(([k, n]) => s.lost[k] + ' ' + (k === 'air' ? n : k === 'sea' ? (s.lost[k] === 1 ? 'SHIP' : n) : 'GROUND')).join(' \u00b7 ') || 'NOTHING LOST';
+  const ENDS = Looks.drawings('closing', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, emblem, corners, mono, head, size, LOST, table, losses });
+  // less motion asked for, or a look without one
+  ENDS.plain = {
+    time: 5.6, still: 4.8,
+    over(g, t) {
+      const L = O.S.look, R = O.S.info.result, a = seg(t, 0, 0.8) * (1 - seg(t, 4.9, 5.6)), s = size(), x = W() / 2, y = H() * 0.34;
+      g.fillStyle = rgba(L.ui.bg, 0.92 * a); g.fillRect(0, 0, W(), H());
+      text(g, R.title, x, y, { font: '600 ' + 30 * s + 'px ' + L.ui.head, col: L.ui.hi, align: 'center', a });
+      R.sides.forEach((d, i) => { text(g, d.name, x, y + (62 + i * 62) * s, { font: '600 ' + 20 * s + 'px ' + L.ui.head, col: d.col, align: 'center', a }); text(g, losses(d), x, y + (86 + i * 62) * s, { font: '400 ' + 16 * s + 'px ' + L.ui.font, col: L.ui.ui, align: 'center', a }); });
+    },
+  };
+  for (const e of Object.values(ENDS)) Object.assign(e, { live: true, units: [0, 0], order: () => 0, span: [0, 0], unit() {}, ground() {} });
+
   // less motion asked for
   SCENES.plain = { span: [0, 0], unit() {}, time: 0.9, units: [0, 0], order: () => 0, ground(g, t) { veil(g, 1 - seg(t, 0.1, 0.8)); full(g, seg(t, 0.1, 0.8)); }, over() {} };
 
 
   // ---------- running one ----------
-  // info: { title, steps }, and for a replay's { cover: over the panels too, scene: which, done }. The camera must be on its way to where the briefing starts: the
+  // info: { title, steps }, and for a replay's { cover: over the panels too, scene: which, done(whether it ran to its end) }; with a result, it's how a replay closes. The camera must be on its way to where the briefing starts: the
   // opening waits, dark, till it's there, works out what to draw, and begins
   function start(info) {
     stop();
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    S = { scene: SCENES[calm ? 'plain' : info.scene || app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
+    S = { scene: info.result ? ENDS[calm ? 'plain' : app.state.look] || ENDS.plain : SCENES[calm ? 'plain' : info.scene || app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
     S.info.title = String(info.title || 'BRIEFING').toUpperCase();
     document.body.classList.add('opening'); document.body.classList.toggle('covered', !!info.cover); cv.hidden = false;
   }
@@ -183,7 +207,7 @@
     if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
     S.last = now;
     S.t = S.held !== undefined ? S.held : Math.max(0, (now - S.t0) / 1000);
-    if (S.t >= S.scene.time) { stop(); return; }
+    if (S.t >= (S.info.film && S.scene.still || S.scene.time)) { stop(true); return; }
     const T = S.scene.turn;
     if (!T || S.settled) return;
     const k = 1 - inOut(seg(S.t, 0, T.until)), h = S.home;
@@ -192,14 +216,14 @@
     app.map.jumpTo({ padding: pad, center: h.center, zoom: h.zoom + (T.z || 0) * k, bearing: h.bearing + (T.b || 0) * k, pitch: Math.max(0, h.pitch + (T.p || 0) * k) });
   }
   // (hurried on by a key, or done)
-  function stop() {
+  function stop(over) {   // over: it ran to its end
     if (!S) return;
     const s = S; S = null;
     if (s.home && s.scene.turn && !s.settled) app.map.jumpTo(s.home);
     document.body.classList.remove('opening', 'covered');
     cv.hidden = true; cv.width = cv.height = 1;
     app.redraw();
-    if (s.done) s.done();
+    if (s.done) s.done(over === true);
   }
   function ground(g) { if (!S.ready) { veil(g, 1); return; } g.save(); S.scene.ground(g, S.t); g.restore(); }
   function over() {

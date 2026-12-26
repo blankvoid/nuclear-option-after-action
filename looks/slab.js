@@ -121,4 +121,26 @@ Looks.add('slab', {
       },
     },
   }),
+  closing: ({ O, seg, out, over_, rgba, W, H, text, head, size, losses }) => ({
+    // each side's losses, stood up out of the ground as a block of it: the higher, the more
+    slab: {
+      time: 8, still: 7,
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 0.7) * (1 - seg(t, 7.1, 7.9)), n = R.sides.length, most = Math.max(1, ...R.sides.map((d) => d.all)), y = h * 0.7, step = Math.min(w / (n + 0.4), 360 * s);
+        g.globalAlpha = a; g.fillStyle = rgba(L.ui.bg, 0.93); g.fillRect(0, 0, w, h);
+        text(g, R.title, w / 2, h * 0.14, { font: head(34 * s, 700), col: L.ui.hi, align: 'center', space: 3, a }); text(g, 'LOSSES IN ' + R.long, w / 2, h * 0.14 + 30 * s, { font: head(15 * s), col: L.ui.ui, align: 'center', space: 4, a });
+        const poly = (c, ...q) => { g.fillStyle = c; g.beginPath(); for (const [x, z] of q) g.lineTo(x, z); g.closePath(); g.fill(); };
+        R.sides.forEach((d, i) => {
+          const x = w / 2 + (i - (n - 1) / 2) * step, k = out(seg(t, 0.8 + i * 0.3, 3 + i * 0.3)), tall = 8 * s + d.all / most * h * 0.32 * k, r = 92 * s, e = 40 * s, z = y - tall;
+          const heat = g.createRadialGradient(x, y + e, 0, x, y + e, r * 1.7); heat.addColorStop(0, rgba('#ff7a3c', 0.3 * k)); heat.addColorStop(1, rgba('#ff7a3c', 0)); g.fillStyle = heat; g.save(); g.translate(0, (y + e) * 0.6); g.scale(1, 0.4); g.fillRect(x - r * 2, y + e - r * 2, r * 4, r * 4); g.restore();
+          poly('#14181b', [x - r, z], [x, z + e], [x, y + e], [x - r, y]); poly('#22282c', [x + r, z], [x, z + e], [x, y + e], [x + r, y]);
+          g.strokeStyle = rgba('#b4c4d0', 0.13); g.lineWidth = 1; g.beginPath(); for (let c = y - 14 * s; c > z + 3; c -= 14 * s) { g.moveTo(x - r, c); g.lineTo(x, c + e); g.lineTo(x + r, c); } g.stroke();   // (its contours)
+          poly(rgba(d.col, 0.24), [x - r, z], [x, z - e], [x + r, z], [x, z + e]);
+          g.strokeStyle = d.col; g.lineWidth = 1.6; g.beginPath(); for (const q of [[x - r, z], [x, z - e], [x + r, z], [x, z + e], [x - r, z]]) g.lineTo(...q); g.stroke();
+          text(g, String(Math.round(d.all * k)), x, z, { font: head(38 * s, 700), col: L.ui.hi, align: 'center', a });
+          text(g, d.name, x, y + e + 34 * s, { font: head(24 * s, 700), col: d.col, align: 'center', space: 3, a }); text(g, losses(d), x, y + e + 60 * s, { font: head(15 * s), col: L.ui.ui, align: 'center', space: 1, a: a * seg(t, 2.6, 3.2) });
+        });
+      },
+    },
+  }),
 });

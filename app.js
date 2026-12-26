@@ -2010,7 +2010,7 @@
       g.save(); g.filter = 'blur(' + (5 * W / innerWidth) + 'px) brightness(1.6)'; g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, look.fx.bloom);
       g.drawImage(bcv, 0, 0, W, H); g.restore();
     }
-    if (Opening.canvas()) { g.drawImage(Opening.canvas(), 0, 0, W, H); return; }   // (a briefing opening: its titles come after)
+    if (Opening.canvas() && !Opening.live()) { g.drawImage(Opening.canvas(), 0, 0, W, H); return; }   // (a briefing opening: its titles come after)
     // the title and captions, word by word where the page has them
     g.save(); g.scale(W / innerWidth, H / innerHeight);
     g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.dark ? look.ui.hi : look.ui.bg; g.shadowBlur = 8;
@@ -2028,6 +2028,7 @@
       }
     }
     g.restore();
+    if (Opening.canvas()) g.drawImage(Opening.canvas(), 0, 0, W, H);   // (a replay closing: over it all)
   }
   function download(blob, ext) {
     const a = document.createElement('a');
@@ -2557,13 +2558,38 @@
   function still(now) {
     return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && !Opening.on() && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
   }
+  // Played to its end, a replay closes in the look's own way (opening.js), with what each side
+  // lost. Not if you'd only just gone there to look at something; CARCOSA has an end of its own
+  let watched = 0;   // seconds it's been playing since you last moved it
+  state.closing = store.get('closing', true);
+  function toggleClosing() { state.closing = !state.closing; store.set('closing', state.closing); }
+  function close(rec) {
+    if (!state.closing || watched < 3 || rec.isPlan || look.play || window.EMBED || state.demo || state.touring || scrubbing || Opening.on() || !$('picker').hidden || !$('debrief').hidden) return;
+    const R = result(rec), me = film;
+    if (R.sides.length) Opening.start({ title: R.title, cover: true, result: R, film: !!film, done: (over) => { if (over && me && film === me) stopFilm(); } });   // (a video ends with it)
+  }
+  // { title, map, long, sides: [{ side, name, badge, col, lost: { air, sea, land }, all, left }], alive: the units still there }: yours first
+  function result(rec) {
+    const by = new Map(), alive = new Set();
+    for (const o of rec.objects) {
+      const k = o.kind === 'air' || o.kind === 'heli' ? 'air' : o.kind === 'sea' ? 'sea' : o.kind === 'ground' || o.kind === 'building' ? 'land' : null;
+      if (!k || !o.side) continue;
+      let s = by.get(o.side);
+      if (!s) by.set(o.side, s = { side: o.side, name: sideName(rec, o.side), badge: Emblems.ofSide(o.side), col: COLOR[o.disp || o.side] || COLOR.neutral, lost: { air: 0, sea: 0, land: 0 }, all: 0, left: 0 });
+      if (o.destroyedAt !== null && o.destroyedAt <= rec.end) { s.lost[k]++; s.all++; } else if (o.t1 >= rec.end - 1) { s.left++; alive.add(o); }
+    }
+    const sides = [...by.values()].filter((s) => s.side !== 'neutral' || s.all).sort((a, b) => SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side));
+    if (rec.player) sides.sort((a, b) => (b.side === rec.player.side) - (a.side === rec.player.side));
+    return { title: String(rec.title || 'REPLAY').toUpperCase().slice(0, 40), map: String((terrainMap && terrainMap.name) || '').toUpperCase(), long: fmtT(rec.end - rec.start), sides: sides.slice(0, 3), alive };
+  }
   function tick(now) {
     const before = lastNow, dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
     lastNow = now;
     const rec = state.rec;
     if (rec && state.playing) {
       state.t += dt * (look.play && Carcosa.closing(rec, state.t) ? Math.min(1, SPEEDS[state.speedIdx]) : SPEEDS[state.speedIdx]);
-      if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); }
+      watched += dt;
+      if (state.t >= rec.end) { state.t = rec.end; setPlaying(false); close(rec); }
     }
     if (rec && look.play && !film && !window.EMBED && !scrubbing && !Opening.on() && $('picker').hidden && Carcosa.reopens(rec, state.t)) {   // (a second night: the bill's up first, and the replay waits for it)
       const on = state.playing; setPlaying(false);
@@ -2629,7 +2655,7 @@
   }
   function seek(t) {
     if (!state.rec) return;
-    state.t = Math.max(state.rec.start, Math.min(state.rec.end, t));
+    state.t = Math.max(state.rec.start, Math.min(state.rec.end, t)); watched = 0;
     lastCard = -1;
   }
   // ---------- the debrief (Q): every pilot's score up to now ----------
@@ -2776,6 +2802,7 @@
     ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
     ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],
     ['exag', 'HEIGHTS', 'V', () => '×' + state.exag, cycleExag],
+    ['closing', 'A CLOSING SCENE AT THE END', '', () => state.closing, toggleClosing],
     ['units', 'UNITS', 'U', () => (state.imperial ? 'FT · KT' : 'M · KM/H'), toggleUnits],
     '-',
     ['frame', 'FRAME THE WHOLE FIGHT', 'Home', null, () => frame(true)],
@@ -3195,5 +3222,5 @@
     else showPicker();
   }
 
-  window.aar = { state, map, setLook, ground: () => ({ relief, terrainMap, look, draped }) };   // for poking at from the console
+  window.aar = { state, map, setLook, close: () => { watched = 9; close(state.rec); }, ground: () => ({ relief, terrainMap, look, draped }) };   // for poking at from the console
 })();

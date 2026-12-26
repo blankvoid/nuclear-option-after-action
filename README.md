@@ -29,6 +29,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
+- **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. Any key skips it, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
 - **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
 - **Make it yours:** nine looks (**M**), three grounds (**G**), and **VIEW** for what's shown. Right-click a player to mark them as your squadron.
@@ -141,7 +142,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `acmi.js` | Reads Tacview recordings |
 | `embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
 | `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
-| `looks/` | The looks, a file each: colours, shapes, hits, blasts and opening. [Making one](docs/LOOKS.md) |
+| `looks/` | The looks, a file each: colours, shapes, hits, blasts, opening and closing. [Making one](docs/LOOKS.md) |
 | `looks.js` | Gathers the looks, and paints the ground in their colours |
 | `towns.js` | Finds the towns, where the roads are thick, and the water; names the towns that have a name |
 | `wire.js`, `lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
@@ -150,7 +151,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `ground.js` | The four kinds of vehicle, and what the looks draw them with |
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
-| `opening.js` | Runs a look's opening when a briefing is presented |
+| `opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
 | `store.js` | Keeps settings and plans in the browser |
 | `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |

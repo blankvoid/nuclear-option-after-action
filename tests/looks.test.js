@@ -103,3 +103,24 @@ test('the second night comes after the end has been watched, not skipped to, and
   assert.strictEqual(Carcosa.held(rec).cast.join(), 'A'); assert.ok(Carcosa.closing(rec, 395)); assert.ok(!Carcosa.closing(rec, 380));
   assert.strictEqual(Carcosa.night(Object.assign(open(), { isPlan: true }), 0), false); delete w.localStorage;
 });
+
+test('every look has a closing, but CARCOSA, and none of them trips over a quiet recording', () => {
+  // a canvas that takes anything, and refuses a number that isn't one
+  const said = []; const grad = { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && !/NaN|undefined/.test(c), c); } };
+  const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { assert.ok(!(typeof v === 'number' && !Number.isFinite(v)) && !/NaN|undefined/.test(String(v)), String(k) + ' ' + v); o[k] = v; return true; } });
+  const clamp = (x) => Math.max(0, Math.min(1, x)), O = { S: null, app: { colour: () => '#ffffff' } }, LOST = [['air', 'AIRCRAFT'], ['sea', 'SHIPS'], ['land', 'GROUND']];
+  const pens = { O, TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 900, H: () => 600,
+    text(c, s, x, y, o) { assert.ok(!/NaN|undefined/.test(s + x + y + o.font + o.col), s); assert.ok(o.a === undefined || Number.isFinite(o.a), s); if (o.a !== 0) said.push(s); }, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', size: () => 1, LOST,
+    table: (R) => R.sides.map((s) => s.name + ' ' + s.all), losses: (s) => String(s.all) };
+  const ends = Looks.drawings('closing', pens), side = (name, s, n) => ({ side: s, name, badge: null, col: '#ffffff', lost: { air: n, sea: 0, land: n }, all: 2 * n, left: 3 });
+  for (const [k, l] of all) {
+    if (k === 'carcosa') { assert.ok(!ends[k]); continue; }
+    assert.ok(ends[k], k + ': a closing'); assert.ok(ends[k].still < ends[k].time, k);
+    for (const sides of [[side('BDF', 'violet', 0)], [side('PALA', 'orange', 400), side('BDF', 'violet', 3)], [side('A', 'blue', 1), side('B', 'red', 0), side('C', 'neutral', 2)]]) {
+      const o = { side: 'blue', kind: 'air' }; O.S = { look: l, units: [{ o, sx: 5, sy: 5, rnd: 0.5 }], info: { result: { title: 'A QUIET DAY', map: '', long: '1:00', sides, alive: new Set([o]) } } }; said.length = 0;
+      for (let t = 0; t <= ends[k].time; t += 0.1) ends[k].over(g, t);
+      for (const s of sides) assert.ok(said.some((x) => x.includes(s.name)), k + ' names ' + s.name);
+      assert.ok(!said.some((x) => /VICTORY|DEFEAT|WINNER|\bWON\b/i.test(x)), k + ': nobody is said to have won');
+    }
+  }
+});

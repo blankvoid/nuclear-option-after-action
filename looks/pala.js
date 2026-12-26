@@ -128,4 +128,30 @@ Looks.add('pala', {
       },
     },
   }),
+  closing: ({ O, seg, out, rgba, W, H, text, emblem, head, size, LOST }) => ({
+    // PALA's report is Kramenka's, and it has something to sell
+    pala: {
+      time: 8.4, still: 7.4,
+      over(g, t) {
+        const W0 = W(), H0 = H(), R = O.S.info.result, L = O.S.look, s = size() * 1.05, o = '#ff8a1e', own = R.sides.find((d) => d.side === L.faction), sides = [...R.sides].sort((p, q) => (q === own) - (p === own)), n = sides.length;
+        const a = out(seg(t, 0, 0.6)) * (1 - seg(t, 7.5, 8.2)), w = 680, h = 230 + n * 96, k = out(seg(t, 0.9, 3.4));
+        g.fillStyle = rgba(L.ui.bg, 0.86 * a); g.fillRect(0, 0, W0, H0);
+        g.save(); g.translate(W0 / 2, H0 / 2); g.scale(s * (0.96 + 0.04 * a), s * (0.96 + 0.04 * a)); g.translate(-w / 2, -h / 2); g.globalAlpha = a;
+        const b = g.createLinearGradient(0, 0, w, h); b.addColorStop(0, '#2a1a0c'); b.addColorStop(1, '#0c0804'); g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = rgba(o, 0.7); g.lineWidth = 1; g.strokeRect(0.5, 0.5, w, h); g.fillStyle = o; g.fillRect(0, 0, w, 4);
+        g.fillStyle = 'rgba(255, 255, 255, .04)'; g.beginPath(); g.moveTo(w * 0.5, 0); g.lineTo(w, 0); g.lineTo(w, h * 0.7); g.closePath(); g.fill();   // (gloss)
+        const tx = (s2, x, y, px, col, sp = 1, wt = 600, al = 'left', f = 1) => text(g, s2, x, y, { font: head(px, wt), col, a: a * f, space: sp, align: al });
+        emblem(g, 'kramenka', 62, 62, 64, '#ffffff', seg(t, 0.1, 0.8), a);
+        tx('SESSION SUMMARY', 112, 48, 30, '#ffffff', 2, 700); tx(R.title.slice(0, 34) + '  \u00b7  ' + R.long, 112, 78, 15, L.ui.ui, 2);
+        sides.forEach((d, i) => {
+          const y = 116 + i * 96; g.globalAlpha = a; g.fillStyle = 'rgba(255, 255, 255, .06)'; g.fillRect(24, y, w - 48, 84); g.fillStyle = d.col; g.fillRect(24, y, 4, 84);
+          tx(d.name, 44, y + 30, 26, d.col, 2, 700); tx(d === own ? 'ASSETS EXPENDED' : own ? 'OTHER ASSETS RETIRED' : 'ASSETS RETIRED', 44, y + 58, 14, L.ui.dim, 2);
+          LOST.forEach(([key, name], j) => { const x = 330 + j * 130; tx(String(Math.round(d.lost[key] * k)), x, y + 34, 38, '#ffffff', 0, 700, 'center'); tx(name, x, y + 64, 13, L.ui.ui, 2, 600, 'center'); });
+        });
+        const y = 116 + n * 96 + 30, f = seg(t, 3.7, 4.2);
+        tx(own && own.all ? 'REPLACEMENTS FOR ALL ' + own.all + ' ITEMS ARE AVAILABLE TO ORDER.' : 'THANK YOU FOR CHOOSING KRAMENKA.', 24, y, 19, o, 1, 700, 'left', f);
+        tx(own && own.all ? 'YOUR KRAMENKA REPRESENTATIVE HAS BEEN SENT A COPY OF THIS SUMMARY.' : 'YOUR EXPORT LICENCE REMAINS VALID.', 24, y + 26, 13, L.ui.ui, 2, 600, 'left', f);
+        g.restore();
+      },
+    },
+  }),
 });

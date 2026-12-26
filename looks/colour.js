@@ -140,4 +140,28 @@ Looks.add('colour', {
       },
     },
   }),
+  closing: ({ O, TAU, seg, out, inOut, W, H, text, head, size, losses }) => ({
+    // the day ends: the sun goes down over the map, with the figures against the sky
+    colour: {
+      time: 8.8, still: 7.6, hint: '#ffffff',
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, s = size(), a = inOut(seg(t, 0, 1.6)) * (1 - inOut(seg(t, 7.7, 8.7))), low = h * 0.66, k = seg(t, 0.4, 6.8), n = R.sides.length;
+        g.globalAlpha = a;
+        const mix = (p, q) => 'rgb(' + p.map((v, i) => Math.round(v + (q[i] - v) * k)).join() + ')';
+        const sky = g.createLinearGradient(0, 0, 0, low); sky.addColorStop(0, mix([54, 88, 140], [14, 22, 52])); sky.addColorStop(0.6, mix([214, 140, 120], [64, 44, 92])); sky.addColorStop(1, mix([255, 190, 110], [214, 92, 60])); g.fillStyle = sky; g.fillRect(0, 0, w, low);
+        const y = low - 90 * s + 190 * s * k, r = 58 * s;
+        g.save(); g.beginPath(); g.rect(0, 0, w, low); g.clip(); const glow = g.createRadialGradient(w / 2, y, r * 0.6, w / 2, y, r * 6); glow.addColorStop(0, 'rgba(255, 210, 130, .55)'); glow.addColorStop(1, 'rgba(255, 170, 90, 0)'); g.fillStyle = glow; g.fillRect(0, 0, w, low);
+        g.fillStyle = '#ffe2a6'; g.beginPath(); g.arc(w / 2, y, r, 0, TAU); g.fill(); g.restore();
+        g.globalAlpha = a * 0.94; const ground = g.createLinearGradient(0, low, 0, h); ground.addColorStop(0, mix([92, 62, 70], [34, 24, 44])); ground.addColorStop(1, mix([44, 34, 48], [10, 10, 22])); g.fillStyle = ground; g.fillRect(0, low, w, h - low);   // (the map, just there under it)
+        g.globalAlpha = 1;
+        const T = a * seg(t, 1.2, 1.9);
+        text(g, R.title, w / 2, h * 0.17, { font: head(40 * s, 700), col: '#ffffff', align: 'center', space: 2, a: T }); text(g, [R.map, R.long].filter(Boolean).join('  \u00b7  '), w / 2, h * 0.17 + 34 * s, { font: head(17 * s), col: '#ffffff', align: 'center', space: 2, a: T * 0.85 });
+        R.sides.forEach((d, i) => {
+          const x = w / 2 + (i - (n - 1) / 2) * Math.min(w / n, 420 * s), b = a * out(seg(t, 1.9 + i * 0.3, 2.7 + i * 0.3)), up = 14 * s * (1 - b), z = low + (h - low) * 0.2 + up;
+          g.globalAlpha = b; g.fillStyle = d.col; g.fillRect(x - 26 * s, z - 20 * s, 52 * s, 4 * s); g.globalAlpha = 1;
+          text(g, d.name + ' LOST ' + d.all, x, z + 8 * s, { font: head(28 * s, 700), col: '#ffffff', align: 'center', space: 1, a: b }); text(g, losses(d), x, z + 38 * s, { font: head(16 * s), col: '#ffffff', align: 'center', space: 1, a: b * 0.85 });
+        });
+      },
+    },
+  }),
 });

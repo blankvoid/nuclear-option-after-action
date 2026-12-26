@@ -132,4 +132,19 @@ Looks.add('fusion', {
       },
     };
   },
+  closing: ({ O, seg, hash, rgba, W, H, text, corners, mono, size, table }) => ({
+    // the picture goes dark, what it still held is let go a track at a time, and the file's sealed
+    fusion: {
+      time: 8.2, still: 7.2,
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), a = seg(t, 0, 1.2) * (1 - seg(t, 7.3, 8.1)), shut = seg(t, 5.9, 6.1);
+        g.fillStyle = rgba(L.ui.bg, 0.86 * a + 0.1 * shut * a); g.fillRect(0, 0, w, h);
+        const held = O.S.units.filter((u) => R.alive.has(u.o) && u.o.side !== 'neutral' && u.sx > 0 && u.sy > 0 && u.sx < w && u.sy < h); let on = 0;
+        held.forEach((u, i) => { const go = 3.4 + 2.2 * u.rnd; if (t < go) on++; const b = a * (1 - seg(t, go, go + 0.35)); if (b > 0 && i < 300) corners(g, u.sx, u.sy, (7 + 10 * seg(t, go, go + 0.35)) * s, O.app.colour(u.o), 0.85 * b, 1.2); });
+        const x = w * 0.06, y = h * 0.24, rows = ['COLLECTION ENDS // ' + R.title.slice(0, 24), 'DURATION ........ ' + R.long, '', ...table(R, 12, 9), '', 'TRACKS IN VIEW .. ' + String(on).padStart(3), t > 5.7 ? 'TRACK FILE ...... SEALED' : ''], tall = (rows.length * 24 + 20) * s;
+        g.fillStyle = rgba(L.ui.bg, 0.85 * a); g.fillRect(x - 16, y - 22 * s, 470 * s, tall); g.fillStyle = rgba(L.ui.ui, 0.8 * a); g.fillRect(x - 16, y - 22 * s, 2, tall);
+        rows.forEach((r, i) => { const from = i > rows.length - 2 ? 5.7 : 0.5 + i * 0.24; if (t > from) text(g, r.slice(0, Math.floor((t - from) * 80)), x, y + i * 24 * s, { font: mono(17 * s), col: i && i !== rows.length - 1 ? L.ui.ui : L.ui.hi, a, space: 1 }); });
+      },
+    },
+  }),
 });

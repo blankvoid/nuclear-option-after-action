@@ -26,7 +26,7 @@
   // them, for the menu, M and the demo: the dark screens, then the light ones (paper and
   // daylight), each oldest first, then Nuclear Option's own (after: the look one goes after,
   // for one that isn't in the page: sign.js)
-  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], blast: [], dome: [], opening: [] }, ASKED = {};
+  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], blast: [], dome: [], opening: [], closing: [] }, ASKED = {};
   function add(key, look, drawings = {}) {
     if (LOOKS[key]) throw new Error('Two looks called ' + key);
     LOOKS[key] = look; ORDER.splice(look.after ? ORDER.indexOf(look.after) + 1 : ORDER.length, 0, key);

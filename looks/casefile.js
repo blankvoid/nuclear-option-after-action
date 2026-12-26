@@ -139,4 +139,37 @@ Looks.add('casefile', {
       },
     },
   }),
+  closing: ({ O, seg, out, inOut, rgba, W, H, text, size, table }) => ({
+    // the folder's shut, with the losses typed on its label, and stamped; then it's opened again
+    casefile: {
+      time: 8.6, still: 7.5, hint: '#5a4526',
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), k = inOut(seg(t, 0.2, 1.1)) * (1 - inOut(seg(t, 7.6, 8.5))), f = (px, b = 700) => b + ' ' + px + 'px "Courier New", monospace';
+        if (k <= 0) return;
+        const c = Math.sin(k * Math.PI / 2), up = Math.cos(k * Math.PI / 2), edge = Math.max(1, w * c), b = 0.12 * h * up;   // (the cover, hinged down the left)
+        g.fillStyle = 'rgba(30, 20, 8, ' + 0.35 * k + ')'; g.fillRect(edge, 0, w - edge, h);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(edge, -b); g.lineTo(edge, h + b); g.lineTo(0, h); g.closePath();
+        const card = g.createLinearGradient(0, 0, edge, 0); card.addColorStop(0, '#b39766'); card.addColorStop(0.03, '#cdb484'); card.addColorStop(1, '#d6bf92');
+        g.fillStyle = card; g.fill(); g.fillStyle = 'rgba(40, 24, 4, ' + 0.3 * up + ')'; g.fill();
+        g.save(); g.scale(c, 1);
+        g.strokeStyle = 'rgba(90, 64, 24, .35)'; g.lineWidth = 1; g.beginPath(); for (const x of [26, 32]) { g.moveTo(x * s, 0); g.lineTo(x * s, h); } g.stroke();   // (creased where it folds)
+        // the label, gummed on a little crooked
+        const rows = ['CASE FILE: ' + R.title.slice(0, 30), 'AREA:      ' + R.map, 'DURATION:  ' + R.long, '', ...table(R, 12, 10)], lw = 610 * s, lh = 330 * s;
+        g.save(); g.translate(w * 0.5, h * 0.44); g.rotate(-0.012);
+        g.fillStyle = 'rgba(60, 40, 10, .28)'; g.fillRect(-lw / 2 + 3, -lh / 2 + 4, lw, lh); g.fillStyle = '#ece5d2'; g.fillRect(-lw / 2, -lh / 2, lw, lh);
+        g.strokeStyle = rgba(L.side.red, 0.6); g.lineWidth = 1.5; g.strokeRect(-lw / 2 + 8, -lh / 2 + 8, lw - 16, lh - 16);
+        let n = Math.floor(Math.max(0, t - 1.3) * 95);
+        rows.forEach((r, i) => { if (n > 0) text(g, r.slice(0, n), -lw / 2 + 32 * s, -lh / 2 + (44 + i * 31) * s, { font: f(19 * s), col: L.ui.hi, a: 0.9 }); n -= r.length + 3; });
+        g.restore();
+        const m = seg(t, 4.7, 4.88);
+        if (m > 0) {
+          const big = 1 + 1.1 * (1 - m * m), col = L.side.red, a = 0.8 * m;
+          g.save(); g.translate(w * 0.5 + 170 * s + (m >= 1 && t < 4.96 ? 3 : 0), h * 0.44 + 232 * s); g.rotate(-0.16); g.scale(big * s, big * s); g.globalAlpha = a;
+          g.strokeStyle = col; g.lineWidth = 5; g.strokeRect(-190, -42, 380, 84); g.lineWidth = 1.5; g.strokeRect(-183, -35, 366, 70);
+          text(g, 'CASE CLOSED', 0, -5, { font: f(46), col, align: 'center', a, space: 2 }); text(g, 'RETURN TO REGISTRY', 0, 23, { font: f(12), col, align: 'center', a, space: 3 }); g.restore();
+        }
+        g.restore();
+      },
+    },
+  }),
 });

@@ -157,4 +157,36 @@ Looks.add('tactical', {
       },
     },
   }),
+  closing: ({ O, TAU, seg, out, inOut, rgba, W, H, text, head, size, losses }) => ({
+    // the table powers down from its edges in, and those still there are the last lights on it
+    tactical: {
+      time: 8.8, still: 7.4,
+      over(g, t) {
+        const w = W(), h = H(), R = O.S.info.result, L = O.S.look, s = size(), far = Math.hypot(w, h) / 2 * 1.2, open = far * (1 - inOut(seg(t, 0.2, 2.4))), a = 1 - seg(t, 7.6, 8.7), bg = L.ui.bg;
+        if (open > 1) { const d = g.createRadialGradient(w / 2, h / 2, open * 0.72, w / 2, h / 2, open); d.addColorStop(0, rgba(bg, 0)); d.addColorStop(1, rgba(bg, 0.96)); g.fillStyle = d; } else g.fillStyle = rgba(bg, 0.96 * a);
+        g.fillRect(0, 0, w, h);
+        if (open > 30) for (const [f, b, wide] of [[0.98, 0.5, 1.4], [0.9, 0.16, 5]]) { g.strokeStyle = rgba(L.hex.colour, b * seg(t, 0.2, 0.6) * seg(open, 30, 200)); g.lineWidth = wide; g.beginPath(); for (let i = 0; i <= 6; i++) g.lineTo(w / 2 + open * f * Math.cos(i * TAU / 6), h / 2 + open * f * Math.sin(i * TAU / 6)); g.stroke(); }
+        const lit = seg(t, 1, 2.2);
+        if (lit > 0) {
+          g.save(); g.globalCompositeOperation = 'lighter';
+          for (const u of O.S.units) {
+            if (!R.alive.has(u.o)) continue;
+            const small = u.o.side === 'neutral', b = (small ? 0.14 : 1) * lit * (1 - seg(t, 5.7 + 1.3 * u.rnd, 6 + 1.3 * u.rnd)); if (b <= 0) continue;
+            const r = small ? 0.7 * s : (u.o.kind === 'ground' || u.o.kind === 'building' ? 1.2 : 2.4) * s; g.fillStyle = O.app.colour(u.o);
+            if (!small) { g.globalAlpha = 0.16 * b; g.fillRect(u.sx - 3 * r, u.sy - 3 * r, 6 * r, 6 * r); } g.globalAlpha = b; g.fillRect(u.sx - r, u.sy - r, 2 * r, 2 * r);
+          }
+          g.restore();
+        }
+        const T = seg(t, 2.1, 2.7) * (1 - seg(t, 6.8, 7.3)), n = R.sides.length, y = h * 0.74;
+        if (T <= 0) return;
+        g.fillStyle = rgba(bg, 0.8 * T); g.fillRect(0, y - 50 * s, w, 130 * s); g.fillStyle = rgba(L.ui.ui, 0.35 * T); g.fillRect(w * 0.5 * (1 - out(seg(t, 2.1, 3))), y - 50 * s, w * out(seg(t, 2.1, 3)), 1);
+        text(g, R.title + '  //  ' + R.long, w / 2, y - 26 * s, { font: head(16 * s), col: L.ui.ui, align: 'center', space: 4, a: T });
+        R.sides.forEach((d, i) => {
+          const x = w / 2 + (i - (n - 1) / 2) * Math.min(w / n, 430 * s), b = T * seg(t, 2.4 + i * 0.25, 2.9 + i * 0.25);
+          text(g, d.name, x, y + 6 * s, { font: head(30 * s, 700), col: d.col, align: 'center', space: 3, a: b, glow: 8 });
+          text(g, 'LOST  ' + losses(d), x, y + 34 * s, { font: head(16 * s), col: L.ui.hi, align: 'center', space: 1, a: b }); if (d.side !== 'neutral') text(g, d.left + ' STILL THERE', x, y + 56 * s, { font: head(14 * s), col: L.ui.ui, align: 'center', space: 2, a: b * 0.85 });
+        });
+      },
+    },
+  }),
 });
