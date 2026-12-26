@@ -7,7 +7,7 @@
  * the yield is worked out from that. Its shock wave then goes out at the speed of sound to
  * some 26 times as far. One shot down leaves no such explosion, so it isn't drawn.
  *
- * window.Blasts = { find(rec), yieldName(kt), waveAt(b, t), draw(env, opt), flashes(env, opt), labels(env, opt) }
+ * window.Blasts = { find(rec), caught(rec, v, s, late), yieldName(kt), waveAt(b, t), draw(env, opt), flashes(env, opt), labels(env, opt) }
  */
 (function () {
   'use strict';
@@ -22,7 +22,7 @@
     return +kt.toPrecision(2) + ' KT';
   }
 
-  // rec.blasts: { o, t, lon, lat, alt, kt, r0, reach, took, until } in order; o.blast says it's one
+  // rec.blasts: { o, t, lon, lat, alt, kt, r0, reach, took, until, weapon } in order; o.blast says it's one
   function find(rec) {
     rec.blasts = [];
     for (const o of rec.objects) {
@@ -33,10 +33,43 @@
       const reach = cut ? Math.max(s.v[n], r0 * SPREAD) : s.v[n], took = cut ? (reach - r0) / SOUND : s.t[n] - o.t0;
       const b = { o, t: o.t0, lon: o.slon[0], lat: o.slat[0], alt: o.salt[0], kt: (r0 / 50) ** 3, r0, reach, took, until: o.t0 + took + STAYS };
       o.blast = b;
+      b.weapon = weaponOf(rec, b);
       rec.blasts.push(b);
     }
     rec.blasts.sort((a, b) => a.t - b.t);
     return rec.blasts;
+  }
+  const away = (b, lon, lat, alt) => Math.hypot((lon - b.lon) * DEG, (lat - b.lat) * DEG, alt - b.alt);
+  // The bomb or missile it was: the one last seen by the burst as it went off (or up to two
+  // seconds after, as a bomb can stay in the recording), a nuclear one by its name if there is
+  // one. Over 66 blasts, that's always there, within 510 m
+  const ITS_NAME = /nuclear|nuke|\dkt|genie/i;
+  function weaponOf(rec, b) {
+    let best = null, bd = Infinity;
+    for (const o of rec.objects) {
+      if ((o.kind !== 'missile' && o.kind !== 'bomb') || o.t1 < b.t - 0.7 || o.t1 > b.t + 2.6) continue;
+      const n = o.st.length - 1, d = away(b, o.slon[n], o.slat[n], o.salt[n]);
+      if (d > 800) continue;
+      const score = d + (ITS_NAME.test(o.name) ? 0 : 1000);
+      if (score < bd) { bd = score; best = o; }
+    }
+    return best;
+  }
+  // The blast whose wave got to v (at s when it was destroyed) just as it went, if one did.
+  // What a blast destroys goes as the wave reaches it: over five recordings, nine in ten
+  // of all that was lost within a wave's reach went within a quarter of a second of it
+  const JUST = 0.6;   // seconds: positions and radii come a few times a second
+  // (late: how long after it still counts)
+  function caught(rec, v, s, late = JUST) {
+    let best = null, least = Infinity;
+    for (const b of rec.blasts || []) {
+      if (!b.weapon || v.destroyedAt < b.t - JUST || v.destroyedAt > b.t + b.took + late) continue;
+      const d = away(b, s.lon, s.lat, s.alt || 0);
+      if (d > b.reach) continue;
+      const off = v.destroyedAt - b.t - Math.max(0, d - b.r0) * b.took / Math.max(1, b.reach - b.r0);
+      if (off >= -JUST && off <= late && Math.abs(off) < least) { least = Math.abs(off); best = b; }
+    }
+    return best;
   }
   // How far the wave has got at t, in metres from the burst
   function radiusAt(o, t) {
@@ -296,5 +329,5 @@
     }
   }
 
-  window.Blasts = { find, yieldName, radiusAt, waveAt, draw, flashes, labels };
+  window.Blasts = { find, caught, yieldName, radiusAt, waveAt, draw, flashes, labels };
 })();

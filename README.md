@@ -101,6 +101,8 @@ Nuclear Option's recordings don't say who shot whom: there are no kill events, a
 - a unit that vanishes before the end, and wasn't sitting on the ground, was destroyed;
 - the kill goes to the weapon that ended nearest it just before, and the shooter is the nearest unit on that weapon's side when it was fired.
 
+A nuclear blast gets whatever goes just as its shock wave arrives, however far out: in the recordings checked, nearly everything a blast destroys goes within a quarter of a second of that. (Unless another weapon hit it square on.)
+
 An aircraft that limps off and goes down later goes to the last enemy to hit it in the two minutes before (the feed says HIT 31 S BEFORE), unless it landed in between. Failing that, it goes to whoever's gunfire was passing within 20 m in the last 30 seconds, marked LIKELY.
 
 It's right for most missile and bomb kills. NO HIT SEEN is usually a crash or a pilot bailing out, and gun kills in a crowded fight can go to the wrong pilot.

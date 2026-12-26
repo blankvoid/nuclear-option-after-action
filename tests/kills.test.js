@@ -5,15 +5,15 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-vm.runInContext(src('acmi.js'), w);
+vm.runInContext(src('acmi.js'), w); vm.runInContext(src('blasts.js'), w);
 const app = src('app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
 vm.runInContext("const Wire = { DEG: 111319.49 }, WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);" + cut('  function lastState(o) {', '\n  }\n') + '\n}\n' +
   cut('  // Who fired each weapon', '  // The emblem of the side the replay') + '\nwindow.infer = inferShooters;', w);
 
-const M = 1 / 111319.49, T = { jet: 'Air+FixedWing', missile: 'Weapon+Missile', shell: 'Misc+Projectile+Shell' };
+const M = 1 / 111319.49, T = { boat: 'Sea+Watercraft+Warship', jet: 'Air+FixedWing', missile: 'Weapon+Missile', shell: 'Misc+Projectile+Shell' };
 // Each thing: { id, type, side, from, to, at: (t) => [x, y, alt] in metres, agl }; a line every half second
-function kill(things, victim, end = 200) {
-  const rows = [];
+function kill(things, victim, end = 200, more = []) {
+  const rows = [...more];
   for (const o of things) {
     for (let t = o.from; t < o.to; t += 0.5) {
       const [x, y, z] = o.at(t);
@@ -23,7 +23,7 @@ function kill(things, victim, end = 200) {
   }
   rows.sort((a, b) => a[0] - b[0]);
   const rec = w.ACMI.parse('FileType=text/acmi/tacview\nFileVersion=2.2\n0,ReferenceTime=2026-12-24T00:00:00Z\n' + rows.map(([t, l]) => '#' + t + '\n' + l).join('\n') + '\n#' + end + '\n');
-  w.infer(rec);
+  w.Blasts.find(rec); w.infer(rec);
   return rec.kills.find((k) => k.victim.id === victim);
 }
 const jet = (id, side, y, to = 200, agl) => ({ id, type: 'jet', side, from: 0, to, at: (t) => [t * 200, y, 3000], agl });
@@ -77,4 +77,33 @@ test('a list of locks is what was last written, with nothing left over from a lo
   assert.strictEqual(at(0.5), ''); assert.strictEqual(at(2), 'b1,b2,b3');
   assert.strictEqual(at(6), 'b2,b3');   // b1 dropped, the rest moved up, and the old third isn't still there
   assert.strictEqual(at(8), 'b2'); assert.strictEqual(at(10), '');
+});
+
+// A 20 kt bomb of b1's going off at 50 s, 0, 0, with its wave out to 3,470 m at 343 m/s
+const bomb = { id: 'nuclearBomb1', type: 'missile', side: 'Red', from: 40, to: 50, at: (t) => [0, (50 - t) * 200, 500 + (50 - t) * 200] };
+const dropper = { id: 'b1', type: 'jet', side: 'Red', from: 0, to: 200, at: (t) => [0, (50 - t) * 200, 2500] };
+const wave = []; for (let i = 0; i < 49; i++) wave.push([50 + i * 0.2, 'e1,' + (i ? '' : 'T=0|0|500,Type=Misc+Explosion,Color=Orange,') + 'Radius=' + (135.6 + i * 0.2 * 343).toFixed(1)]);
+const still = (d, to) => ({ id: 'a1', type: 'jet', side: 'Blue', from: 0, to, at: () => [d, 0, 500], agl: () => 500 });
+const arrives = (d) => 50 + (d - 135.6) / 343;
+
+test("what goes as a blast's wave reaches it is the bomber's, however far out", () => {
+  for (const d of [600, 2000, 3200]) {
+    const k = kill([dropper, bomb, still(d, arrives(d))], 'a1', 200, wave);
+    assert.strictEqual(k.weapon.id, 'nuclearBomb1'); assert.strictEqual(k.shooter.id, 'b1');
+  }
+});
+
+test('one lost before or after the wave passes, or beyond it, is not', () => {
+  for (const [d, t] of [[2000, arrives(2000) - 3], [2000, arrives(2000) + 3], [3700, arrives(3700)]]) assert.strictEqual(kill([dropper, bomb, still(d, t)], 'a1', 200, wave).weapon, null);
+});
+
+test('a square hit at the same moment keeps the kill; gunfire a way off does not', () => {
+  const t = arrives(2000), b2 = { id: 'b2', type: 'jet', side: 'Red', from: 0, to: 200, at: () => [2000, 900, 500] };
+  const by = (type, miss) => kill([dropper, bomb, still(2000, t), b2, { id: 'c1', type, side: 'Red', from: t - 1.2, to: t, at: (s) => [2000, miss + (900 - miss) * (t - s) / 1.2, 500] }], 'a1', 200, wave).shooter.id;
+  assert.strictEqual(by('missile', 5), 'b2'); assert.strictEqual(by('shell', 150), 'b1');
+});
+
+test('a boat that goes a second after the wave is still the bomber\'s, a jet is not', () => {
+  const late = (type) => kill([dropper, bomb, { ...still(2000, arrives(2000) + 1.3), type }], 'a1', 200, wave).weapon;
+  assert.strictEqual(late('boat').id, 'nuclearBomb1'); assert.strictEqual(late('jet'), null);
 });

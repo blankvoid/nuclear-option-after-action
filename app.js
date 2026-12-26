@@ -1424,7 +1424,6 @@
       for (let i = slot(o.t0), j = slot(o.t1); i <= j; i++) slots[i].push(o);
     }
     rec.liveAt = (t) => slots[slot(t)];
-    Blasts.find(rec);
     rec.squaddies = rec.objects.filter(squadOf);   // the few with a squadron's callsign: not every shell, ten times a second
     rec.wrecks = rec.objects.filter((o) => o.destroyedAt !== null && !WEAPON.has(o.kind)).sort((a, b) => a.destroyedAt - b.destroyedAt);
   }
@@ -1457,7 +1456,7 @@
     if (!opts.plan && Plan.active()) Plan.leave(true);
     const back = opts.back;
     if (!opts.keep && !back) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); if (me !== turn) return; }
-    if (!back) { inferShooters(rec); tallyShots(rec); indexTime(rec); }
+    if (!back) { Blasts.find(rec); inferShooters(rec); tallyShots(rec); indexTime(rec); }
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : back ? back.t : rec.start; state.follow = false;
@@ -1556,6 +1555,8 @@
   //    where it first appears;
   //  - the kill goes to the weapon that ended closest to the victim just before
   //    it went, favouring one that was locked on to it;
+  //  - but one that goes just as a nuclear blast's wave gets to it goes to that, unless
+  //    something else hit it square on (HIT);
   //  - failing that, an aircraft goes to the last enemy to hit it (LATE), as a jet can
   //    limp on a good while, or else to whoever's shells were passing close by it (PASS).
   // A weapon that ends within HIT metres of an aircraft nearly always did hit: over six
@@ -1639,8 +1640,10 @@
         const score = d + Math.max(0, dt) * 40 - (locked ? 400 : 0);
         if (score < bestScore) { bestScore = score; best = w; bestD = d; }
       }
+      const blast = rec.blasts && rec.blasts.length && !(best && bestD <= HIT[best.kind]) ? Blasts.caught(rec, v, at(v, v.destroyedAt), !best && v.kind === 'sea' ? 2 : undefined) : null;   // (a boat can take a second or so to go)
+      if (blast && blast.weapon.shooter !== v) { best = blast.weapon; hitAt = v.destroyedAt; }
       // Nothing right by it: who hit it last?
-      if ((v.kind === 'air' || v.kind === 'heli') && bestD > 100) {
+      else if ((v.kind === 'air' || v.kind === 'heli') && bestD > 100) {
         const gone = v.destroyedAt, foe = (w) => w.shooter && w.shooter !== v && w.side !== v.side;
         const far = (w, t) => { const a = carried(w, t), b = carried(v, t); return Math.abs(a.lon - b.lon) + Math.abs(a.lat - b.lat) > 0.05; };   // (5 km: not worth a closer look)
         let hit = null;
@@ -1939,7 +1942,7 @@
     for (const b of rec.blasts) {   // nuclear blasts, over the line: click to go to just before one
       const i = document.createElement('i');
       i.className = 'nuke'; i.style.left = ((b.t - rec.start) / len * 100) + '%';
-      i.title = fmtT(b.t - rec.start) + '  Nuclear blast, ' + Blasts.yieldName(b.kt).toLowerCase() + ', reaching ' + fmtReach(b.reach).toLowerCase();
+      i.title = fmtT(b.t - rec.start) + '  Nuclear blast, ' + Blasts.yieldName(b.kt).toLowerCase() + (b.weapon && b.weapon.shooter ? ' from ' + label(b.weapon.shooter) : '') + ', reaching ' + fmtReach(b.reach).toLowerCase();
       i.onclick = () => seek(Math.max(rec.start, b.t - 2));
       el.appendChild(i);
     }
