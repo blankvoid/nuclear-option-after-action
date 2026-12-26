@@ -44,7 +44,6 @@
     const n = Game.names(), seen = new Map();
     for (const [k, v] of Object.entries(n)) {
       if (!['aircraft', 'vehicle', 'ship', 'building'].includes(v.kind) || seen.has(v.name)) continue;
-      if (v.name.length > 40 || /\. /.test(v.name)) continue;   // a description where a name should be (the game's pillbox)
       const heli = v.kind === 'aircraft' && HELIPAD.test(k);
       seen.set(v.name, { key: k, name: v.name, cat: heli ? 'heli' : v.kind });
     }

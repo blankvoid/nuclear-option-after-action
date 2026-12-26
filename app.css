@@ -130,7 +130,7 @@ body.bare #gridref { display: none; }
 #roster div.u.more.lost:hover { background: var(--wash); color: var(--ui-hi); }
 #roster div.u.dead { opacity: .45; text-decoration: line-through; }
 
-#card { position: absolute; left: 76px; top: 110px; z-index: 5; min-width: 220px; padding: 10px 14px; line-height: 1.6; }
+#card { position: absolute; left: 76px; top: 110px; z-index: 5; min-width: 220px; max-width: min(560px, calc(100vw - 100px)); padding: 10px 14px; line-height: 1.6; }
 #card { box-shadow: inset 3px 0 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
 #card .n { font: 700 18px var(--head); color: var(--sel); letter-spacing: .1em; }
 #card .k { color: var(--dim); display: inline-block; width: 52px; }
