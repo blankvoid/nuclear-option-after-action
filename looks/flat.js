@@ -118,6 +118,22 @@ Looks.add('flat', {
       },
     },
   }),
+  phase: ({ out, seg, rgba, W, words }) => ({
+    // FLAT: two rules drawn out from the middle, with the plotting table's ticks along them
+    flat(g, t, P) {
+      const w = W(), { y, h, a, k, ui } = P, half = w / 2 * k, dark = g.createLinearGradient(0, 0, w, 0);
+      for (const [p, b] of [[0, 0], [0.25, 0.88], [0.75, 0.88], [1, 0]]) dark.addColorStop(p, rgba(ui.bg, b * a * k));
+      g.fillStyle = dark; g.fillRect(0, y - h / 2, w, h);
+      g.strokeStyle = rgba(ui.ui, 0.85 * a); g.lineWidth = 1.4; g.beginPath();
+      for (const j of [-1, 1]) {
+        const e = y + j * h / 2;
+        g.moveTo(w / 2 - half, e); g.lineTo(w / 2 + half, e);
+        for (let d = 0; d < half; d += 26) for (const i of [-1, 1]) { g.moveTo(w / 2 + i * d, e); g.lineTo(w / 2 + i * d, e - j * (d % 130 ? 5 : 11)); }
+      }
+      g.stroke();
+      words(g, P, w / 2, { space: 9, glow: 8, a: out(seg(t, 0.2, 0.6)) });
+    },
+  }),
   closing: ({ O, seg, out, rgba, W, H, text, head, size, LOST, losses }) => ({
     // the counters that came off the table, laid out in rows
     flat: {

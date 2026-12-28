@@ -21,11 +21,12 @@
  * then it goes on from b, which has the same picture, to its end. (A video doesn't wait.)
  *
  * window.Opening = { init(app), start(info), stop(), on(), live(), waiting(), step(now), ground(g), over(), hides(o), marks(), canvas(),
- *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving() }
+ *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving(),
+ *                    title(info, then), titled(), hurry(), untitle(), drawTitle() }
  */
 (function () {
   'use strict';
-  let eat = false, app = null, S = null, cv = null, g2 = null;
+  let eat = false, app = null, S = null, T = null, cv = null, g2 = null;
   const TAU = Math.PI * 2;
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const seg = (t, a, b) => clamp((t - a) / (b - a));   // how far t is from a to b
@@ -90,12 +91,13 @@
     const w = g.measureText(s).width; g.restore(); return w;
   }
   // a side's or a maker's mark, h px high about (x, y); k: its outline drawn that far, then filled
+  const MARKED = {};
   function emblem(g, key, x, y, h, col, k = 1, a = 1) {
     const m = Emblems.mark(key);
     if (!m || a <= 0) return;
     const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number), s = h / vh;
     g.save(); g.translate(x - vw * s / 2, y - h / 2); g.scale(s, s); g.translate(-vx, -vy); g.globalAlpha = a;
-    const ps = S.marks[key] || (S.marks[key] = m.paths.map((d) => new Path2D(d)));
+    const ps = MARKED[key] || (MARKED[key] = m.paths.map((d) => new Path2D(d)));
     if (k < 1) { const len = 4 * (vw + vh); g.strokeStyle = col; g.lineWidth = 1.2 / s; g.setLineDash([len * clamp(k * 1.4), len]); for (const p of ps) g.stroke(p); g.setLineDash([]); }
     g.fillStyle = col; g.globalAlpha = a * seg(k, 0.6, 1); for (const p of ps) g.fill(p);
     g.restore();
@@ -169,11 +171,59 @@
   SCENES.plain = { span: [0, 0], unit() {}, time: 0.9, units: [0, 0], order: () => 0, ground(g, t) { veil(g, 1 - seg(t, 0.1, 0.8)); full(g, seg(t, 0.1, 0.8)); }, over() {} };
 
 
+  // ---------- a phase's title ----------
+  // Presenting, a step that opens a phase has its title first, over the map, and says which
+  // one has ended: a phase only ends as the next begins, so that's where to say so. Then the
+  // units go. Each look's own (its phase:, by the look's key): (g, t, P), t in seconds, with
+  // P: { n, of, name, was: { n, name } or null, y: its middle, h, s: its size, k: how far it's
+  // come (0 to 1), a: how strongly it's there (it fades as the units go), ui, look }
+  const TITLE = { come: 0.45, stay: 1.9, go: 0.4 };
+  // what it says, in three lines about x. o: { align, room (px), end, small, big (colours), head, font, space, glow, a, as(s, line): the words as they come }
+  function words(g, P, x, o = {}) {
+    const { s, ui } = P, a = P.a * (o.a === undefined ? 1 : o.a), as = o.as || ((v) => v), align = o.align || 'center', dy = P.was ? 0 : -14 * s, space = (o.space || 0) * s, say = o.say || ((n) => 'PHASE ' + n);
+    const line = (v, i, y, px, w, font, col, sp) => { v = as(v, i); if (v) text(g, v, x, P.y + y * s + dy, { font: w + ' ' + px + 'px ' + font, col, align, a, space: sp, glow: o.glow || 0 }); };
+    if (P.was) line('END OF ' + say(P.was.n) + ' \u00b7 ' + P.was.name, 0, -55, 19 * s, 400, o.font || ui.font, o.end || ui.ui, 2 * s);
+    line(say(P.n) + (o.say ? '' : ' OF ' + P.of), 1, -25, 19 * s, 600, o.head || ui.head, o.small || P.look.selected, 5 * s);
+    let px = 54 * s;
+    const room = o.room || W() * 0.84;
+    g.save(); g.font = '700 ' + px + 'px ' + (o.head || ui.head); if ('letterSpacing' in g) g.letterSpacing = space + 'px';
+    const wide = g.measureText(P.name).width; g.restore();
+    const fit = wide > room ? room / wide : 1; px *= fit;
+    line(P.name, 2, 24, px, 700, o.head || ui.head, o.big || ui.hi, space * fit);
+    return Math.min(wide, room);
+  }
+  const PHASES = Looks.drawings('phase', { TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, emblem, corners, mono, head, words });
+  // for less motion, or a look without one
+  PHASES.plain = (g, t, P) => { g.fillStyle = rgba(P.ui.bg, 0.86 * P.a * P.k); g.fillRect(0, P.y - P.h / 2, W(), P.h); words(g, P, W() / 2, { a: P.k }); };
+  // info: { n, of, name, was }; then(): once it's been read
+  function title(info, then) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, up = (v) => String(v).toUpperCase();
+    T = { P: Object.assign({}, info, { name: up(info.name), was: info.was && { n: info.was.n, name: up(info.was.name) } }), how: calm ? 'plain' : '', t0: performance.now(), then, left: 0 };
+    cv.hidden = false;
+  }
+  function untitle() { if (!T) return; T = null; if (!S) { cv.hidden = true; cv.width = cv.height = 1; app.redraw(); } }
+  // read, or hurried on: it goes, and what it was for begins
+  function hurry() { if (!T || T.left) return false; T.left = performance.now(); T.then(); return true; }
+  function stepTitle(now) {
+    if (!T || S) return;
+    if (!T.left && now - T.t0 >= TITLE.stay * 1000) hurry();
+    if (T && T.left && now - T.left >= TITLE.go * 1000) untitle();
+  }
+  function drawTitle() {
+    if (!T || S) return;
+    const d = app.dpr(), w = Math.round(W() * d), h = Math.round(H() * d), now = performance.now(), t = Math.max(0, (now - T.t0) / 1000), look = app.look(), s = size();
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
+    Object.assign(T.P, { y: H() * 0.42, h: 182 * s, s, k: out(seg(t, 0, TITLE.come)), a: T.left ? 1 - seg((now - T.left) / 1000, 0, TITLE.go) : 1, ui: look.ui, look });
+    if (T.P.a <= 0) return;
+    g2.save(); (PHASES[T.how || app.state.look] || PHASES.plain)(g2, t, T.P); g2.restore();
+  }
+
   // ---------- running one ----------
   // info: { title, steps }, and for a replay's { cover: over the panels too, scene: which, done(whether it ran to its end) }; with a result, it's how a replay closes. The camera must be on its way to where the briefing starts: the
   // opening waits, dark, till it's there, works out what to draw, and begins
   function start(info) {
-    stop();
+    untitle(); stop();
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     S = { scene: info.result ? ENDS[calm ? 'plain' : app.state.look] || ENDS.plain : SCENES[calm ? 'plain' : info.scene || app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
     S.info.title = String(info.title || 'BRIEFING').toUpperCase();
@@ -212,6 +262,7 @@
   }
   // before each frame is drawn: on to its time, and the camera with it
   function step(now) {
+    stepTitle(now);
     if (!S) return;
     if (!S.ready) { if (++S.wait > 3 && !app.state.gliding || S.wait > 60) ready(now); return; }
     if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
@@ -311,6 +362,6 @@
     addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
     addEventListener('resize', () => { if (!waiting()) stop(); });
   }
-  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
+  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T, hurry, untitle, drawTitle,
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

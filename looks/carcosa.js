@@ -1033,6 +1033,15 @@ Looks.add('carcosa', {
       if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 1.1);
     },
   },
+  phase: ({ out, seg, rgba, W, words }) => ({
+    // CARCOSA: it has acts
+    carcosa(g, t, P) {
+      const { y, h, s, k, a, ui } = P, w = Math.min(W() * 0.92, 760 * s), x = (W() - w) / 2, ACTS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+      g.fillStyle = rgba(ui.bg, 0.96 * a * k); g.fillRect(x, y - h / 2, w, h); g.strokeStyle = rgba(ui.hi, 0.9 * a * k);
+      for (const [d, l] of [[5, 3], [11, 1]]) { g.lineWidth = l * s; g.strokeRect(x + d * s, y - h / 2 + d * s, w - 2 * d * s, h - 2 * d * s); }
+      words(g, P, W() / 2, { space: 3, small: ui.ui, room: w - 80 * s, a: out(seg(t, 0.2, 0.9)), say: (n) => 'ACT ' + (ACTS[n - 1] || n) });
+    },
+  }),
   opening: ({ O, seg, out, inOut, hash, rgba, W, H, full, units }) => {
   const curtain = (g, t) => {   // down until 2.2 seconds, and gone by about 5.2
     // the cords come on from the wings, go taut, and tilt the inner pieces and then the outer

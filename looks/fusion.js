@@ -164,6 +164,19 @@ Looks.add('fusion', {
       },
     };
   },
+  phase: ({ seg, hash, rgba, W, corners, words }) => ({
+    // FUSION: a gate closing on it, and the words found in the noise
+    fusion(g, t, P) {
+      const { y, h, s, k, a, ui } = P, w = Math.min(W() * 0.92, 920 * s), f = Math.floor(t * 24), found = seg(t, 0.2, 0.95), MESS = '#%&/=+*<>01';
+      g.fillStyle = rgba(ui.bg, 0.86 * a * k); g.fillRect(W() / 2 - w / 2, y - h / 2, w, h);
+      if (found < 1) for (let i = 0; i < 90; i++) { g.fillStyle = rgba(ui.ui, 0.28 * a * hash(i + f)); g.fillRect(W() / 2 + (hash(i * 3 + f) - 0.5) * w, y + (hash(i * 7 + f) - 0.5) * h, (10 + 50 * hash(i)) * s, 2 * s); }
+      const o = 40 * s * (1 - k), l = 30 * s, x0 = W() / 2 - w / 2 - o, x1 = W() / 2 + w / 2 + o, y0 = y - h / 2 - o, y1 = y + h / 2 + o;
+      g.strokeStyle = rgba(ui.hi, 0.95 * a); g.lineWidth = 2 * s; g.beginPath();
+      for (const [x, i] of [[x0, 1], [x1, -1]]) for (const [v, j] of [[y0, 1], [y1, -1]]) { g.moveTo(x + i * l, v); g.lineTo(x, v); g.lineTo(x, v + j * l); }
+      g.stroke();
+      words(g, P, W() / 2, { space: 4, glow: 7, room: w - 70 * s, as: (v, n) => [...v].map((c, i) => (c === ' ' || hash(i * 5 + n * 31) < found ? c : MESS[Math.floor(hash(i + n * 9 + f * 3) * MESS.length)])).join('') });
+    },
+  }),
   closing: ({ O, seg, hash, rgba, W, H, text, corners, mono, size, table }) => ({
     // the picture goes dark, what it still held is let go a track at a time, and the file's sealed
     fusion: {

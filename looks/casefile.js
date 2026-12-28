@@ -182,6 +182,23 @@ Looks.add('casefile', {
       },
     },
   }),
+  phase: ({ seg, out, rgba, W, text, words }) => ({
+    // CASEFILE: a divider dropped into the file, typed on, and the last part stamped closed
+    casefile(g, t, P) {
+      const { s, h, a, k, ui } = P, w = Math.min(W() * 0.92, 860 * s), red = P.look.side.red, m = seg(t, 0.75, 0.9);
+      let n = Math.floor(Math.max(0, t - 0.2) * 110);
+      g.globalAlpha = a; g.translate(W() / 2, P.y - 60 * s * (1 - k)); g.rotate(-0.012 - 0.03 * (1 - k));
+      const card = (d) => { g.beginPath(); g.moveTo(-w / 2 + d, -h / 2 + d); g.lineTo(-w / 2 + 24 * s + d, -h / 2 + d); g.lineTo(-w / 2 + 34 * s + d, -h / 2 - 24 * s + d); g.lineTo(-w / 2 + 164 * s + d, -h / 2 - 24 * s + d); g.lineTo(-w / 2 + 174 * s + d, -h / 2 + d); g.lineTo(w / 2 + d, -h / 2 + d); g.lineTo(w / 2 + d, h / 2 + d); g.lineTo(-w / 2 + d, h / 2 + d); g.closePath(); };
+      card(5); g.fillStyle = 'rgba(40, 24, 4, ' + 0.3 * k + ')'; g.fill();
+      card(0); g.fillStyle = '#e6d7ae'; g.globalAlpha = a * k; g.fill(); g.strokeStyle = 'rgba(90, 64, 24, .6)'; g.lineWidth = 1; g.stroke();
+      text(g, 'PART ' + P.n, -w / 2 + 99 * s, -h / 2 - 9 * s, { font: '700 ' + 14 * s + 'px ' + ui.head, col: ui.ui, align: 'center', a: a * k });
+      words(g, Object.assign({}, P, { y: 0 }), -w / 2 + 34 * s, { align: 'left', small: red, room: w - 68 * s, as: (v) => { const c = v.slice(0, Math.max(0, n)); n -= v.length; return c; } });
+      if (!P.was || m <= 0) return;
+      const big = (1 + 1.2 * (1 - m * m)) * s, ink = 0.75 * m * a;
+      g.translate(w / 2 - 120 * s, -h / 2 + 34 * s); g.rotate(-0.13); g.scale(big, big); g.globalAlpha = ink; g.strokeStyle = red; g.lineWidth = 3; g.strokeRect(-92, -20, 184, 40);
+      text(g, 'PHASE ' + P.was.n + ' CLOSED', 0, 1, { font: '700 18px ' + ui.head, col: red, align: 'center', a: ink });
+    },
+  }),
   closing: ({ O, seg, out, inOut, rgba, W, H, text, size, table }) => ({
     // the folder's shut, with the losses typed on its label, and stamped; then it's opened again
     casefile: {

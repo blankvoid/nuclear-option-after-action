@@ -170,6 +170,19 @@ Looks.add('pala', {
       },
     },
   }),
+  phase: ({ out, seg, rgba, W, text, emblem, words }) => ({
+    // PALA: two slanted wedges meeting, as everything Kramenka makes does, and the maker's name
+    pala(g, t, P) {
+      const w = W(), { y, h, s, k, a, ui } = P, cut = 60 * s, hot = '#ff8a1e', side = (x0, x1) => { g.beginPath(); g.moveTo(x0 + cut / 2, y - h / 2); g.lineTo(x1 + cut / 2, y - h / 2); g.lineTo(x1 - cut / 2, y + h / 2); g.lineTo(x0 - cut / 2, y + h / 2); g.closePath(); };
+      const meet = w * 0.5 - 380 * s, on = Math.max(meet, 120 * s);
+      side(-cut, on * k); const o = g.createLinearGradient(0, y - h / 2, 0, y + h / 2); o.addColorStop(0, rgba('#ffa64a', a)); o.addColorStop(0.5, rgba(hot, a)); o.addColorStop(1, rgba('#c45c06', a)); g.fillStyle = o; g.fill();
+      side(w - (w - on - 12 * s) * k, w + cut); g.fillStyle = rgba(ui.bg, 0.93 * a); g.fill(); g.strokeStyle = rgba(hot, 0.8 * a); g.lineWidth = 1.5; g.stroke();
+      emblem(g, 'kramenka', on - 66 * s, y, 58 * s, '#1a0f04', 1, a * seg(t, 0.2, 0.5));
+      const b = out(seg(t, 0.25, 0.65));
+      words(g, P, on + 62 * s + 40 * s * (1 - b), { align: 'left', space: 4, small: hot, room: w - on - 100 * s, a: b });
+      text(g, 'KRAMENKA TACTICAL SUITE 4', w - 24 * s, y + h / 2 + 14 * s, { font: '600 ' + 11 * s + 'px ' + ui.head, col: ui.ui, align: 'right', space: 2, a: 0.7 * a * b });
+    },
+  }),
   closing: ({ O, seg, out, rgba, W, H, text, emblem, head, size, LOST }) => ({
     // PALA's report is Kramenka's, and it has something to sell
     pala: {

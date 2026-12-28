@@ -18,7 +18,7 @@ The panel shows only what applies: a unit's settings once one is picked, the ste
 
 **Undo.** **Ctrl+Z** takes back the last change, to units, steps, titles or drawings; **Ctrl+Y** (or Ctrl+Shift+Z) puts it back. It goes back up to 100 changes, until you leave the plan or open another.
 
-**Steps.** A plan runs in steps, like a briefing. **+ STEP** copies the step you're on; drag units to where they go next and title it. **▶**, Space or **.** plays on to the next step, **,** goes back. Name a **phase** at a step and it runs until the next one; both are captioned over the map and marked on the timeline. **LAST STEP** ends a unit or drawing after the step on screen; a unit placed at a later step appears from then on.
+**Steps.** A plan runs in steps, like a briefing. **+ STEP** copies the step you're on; drag units to where they go next and title it. **▶**, Space or **.** plays on to the next step, **,** goes back. Name a **phase** at a step and it runs until the next one; both are captioned over the map and marked on the timeline. Presenting, stepping on into a new phase first shows its title, with the phase that has just ended (a click goes on from it); its caption says when you're on its LAST STEP, and the count at the top right keeps each phase's steps together, the one you're in underlined. **LAST STEP** ends a unit or drawing after the step on screen; a unit placed at a later step appears from then on.
 
 **Moving and turning.**
 

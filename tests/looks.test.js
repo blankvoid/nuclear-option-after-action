@@ -169,3 +169,32 @@ test("a look's own things are in its own file: the shared ones don't ask which l
     if (k !== 'tactical') assert(!new RegExp("(look|LOOK)\\w*(\\.look)? ?[!=]==? ?'" + k + "'").test(text), f + ' asks for ' + k);   // (TACTICAL's the one you start with)
   }
 });
+
+test("every look has a title for a new phase, which says what's ended and fits a long name", () => {
+  const said = [], clamp = (x) => Math.max(0, Math.min(1, x)), grad = { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && !/NaN|undefined/.test(c), c); } };
+  const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { assert.ok(!/NaN|undefined/.test(String(v)), String(k) + ' ' + v); o[k] = v; return true; } });
+  class Path2D { constructor() { return new Proxy({}, { get: () => () => {} }); } }
+  const src = read('opening.js'), i = src.indexOf('  function words(g, P, x'), j = src.indexOf('  const PHASES =', i);
+  const text = (c, s, x, y, o) => { assert.ok(!/NaN|undefined/.test(s + x + y + o.font + o.col + o.a), s); said.push(s); };
+  const words = vm.runInNewContext(src.slice(i, j) + '; words', { W: () => 1000, text });
+  const pens = { TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 1000, H: () => 700, text, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', words };
+  w.Path2D = Path2D;
+  const all_ = Looks.drawings('phase', pens);
+  for (const [k, l] of all) {
+    assert.ok(all_[k], k + ': a title');
+    for (const was of [null, { n: 1, name: 'INGRESS' }]) for (const s of [0.55, 1.4]) {
+      for (let t = 0; t <= 2.4; t += 0.05) { said.length = 0; all_[k](g, t, { n: 2, of: 3, name: 'STRIKE', was, y: 300, h: 180 * s, s, k: clamp(t / 0.45), a: 1 - clamp((t - 1.9) / 0.4), ui: l.ui, look: l }); if (t > 1.3 && t < 1.9) assert.ok(said.includes('STRIKE') && said.some((x) => x.includes('INGRESS')) === !!was, k + ' at ' + t); }
+    }
+  }
+});
+
+test('an objective keeps its bracket and its plate where they are as the camera moves, till it is clearly otherwise', () => {
+  const src = read('tools.js'), i = src.indexOf('  function crowd(seen, d, was) {'), j = src.indexOf('  function drawTargets(', i), { crowd, plated } = vm.runInNewContext(src.slice(i, j) + '; ({ crowd, plated })');
+  const fresh = () => ({ under: new Map(), main: null, numbered: new Set(), plate: {} }), d = 13;
+  const run = (was, spots) => { const m = crowd(spots.map(([k, x, y]) => ({ k, x, y })), d, was); return plated(m, d, 90, was).map((q) => q.k).join() + ' of ' + m.map((q) => q.k).join(''); };
+  // two at the very edge of crowding, with a third: a pixel's rounding either way
+  for (const first of [12.9, 13.1]) { const was = fresh(), seen = new Set(); for (let n = 0; n < 40; n++) seen.add(run(was, [['a', 0, 0], ['b', n ? 13 + (n % 2 ? 0.4 : -0.4) : first, 0], ['c', 6, 30]])); assert.ok(seen.size <= 2, [...seen].join(' | ')); }
+  const was = fresh(); run(was, [['a', 0, 0], ['b', 5, 0]]);
+  assert.strictEqual(run(was, [['a', 0, 0], ['b', 18, 0]]), 'a of a'); assert.strictEqual(run(was, [['a', 0, 0], ['b', 25, 0]]), 'a of ab');   // (apart in the end)
+  const w2 = fresh(); assert.strictEqual(run(w2, [['a', 0, 0], ['b', 40, 0], ['c', 80, 0]]), 'b of abc'); assert.strictEqual(run(w2, [['b', 40, 0], ['c', 80, 0], ['e', 700, 0], ['f', 720, 0], ['g', 740, 0]])[0], 'e');   // (its middle's gone somewhere else)
+});

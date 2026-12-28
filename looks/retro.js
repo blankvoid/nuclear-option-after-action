@@ -185,6 +185,19 @@ Looks.add('retro', {
       },
     },
   }),
+  phase: ({ seg, W, text, mono, words }) => ({
+    // RETRO: a message window with a hard shadow, typed into
+    retro(g, t, P) {
+      const w = Math.min(W() * 0.94, 900 * P.s), { y, h, s, k, a } = P, x = (W() - w) / 2, tall = h * k, top = y - tall / 2;
+      let n = Math.floor(Math.max(0, t - 0.25) * 90);
+      g.fillStyle = 'rgba(0, 4, 40, ' + 0.6 * a + ')'; g.fillRect(x + 8, top + 8, w, tall);
+      g.fillStyle = 'rgba(4, 18, 90, ' + 0.95 * a + ')'; g.fillRect(x, top, w, tall);
+      g.strokeStyle = 'rgba(232, 242, 255, ' + 0.8 * a + ')'; g.lineWidth = 2; g.strokeRect(x + 1, top + 1, w - 2, tall - 2);
+      if (k < 0.9) return;
+      g.fillStyle = 'rgba(232, 242, 255, ' + 0.8 * a + ')'; g.fillRect(x, top, w, 14 * s); text(g, 'MESSAGE', x + 8 * s, top + 7.5 * s, { font: mono(11 * s), col: P.ui.bg, a });
+      words(g, Object.assign({}, P, { y: y + 8 * s }), x + 34 * s, { align: 'left', space: 3, room: w - 68 * s, as: (v) => { const c = v.slice(0, Math.max(0, n)), on = n > 0 && n < v.length; n -= v.length; return c + (on ? '\u2588' : ''); } });
+    },
+  }),
   closing: ({ O, seg, out, W, H, text, mono, size, table }) => ({
     // the result comes up a line at a time, and then somebody switches the set off
     retro: {

@@ -189,6 +189,20 @@ Looks.add('tactical', {
       },
     },
   }),
+  phase: ({ seg, out, rgba, W, words }) => ({
+    // TACTICAL: a cut plate of light opening on the table, and a gleam run across it
+    tactical(g, t, P) {
+      const { y, h, s, k, a, ui } = P, w = Math.min(W() * 0.94, 980 * s) * (0.3 + 0.7 * k), x = (W() - w) / 2, c = 26 * s, p = new Path2D();
+      p.moveTo(x + c, y - h / 2); p.lineTo(x + w, y - h / 2); p.lineTo(x + w, y + h / 2 - c); p.lineTo(x + w - c, y + h / 2); p.lineTo(x, y + h / 2); p.lineTo(x, y - h / 2 + c); p.closePath();
+      g.fillStyle = rgba(ui.bg, 0.86 * a * k); g.fill(p); g.fillStyle = rgba('#5fe0ff', 0.09 * a * k); g.fill(p);
+      g.save(); g.clip(p);
+      const at = x - 200 * s + (w + 400 * s) * out(seg(t, 0.3, 1.3)), shine = g.createLinearGradient(at - 130 * s, 0, at + 130 * s, 0);
+      for (const [q, b] of [[0, 0], [0.5, 0.28], [1, 0]]) shine.addColorStop(q, rgba('#5fe0ff', b * a));
+      g.fillStyle = shine; g.fillRect(x, y - h / 2, w, h); g.restore();
+      for (const [b, l] of [[0.16, 9], [0.95, 1.6]]) { g.strokeStyle = rgba('#5fe0ff', b * a * k); g.lineWidth = l; g.stroke(p); }
+      words(g, P, W() / 2, { space: 9, glow: 14, small: '#ff3f9e', room: w - 80 * s, a: seg(t, 0.2, 0.55) });
+    },
+  }),
   closing: ({ O, TAU, seg, out, inOut, rgba, W, H, text, head, size, losses }) => ({
     // the table powers down from its edges in, and those still there are the last lights on it
     tactical: {

@@ -356,10 +356,12 @@
     const el = $('plcaption');
     if (!el) return;
     const i = cur(), st = plan && plan.steps[i], ph = plan && phaseAt(i);
+    if (i === heading) document.body.classList.remove('titled');   // (over halfway there after a title: it's the new phase's now)
     const show = !!plan && plan.steps.length > 1 && !!(ph || (st && st.title));
     el.hidden = !show;
     if (!show) return;
-    el.innerHTML = (ph ? '<small>PHASE ' + ph.n + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
+    const last = ph && i > ph.at && plan.steps[i + 1] && plan.steps[i + 1].phase;   // (another opens next)
+    el.innerHTML = (ph ? '<small>PHASE ' + ph.n + (last ? ' · LAST STEP' : '') + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
       '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>' + (st.sky && Tools.skyTurn() ? '<span class="sky">' + esc(Tools.skyTurn()) + '</span>' : '');
     if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
@@ -454,12 +456,20 @@
   const HURRY = 300;   // ms: the rest of a glide, when it's told to get on with it
   let hurry = null, land = null;   // of the glide going on: quickly to its end, and there at once
   const aim = () => (heading >= 0 ? heading : cur());
-  function goStep(i, smooth) {
+  function goStep(i, smooth, said) {   // said: its phase's title has been up
     if (!plan) return;
+    if (!said) { Opening.untitle(); document.body.classList.remove('titled'); }
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
+    if (presenting && smooth && on && plan.steps[i].phase && !said) {   // a new phase: its title, and then on to it
+      const ph = phaseAt(i), was = phaseAt(i - 1);
+      heading = i; hurry = Opening.hurry;
+      document.body.classList.add('titled');   // (the old caption's put away till the new one's true)
+      Opening.title({ n: ph.n, of: plan.steps.filter((st) => st.phase).length, name: ph.name, was }, () => { if (plan && presenting && heading === i) goStep(i, true, true); });
+      return;
+    }
     let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200, rush = null;   // rush: the camera's part of a hurry
     if (presenting) {
       const v = app.state.follow ? null : viewFor(i, on), all = dur && on && !v && !plan.still ? newAt(i) : [];
@@ -479,7 +489,7 @@
         camTo(there, dur, true); rush = () => camTo(there, HURRY, true);
       } else stopCam();
     }
-    const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; document.body.classList.remove('titled'); if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     // Nuclear strikes at the step: on to just before the first goes off, then slower, for it to be seen
     const booms = on ? (app.state.rec.blasts || []).filter((b) => b.at === to) : [], first = Math.min(...booms.map((b) => b.t)) - 0.2, stop = booms.length && first > from ? first : to, slow = stop < to ? (presenting ? 2600 : 1500) : 0;
@@ -2092,6 +2102,8 @@
       app.map.doubleClickZoom.disable();   // (a click steps on)
       openUp();
     } else {
+      if (Opening.titled() && stepAt(app.state.t) !== heading) heading = -1;   // (left while a title was up)
+      Opening.untitle(); document.body.classList.remove('titled');
       Opening.stop(); app.map.doubleClickZoom.enable();
       $('plkeys').hidden = true; clearTimeout(endTimer);
       if (back) goBack(500); else stopCam();
@@ -2110,15 +2122,16 @@
     Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
     goStep(0, false); app.snapFollow();   // (the opening starts from where the camera is)
   }
-  // STEP 2 / 5, with a pip for each step, the phases' first ones taller
+  // STEP 2 / 5, with a pip for each step, a phase's together and the one it's in lit
   function counter() {
     const el = $('plcount');
     if (!el) return;
     el.hidden = !presenting;
     if (!presenting) return;
-    const i = cur(), n = plan.steps.length;
+    const i = cur(), n = plan.steps.length, runs = [];   // (each phase's steps, together)
+    plan.steps.forEach((st, j) => { if (st.phase || !j) runs.push([]); runs[runs.length - 1].push(j); });
     el.innerHTML = '<span>' + (i + 1 === n ? 'END · ' : '') + 'STEP ' + (i + 1) + ' / ' + n + '</span><i>' +
-      plan.steps.map((st, j) => '<b class="' + (j < i ? 'done' : j === i ? 'now' : '') + (st.phase ? ' ph' : '') + '"></b>').join('') + '</i>';
+      runs.map((r) => '<u' + (r.includes(i) ? ' class="on"' : '') + '>' + r.map((j) => '<b class="' + (j < i ? 'done' : j === i ? 'now' : '') + '"></b>').join('') + '</u>').join('') + '</i>';
   }
   function key(e) {
     if (!plan) return false;

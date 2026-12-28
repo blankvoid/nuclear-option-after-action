@@ -134,6 +134,18 @@ Looks.add('bdf', {
       },
     },
   }),
+  phase: ({ out, seg, rgba, W, emblem, words }) => ({
+    // BDF: an order's heading, wiped across: two rules, the arms, and the words from the left
+    bdf(g, t, P) {
+      const w = W(), { y, h, s, k, a, ui } = P, x = Math.max(24 * s, w * 0.5 - 470 * s);
+      g.beginPath(); g.rect(0, y - h, w * k, h * 2); g.clip();
+      g.fillStyle = rgba(ui.bg, 0.9 * a); g.fillRect(0, y - h / 2, w, h);
+      g.fillStyle = rgba(ui.ui, 0.7 * a); g.fillRect(0, y - h / 2, w, 1.5); g.fillRect(0, y + h / 2 - 1.5, w, 1.5);
+      g.fillStyle = rgba(P.look.selected, a); g.fillRect(x, y - h / 2 - 2, 120 * s, 4);
+      emblem(g, 'boscali', x + 62 * s, y, 62 * s, ui.hi, out(seg(t, 0.15, 0.9)), a);
+      words(g, P, x + 150 * s, { align: 'left', space: 5, room: w - x - 170 * s });
+    },
+  }),
   closing: ({ O, seg, rgba, W, H, text, emblem, mono, head, size, table }) => ({
     // the BDF's own return: the figures, a line of remarks, and filed
     bdf: {

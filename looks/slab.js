@@ -143,6 +143,19 @@ Looks.add('slab', {
       },
     },
   }),
+  phase: ({ seg, out, rgba, W, words }) => ({
+    // SLAB: no box, only the dark drawn in and a rule running out under the words, hot at its end
+    slab(g, t, P) {
+      const w = W(), { y, h, s, a, k, ui } = P, x = Math.max(24 * s, w * 0.5 - 520 * s), dark = g.createLinearGradient(0, y - h, 0, y + h), e = out(seg(t, 0.1, 1.1));
+      for (const [p, b] of [[0, 0], [0.32, 0.86], [0.68, 0.86], [1, 0]]) dark.addColorStop(p, rgba(ui.bg, b * a * k));
+      g.fillStyle = dark; g.fillRect(0, y - h, w, h * 2);
+      const end = x + (w - 2 * x) * e, low = y + 64 * s, rule = g.createLinearGradient(x, 0, Math.max(end, x + 1), 0);
+      rule.addColorStop(0, rgba(ui.ui, 0.25 * a)); rule.addColorStop(0.7, rgba(ui.ui, 0.7 * a)); rule.addColorStop(1, rgba('#ff8a3c', a));
+      g.fillStyle = rule; g.fillRect(x, low, end - x, 2 * s);
+      for (const [r, b] of [[13, 0.2], [6, 0.5], [2.6, 1]]) { g.fillStyle = rgba(r < 3 ? '#fff1d8' : '#ff8a3c', b * a); g.beginPath(); g.arc(end, low + s, r * s, 0, 7); g.fill(); }
+      words(g, P, x + 16 * s * (1 - k), { align: 'left', space: 6, small: '#ff8a3c', room: w - 2 * x, a: k });
+    },
+  }),
   closing: ({ O, seg, out, over_, rgba, W, H, text, head, size, losses }) => ({
     // each side's losses, stood up out of the ground as a block of it: the higher, the more
     slab: {

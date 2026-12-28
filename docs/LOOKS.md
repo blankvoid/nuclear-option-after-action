@@ -61,7 +61,7 @@ The fields, and who draws what they name:
 | `group`, `faction`, `badge`, `kicker`, `ground` | for a look that belongs to one of the game's sides | |
 | `play` | Carcosa only: it changes as the recording plays (and `dark`, once the page behind everything has gone: `body.overdark`), and isn't quite the same once a recording has been watched to its end: it opens in the dark, with a bill (`localStorage['aar.carcosa.nights']`: remove it for a first night again) | the first part of `looks/carcosa.js` |
 
-And one that goes by the look's own key: its **opening**, run by [opening.js](../opening.js), for when a briefing is presented. Without one it's a plain fade.
+Two go by the look's own key. One is `phase`, the title a briefing has as a new phase begins: `(g, t, P)`, a function over the map (`P` is described in [opening.js](../opening.js)). It must say what has ended as well as what's next, which `words(g, P, x, …)` does, and shrinks a long name to fit. The other is its **opening**, run by [opening.js](../opening.js), for when a briefing is presented. Without one it's a plain fade.
 
 ### How each drawing is asked for
 

@@ -220,7 +220,11 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #plcount span { display: block; font: 600 13px var(--head); letter-spacing: .3em; color: var(--ui-hi); }
 #plcount i { display: flex; gap: 4px; justify-content: flex-end; margin-top: 7px; align-items: flex-end; }
 #plcount i b { width: 14px; height: 3px; background: var(--dim); opacity: .6; }
-#plcount i b.ph { height: 7px; }
+#plcount u { display: flex; gap: 4px; text-decoration: none; padding-bottom: 4px; border-bottom: 1px solid transparent; }
+#plcount u + u { margin-left: 10px; }
+#plcount u.on { border-color: var(--sel); }
+#plcount u.on b { opacity: 1; }
+body.titled #plcaption { visibility: hidden; }
 #plcount i b.done { background: var(--ui); opacity: .9; }
 #plcount i b.now { background: var(--sel); opacity: 1; }
 #plkeys { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; font: 12px var(--font); letter-spacing: .14em; color: var(--ui); background: var(--panel); border: 1px solid var(--line); pointer-events: none; transition: opacity 1s; }

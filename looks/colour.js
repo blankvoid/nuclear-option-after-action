@@ -167,6 +167,16 @@ Looks.add('colour', {
       },
     },
   }),
+  phase: ({ out, seg, over_, rgba, W, text, words }) => ({
+    // COLOUR: a clean white panel slid up, its number on a disc
+    colour(g, t, P) {
+      const { s, h, a, k, ui } = P, w = Math.min(W() * 0.92, 900 * s), x = (W() - w) / 2, y = P.y + 40 * s * (1 - k), r = 46 * s, col = '#1f6bff', d = Math.max(0, over_(seg(t, 0.15, 0.6)));
+      g.save(); g.globalAlpha = a * k; g.shadowColor = 'rgba(10, 21, 32, .35)'; g.shadowBlur = 34 * s; g.shadowOffsetY = 10 * s; g.fillStyle = 'rgba(250, 252, 254, .97)'; g.beginPath(); g.roundRect(x, y - h / 2, w, h, 16 * s); g.fill(); g.restore();
+      g.fillStyle = rgba(col, a); g.beginPath(); g.arc(x + 82 * s, y, r * d, 0, 7); g.fill();
+      text(g, String(P.n), x + 82 * s, y + 3 * s, { font: '700 ' + 54 * s * Math.max(0.01, d) + 'px ' + ui.head, col: '#ffffff', align: 'center', a: a * seg(t, 0.2, 0.5) });
+      words(g, Object.assign({}, P, { y }), x + 158 * s, { align: 'left', space: 2, small: col, room: w - 190 * s, a: out(seg(t, 0.15, 0.55)) });
+    },
+  }),
   closing: ({ O, TAU, seg, out, inOut, W, H, text, head, size, losses }) => ({
     // the day ends: the sun goes down over the map, with the figures against the sky
     colour: {

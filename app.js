@@ -2029,7 +2029,7 @@
       g.save(); g.filter = 'blur(' + (5 * W / innerWidth) + 'px) brightness(1.6)'; g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, look.fx.bloom);
       g.drawImage(bcv, 0, 0, W, H); g.restore();
     }
-    if (Opening.canvas() && !Opening.live()) { g.drawImage(Opening.canvas(), 0, 0, W, H); return; }   // (a briefing opening: its titles come after)
+    if (Opening.on() && !Opening.live()) { g.drawImage(Opening.canvas(), 0, 0, W, H); return; }   // (a briefing opening: its titles come after)
     // the title and captions, word by word where the page has them
     g.save(); g.scale(W / innerWidth, H / innerHeight);
     g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.dark ? look.ui.hi : look.ui.bg; g.shadowBlur = 8;
@@ -2038,6 +2038,7 @@
       const n = el.firstChild;
       if (!n || n.nodeType !== 3 || !el.getClientRects().length) continue;
       const s = getComputedStyle(el);
+      if (s.visibility === 'hidden') continue;
       g.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; g.fillStyle = s.color;
       if ('letterSpacing' in g) g.letterSpacing = s.letterSpacing === 'normal' ? '0px' : s.letterSpacing;
       for (const m of n.data.matchAll(/\S+/g)) {
@@ -2047,7 +2048,7 @@
       }
     }
     g.restore();
-    if (Opening.canvas()) g.drawImage(Opening.canvas(), 0, 0, W, H);   // (a replay closing: over it all)
+    if (Opening.canvas()) g.drawImage(Opening.canvas(), 0, 0, W, H);   // (a replay closing, or a phase's title: over it all)
   }
   function download(blob, ext) {
     const a = document.createElement('a');
@@ -2557,7 +2558,7 @@
     drawnCam = camKey(); drawnT = state.t;
     timed('ground', drawGround);
     timed('draw', draw);
-    if (Opening.on()) timed('opening', Opening.over);
+    if (Opening.on()) timed('opening', Opening.over); else Opening.drawTitle();
   }
   // In MapLibre's own frame, whenever its camera is somewhere we haven't drawn, or the
   // recording has played on: the picture and everything over it move together. (Between
@@ -2575,7 +2576,7 @@
   const lift = () => (map.getCenterElevation ? map.getCenterElevation() : 0);   // (the camera's height, which camKey leaves out)
   for (const e of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'keyup', 'click', 'input', 'change', 'resize', 'drop', 'focus']) addEventListener(e, () => { awake = performance.now() + 500; }, { capture: true, passive: true });
   function still(now) {
-    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && (!Opening.on() || Opening.waiting()) && !Opening.arriving() && mapCam === drawnCam && lift() === drawnLift;
+    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && (!Opening.on() || Opening.waiting()) && !Opening.arriving() && !Opening.titled() && mapCam === drawnCam && lift() === drawnLift;
   }
   // Played to its end, a replay closes in the look's own way (opening.js), with what each side
   // lost. Not if you'd only just gone there to look at something; CARCOSA has an end of its own

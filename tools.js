@@ -854,6 +854,7 @@
     ctx.globalAlpha = a;
   }
   function drawMission(env) {
+    plates = [];   // (the last mission's too)
     if (!mission) return;
     const { ctx, P, t } = env;
     ctx.save();
@@ -892,7 +893,7 @@
     if (b.off || (b.faction === was.faction && !was.off)) return;
     const side = FACTION_SIDE[b.faction], p = env.P(b.lon, b.lat, gz(env, b.lon, b.lat));
     if (!p[2] || p[0] < 0 || p[1] < 0 || p[0] > innerWidth || p[1] > innerHeight) return;
-    plates.push({ n: '→', text: (b.name + (b.faction === was.faction ? ' · OPENS' : side ? ' · TO ' + (Emblems.short(Emblems.ofSide(side)) || b.faction) : ' · NOBODY\'S')).toUpperCase(), count: '', col: factionColour(b.faction), x: p[0], y: p[1] - 4 * env.big, met: false, others: [] });
+    plates.push({ n: '→', text: (b.name + (b.faction === was.faction ? ' · OPENS' : side ? ' · TO ' + (Emblems.short(Emblems.ofSide(side)) || b.faction) : ' · NOBODY\'S')).toUpperCase(), count: '', col: factionColour(b.faction), x: p[0], y: p[1] - 4 * env.big, met: false, others: [], was: wasOf(base).plate });
   }
   // whose a base is now: whoever has what changes hands in it, else whose the mission made it
   function ownerOf(s) { const b = bases.find((x) => x.name === s.base); return b ? (b.held ? b.held.side : sideOfFaction(b.faction)) : ''; }
@@ -921,10 +922,37 @@
     const s = stepNow(), id = s && s.cur > 0 && s.ids[s.cur];
     if (!id) return;
     const spots = rec.objects.filter((o) => o.planTok && o.planTok.seen === id && (!rec.friendly || o.side !== rec.friendly)).map((o) => ({ o }));
-    if (spots.length) drawTargets(env, { n: '!', text: 'REVEALED', col: inkOf(env), type: '', spots });
+    if (spots.length) drawTargets(env, { n: '!', text: 'REVEALED', col: inkOf(env), type: '', spots, key: REVEALS });
+  }
+  // Which targets share a bracket, which has the plate and which a number is worked out anew
+  // each frame, and as the camera moves two at the very edge of crowding would go together
+  // and apart, frame after frame, the plate jumping between them. So each keeps to what it
+  // was till it's clearly otherwise. was: what's remembered of an objective, by what it's of
+  const kept = new WeakMap(), REVEALS = {};
+  const wasOf = (k) => { if (!kept.has(k)) kept.set(k, { under: new Map(), main: null, numbered: new Set(), plate: {} }); return kept.get(k); };
+  // seen: [{ x, y, k (whose it is), gone }], those still there first -> the ones with a bracket
+  function crowd(seen, d, was) {
+    const marks = [], under = new Map();
+    for (const q of seen) {
+      const m = marks.find((m) => { const by = was.under.get(q.k) === m.k ? d * 1.5 : d; return Math.abs(m.x - q.x) < by && Math.abs(m.y - q.y) < by; });
+      if (m) under.set(q.k, m.k); else marks.push(q);
+    }
+    was.under = under;
+    return marks;
+  }
+  // of those: the one the plate goes by, nearest the middle, and then the others with numbers
+  function plated(of, d, far, was) {
+    const mx = of.reduce((n, m) => n + m.x, 0) / of.length, my = of.reduce((n, m) => n + m.y, 0) / of.length, off = (m) => Math.hypot(m.x - mx, m.y - my);
+    let main = of.reduce((a, m) => (off(m) < off(a) ? m : a));
+    const held = was.under.get(was.main) || was.main, last = of.find((m) => m.k === held);   // (or the one it's gone in with)
+    if (last && off(last) < off(main) * 1.5 + d * 3) main = last;
+    const by = [main];
+    for (const m of of) if (by.every((o) => Math.hypot(o.x - m.x, o.y - m.y) > (was.numbered.has(m.k) ? far * 0.8 : far))) by.push(m);
+    was.main = main.k; was.numbered = new Set(by.slice(1).map((m) => m.k));
+    return by;
   }
   function drawTargets(env, ob) {
-    const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [];
+    const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [], was = wasOf(ob.key || ob);
     let units = 0, lost = 0;
     const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';
     const spots = ob.spots.filter((s) => ob.n || underWay(s));   // (n: not an objective, see drawReveals)
@@ -937,11 +965,10 @@
       if (!p[2]) continue;
       if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.8 * big; ctx.setLineDash([6, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
       if (p[0] < -d || p[1] < -d || p[0] > innerWidth + d || p[1] > innerHeight + d) continue;
-      seen.push({ x: p[0], y: p[1], p, gone });
+      seen.push({ x: p[0], y: p[1], p, gone, k: s.o || s });
     }
     seen.sort((a, b) => a.gone - b.gone);   // (those still there first)
-    const marks = [];
-    for (const q of seen) if (!marks.some((m) => Math.abs(m.x - q.x) < d && Math.abs(m.y - q.y) < d)) marks.push(q);
+    const marks = crowd(seen, d, was);
     for (const { x, y, p, gone } of marks) {
       ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.globalAlpha = gone ? 0.4 : 1;
       markOf(env.look).corners(ctx, { x, y, d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
@@ -951,27 +978,28 @@
     if (!marks.length) return;
     // the plate goes by the target nearest the middle of those left, the rest have numbers
     const left = marks.filter((m) => !m.gone), of = left.length ? left : marks;
-    const mx = of.reduce((n, m) => n + m.x, 0) / of.length, my = of.reduce((n, m) => n + m.y, 0) / of.length;
-    const main = of.reduce((a, m) => (Math.hypot(m.x - mx, m.y - my) < Math.hypot(a.x - mx, a.y - my) ? m : a));
-    const by = [main], far = 90 * big;
-    for (const m of of) if (by.every((o) => Math.hypot(o.x - m.x, o.y - m.y) > far)) by.push(m);
+    const by = plated(of, d, 90 * big, was), main = by[0];
     const counted = (ob.type === 'DestroyUnits' || mine) && units && replay;
-    plates.push({ n: ob.n || String(numberOf(ob)), text: ob.text || say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]) });
+    plates.push({ n: ob.n || String(numberOf(ob)), text: ob.text || say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]), was: was.plate });
   }
   // Each is moved up clear of the ones before it, with a line down to its target; where
-  // there's no room for the words, it's the number alone, as it is from far out
+  // there's no room for the words, it's the number alone, as it is from far out. One goes
+  // back down (or has its words again) only with room to spare, so it doesn't hop about
   function drawPlates(env) {
     if (!plates.length) return;
     const { ctx, big } = env, high = 18 * big, pad = 6 * big, near = env.map.getZoom() >= 8.5, put = [], how = markOf(env.look), ui = env.look.ui, ink = (k, col) => (k === 'col' ? col : k === 'hi' ? ui.hi : ui.bg);
     ctx.save();
     ctx.font = env.type || env.look.label; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const clash = (x, y, w) => put.some((r) => x < r.x + r.w + 3 && r.x < x + w + 3 && Math.abs(r.y - y) < high + 3);
-    const plate = (q, x0, y0, words, tries) => {
+    const clash = (x, y, w, by) => put.some((r) => x < r.x + r.w + by && r.x < x + w + by && Math.abs(r.y - y) < high + by);
+    const plate = (q, x0, y0, words, tries, was = {}) => {
       const nw = Math.max(high, ctx.measureText(q.n).width + pad * 1.6), text = words ? q.text + (q.count ? '  ' + q.count : '') : '', w = nw + (text ? ctx.measureText(text).width + pad * 2 : 0);
       const x = Math.max(4, Math.min(innerWidth - w - 4, how.hang ? x0 : x0 - w / 2));   // (all of it on the screen)
-      let y = y0 - high - 6 * big, n = 0;
-      while (n < tries && clash(x, y, w)) { y -= high + 4; n++; }
-      if (clash(x, y, w)) return false;
+      const at = (n) => y0 - high - 6 * big - n * (high + 4), up = was.words === words ? was.n : words && was.words === false ? tries + 1 : -1;   // (up: how far it was)
+      let n = 0;
+      while (n <= tries && clash(x, at(n), w, n < up ? 10 : n === up ? 0 : 3)) n++;
+      if (n > tries) return false;
+      const y = at(n);
+      was.n = n; was.words = words;
       put.push({ x, y, w });
       ctx.globalAlpha = q.met ? 0.5 : 1; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
       ctx.beginPath(); ctx.moveTo(x0, y + high); ctx.lineTo(x0, y0); ctx.stroke();
@@ -980,7 +1008,7 @@
       if (text) { ctx.fillStyle = ink(how.words || 'col', q.col); ctx.textAlign = 'left'; ctx.fillText(text, x + nw + pad, y + high / 2 + 1); }
       return true;
     };
-    for (const q of plates) if (!(near && plate(q, q.x, q.y, true, 5))) plate(q, q.x, q.y, false, 3);
+    for (const q of plates) if (!(near && plate(q, q.x, q.y, true, 5, q.was))) plate(q, q.x, q.y, false, 3, q.was);
     for (const q of plates) for (const [x, y] of q.others) plate(q, x, y, false, 0);
     ctx.restore();
   }
