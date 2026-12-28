@@ -5,7 +5,8 @@
  *
  * On a tilted look a cloud can be solid: it stands at the mission's height, over its shadow,
  * with its rain falling to the ground. It's made once for the way the map's turned, then
- * stamped, so only turning the map costs more.
+ * stamped, so only turning the map costs more. The amount sets how many big ones there are,
+ * and each brings the smaller ones round it.
  *
  * A flat look is a chart, and doesn't make up where the clouds are: it marks the ground as
  * high as they are (mark), which is so, and the map's key has the rest.
@@ -93,6 +94,17 @@
   // Where they are: scattered evenly, the same each time
   const FIELD = Array.from({ length: MOST }, (_, i) => ({ u: (i * 0.754877 + 0.21) % 1, v: (i * 0.56984 + 0.4) % 1, r: 5200 + ((i * 7919) % 100) * 46, kind: i % KINDS }));
 
+  // Round a solid look's big ones, medium and small ones of their own: each big one has a few
+  // or none, off to one side of it, so they gather and leave gaps. (off, on: how far from it
+  // and which way, for its size; lone medium ones, far from any, are only further off)
+  const SMALLER = FIELD.flatMap((f, i) => {
+    const rnd = dice(i * 389 + 53), way = rnd() * Math.PI * 2, l = [], add = (size, off, spread) => { const a = way + (rnd() - 0.5) * spread; l.push({ of: i, size, kind: (size === 1 ? 4 : 6) + Math.floor(rnd() * 2), x: Math.cos(a) * off * 1.15, y: Math.sin(a) * off * 0.85 }); };
+    for (let k = [1, 2, 0, 1, 1, 2][i % 6]; k--;) add(1, (k ? 2.6 : 1.45) + rnd() * 0.5, 1.6);
+    for (let k = [2, 4, 1, 3, 0][i % 5]; k--;) add(2, 1.15 + rnd() * 1.5, 2.4);
+    return l;
+  });
+  const SPAN = [1, 0.64, 0.38], sizeOf = (kind) => (kind < 4 ? 0 : kind < 6 ? 1 : 2);   // how wide each size's picture is, for a big one's
+
   // Each kind is drawn once for a look, and stamped
   let stamps = null, key = '', views = null, turned = '';
   function puffsOf(kind) {
@@ -100,9 +112,42 @@
     for (let i = 0; i < 6; i++) { const a = (i + rnd() * 0.7) / 6 * Math.PI * 2, d = 30 + rnd() * 20; puffs.push([Math.cos(a) * d * 1.25, Math.sin(a) * d * 0.8, 24 + rnd() * 16]); }
     return { puffs, rnd };
   }
+  // A solid one's, big, medium and small, so there's somewhere for the eye to go: one mass off
+  // the middle with a crown on it, lobes much smaller running off to one side, and little ones
+  // tucked in where those meet. Each is [x, y, r, z, size]: z how far up its middle is, and
+  // size 0 for the big, 1 the medium, 2 the small. (A look whose drawing gives it
+  // shape enough, as flat planes do, can have them alike: even)
+  function massOf(kind) {
+    const rnd = dice(kind * 613 + 97), way = (kind % 2) * Math.PI + (rnd() - 0.5) * 1.3, co = Math.cos(way), si = Math.sin(way), out = [], between = (a, b) => a + (b - a) * rnd();
+    // (along: the way it trails, roughly east or west, so it lies across the map as you first see it)
+    const put = (size, along, side, r, z = 0) => out.push([along * co - side * si, along * si + side * co, r, z, size]);
+    const lean = rnd() < 0.5 ? 1 : -1;
+    put(0, -32, 0, between(48, 53));
+    put(0, -30 + between(-8, 8), lean * between(2, 10), between(29, 33), between(27, 33));   // the crown
+    put(1, between(20, 26), lean * between(10, 16), between(33, 37), 4);
+    put(1, between(54, 60), lean * between(-4, 4), between(22, 26));
+    put(1, between(-14, -4), -lean * between(38, 44), between(24, 28));
+    for (const [a, s, r, z] of [[0, 30, 14, 26], [-70, 30, 15, 10], [44, 34, 13, 6], [40, -20, 15, 6], [80, 8, 11, 0], [22, -36, 12, 2], [-58, -40, 12, 4], [2, -2, 13, 34]]) put(2, a + between(-4, 4), lean * (s + between(-4, 4)), r * between(0.8, 1.15), z);
+    return { puffs: out, rnd };
+  }
+  // A smaller cloud isn't a big one shrunk, which would shrink its hexes or facets too: it's
+  // made of the smaller lobes alone, drawn as they are on a big one
+  function bitOf(kind) {
+    const rnd = dice(kind * 421 + 11), way = (kind % 2) * Math.PI + (rnd() - 0.5), co = Math.cos(way), si = Math.sin(way), lean = rnd() < 0.5 ? 1 : -1;
+    const l = sizeOf(kind) === 1 ? [[-18, 0, 32, 0, 1], [16, 8, 23, 0, 1], [38, 2, 14, 0, 2], [-4, -24, 13, 0, 2], [-44, 12, 11, 0, 2]] : [[-9, 0, 17, 0, 2], [10, 4, 12, 0, 2], [23, 0, 7, 0, 2]];
+    return { rnd, puffs: l.map(([a, s, r, z, size]) => { const x = a + (rnd() - 0.5) * 5, y = lean * (s + (rnd() - 0.5) * 5); return [x * co - y * si, x * si + y * co, r * (0.9 + rnd() * 0.2), z, size]; }) };
+  }
+  const shapeOf = (style, kind) => (sizeOf(kind) ? bitOf(kind) : style.even ? puffsOf(kind) : massOf(kind));
   function sheet(w, h, k) {   // a canvas with 0, 0 in its middle, k pixels to a unit
     const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
     const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, cv.width / 2, cv.height / 2);
+    return [cv, c];
+  }
+  // One for the way the map's turned: as it turns, the last way's are wiped and used again
+  const spare = [];
+  function viewSheet(half, k) {
+    const w = Math.round(half * 2 * k), i = spare.findIndex((cv) => cv.width === w); if (i < 0) return sheet(half * 2, half * 2, k);
+    const cv = spare.splice(i, 1)[0], c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.setTransform(k, 0, 0, k, w / 2, w / 2);
     return [cv, c];
   }
   // what a look draws one with: S
@@ -133,39 +178,39 @@
 
   // A solid cloud: domes on a flat base, cut across into slices (a look's slice draws each, h
   // from 0 at the base to 1), or whatever its solid draws in the round
-  const cut = (puffs, h) => puffs.map(([x, y, r]) => [x, y, r * Math.sqrt(Math.max(0, 1 - (h / r) ** 2))]).filter((p) => p[2] > 1);
+  const cut = (puffs, h) => puffs.map(([x, y, r, z = 0, size]) => [x, y, r * Math.sqrt(Math.max(0, 1 - ((h - z) / r) ** 2)), size, (h - z) / r]).filter((p) => p[2] > 1);
   function slices(look, style, kind, rain) {
     const id = kind + (rain ? 'r' : ''); let l = stamps.get(id);
     if (l) return l;
-    const { puffs } = puffsOf(kind), top = Math.max(...puffs.map((p) => p[2])) * 0.94;
+    const { puffs } = shapeOf(style, kind), wide = R * 2.2 * SPAN[sizeOf(kind)], top = Math.max(...puffs.map((p) => p[2] + (p[3] || 0))) * 0.96;
     l = [];
     for (let i = 0; i < style.layers; i++) {
-      const k = i / (style.layers - 1), at = cut(puffs, k * top), [cv, c] = sheet(R * 2.2, R * 2.2, 1.6);
+      const k = i / (style.layers - 1), at = cut(puffs, k * top), [cv, c] = sheet(wide, wide, 1.6);
       style.slice(c, pens(look, at, dice(kind * 131 + i * 17 + 5), rain, cv, { h: k }));
-      l.push({ cv, up: k * top * TALL });
+      l.push({ cv, wide, up: k * top * TALL });
     }
     stamps.set(id, l); return l;
   }
   function solid(look, style, kind, rain, b, pitch) {
     const id = kind + (rain ? 'r' : ''); let cv = views.get(id), c;
     if (cv) return cv;
-    [cv, c] = sheet(HALF * 2, HALF * 2, FINE);
+    const half = HALF * SPAN[sizeOf(kind)]; [cv, c] = viewSheet(half, FINE);
     const co = Math.cos(b), si = Math.sin(b), lie = Math.cos(pitch), up = Math.sin(pitch);
     if (style.solid) {
-      const { puffs, rnd } = puffsOf(kind);
+      const { puffs, rnd } = shapeOf(style, kind);
       // (at: a place in the cloud, on the picture; back: how far off it is)
       style.solid(c, pens(look, puffs, rnd, rain, cv, { tall: TALL, at: (x, y, h) => [x * co + y * si, (y * co - x * si) * lie - h * TALL * up], back: (x, y) => x * si - y * co }));
     } else for (const s of slices(look, style, kind, rain)) {
-      c.save(); c.transform(co, -si * lie, si, co * lie, 0, -s.up * up); c.drawImage(s.cv, -R * 1.1, -R * 1.1, R * 2.2, R * 2.2); c.restore();
+      c.save(); c.transform(co, -si * lie, si, co * lie, 0, -s.up * up); c.drawImage(s.cv, -s.wide / 2, -s.wide / 2, s.wide, s.wide); c.restore();
     }
     views.set(id, cv); return cv;
   }
   function shadow(look, style, kind, b, pitch) {
-    const id = 's' + kind; let cv = views.get(id), c, flat = stamps.get(id);
+    const id = 's' + kind, wide = R * 2.2 * SPAN[sizeOf(kind)], half = HALF * SPAN[sizeOf(kind)]; let cv = views.get(id), c, flat = stamps.get(id);
     if (cv) return cv;
-    if (!flat) { const { puffs, rnd } = puffsOf(kind); let g; [flat, g] = sheet(R * 2.2, R * 2.2, 1); style.shadow(g, pens(look, puffs, rnd, false, flat)); stamps.set(id, flat); }
-    [cv, c] = sheet(HALF * 2, HALF * 2, 1);
-    c.transform(Math.cos(b), -Math.sin(b) * Math.cos(pitch), Math.sin(b), Math.cos(b) * Math.cos(pitch), 0, 0); c.drawImage(flat, -R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
+    if (!flat) { const { puffs, rnd } = shapeOf(style, kind); let g; [flat, g] = sheet(wide, wide, 1); style.shadow(g, pens(look, puffs, rnd, false, flat)); stamps.set(id, flat); }
+    [cv, c] = viewSheet(half, 1);
+    c.transform(Math.cos(b), -Math.sin(b) * Math.cos(pitch), Math.sin(b), Math.cos(b) * Math.cos(pitch), 0, 0); c.drawImage(flat, -wide / 2, -wide / 2, wide, wide);
     views.set(id, cv); return cv;
   }
   // Rain, as a strip that joins up with itself, so it can fall
@@ -208,30 +253,31 @@
 
   function drawSolid(env, sky, o, style, n, wet, place) {
     const { ctx, P, look, E } = env, z = (sky.cloud || 0) * E, deg = env.map.getBearing(), b = deg * Math.PI / 180, view = Math.round(deg * 2) + '/' + Math.round(o.pitch * 115);
-    if (view !== turned || !views) { turned = view; views = new Map(); }
+    if (view !== turned || !views) { turned = view; if (views) spare.push(...views.values()); views = new Map(); }
     const all = [];
-    for (let i = 0; i < n; i++) {
-      const f = FIELD[i], { u, v, lon, lat, wide } = place(f), p = P(lon, lat, z);
+    const spots = FIELD.slice(0, n).map(place), SOME = SMALLER.filter((s) => s.of < n);
+    for (let i = 0; i < n + SOME.length; i++) {
+      const s = i < n ? null : SOME[i - n], at = s ? s.of : i, f = s || FIELD[i], { u, v, wide } = spots[at], lon = spots[at].lon + (s ? s.x * wide : 0), lat = spots[at].lat + (s ? s.y * wide : 0), p = P(lon, lat, z);
       if (!p[2]) continue;
       const e = P(lon + Math.cos(b) * wide, lat - Math.sin(b) * wide, z), r = Math.hypot(e[0] - p[0], e[1] - p[1]);
       const low = env.raised ? env.gh(lon, lat) * E : 0, q = low < z ? P(lon, lat, low) : null;   // (a hill can stand higher than the cloud)
       const y1 = q && q[2] ? Math.max(p[1], q[1]) : p[1];
       if (!(r > 3) || p[0] < -r * 1.2 || p[0] > innerWidth + r * 1.2 || y1 < -r || p[1] > innerHeight + r) continue;
       const a = Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 9) * Math.max(0, Math.min(1, (1300 - r) / 900)) * o.fade;
-      if (a > 0.02) all.push({ f, p, q: q && q[2] ? q : null, r, a, wet: i < wet });
+      if (a > 0.02) all.push({ f, p, q: q && q[2] ? q : null, r, a, wet: at < wet, falls: i < wet });
     }
     all.sort((x, y) => x.p[1] - y.p[1]);   // the far ones first
     if (!all.length) return;
-    const put = (ctx, cv, x, y, r) => { const w = r * HALF / R; ctx.drawImage(cv, x - w, y - w, w * 2, w * 2); };
+    const put = (ctx, cv, x, y, r, f) => { const w = r * HALF / R * SPAN[f.size || 0]; ctx.drawImage(cv, x - w, y - w, w * 2, w * 2); };
     ctx.save();
-    for (const c of all) if (c.q) { ctx.globalAlpha = c.a; put(ctx, shadow(look, style, c.f.kind, b, o.pitch), c.q[0], c.q[1], c.r); }
+    for (const c of all) if (c.q) { ctx.globalAlpha = c.a; put(ctx, shadow(look, style, c.f.kind, b, o.pitch), c.q[0], c.q[1], c.r, c.f); }
     ctx.restore();
     over(ctx, o, (ctx) => { ctx.save(); for (const c of all) {
-      if (c.wet && c.q) {
+      if (c.falls && c.q) {   // (only the big ones have rain; those round them are as dark)
         const h = Math.max(c.q[1] - c.p[1], c.r * 0.3) + c.r * 0.25 * Math.cos(o.pitch);
         ctx.globalAlpha = c.a; curtain(ctx, rainOf(look, style), (c.p[0] + c.q[0]) / 2, c.p[1], c.r * 1.7, h, Math.floor((o.since * 90 + c.f.r) % FALL));
       }
-      ctx.globalAlpha = c.a * (style.alpha || 1); put(ctx, solid(look, style, c.f.kind, c.wet, b, o.pitch), c.p[0], c.p[1], c.r);
+      ctx.globalAlpha = c.a * (style.alpha || 1); put(ctx, solid(look, style, c.f.kind, c.wet, b, o.pitch), c.p[0], c.p[1], c.r, c.f);
     } ctx.restore(); });
   }
 
@@ -239,7 +285,7 @@
     const { n, wet } = clouds(sky.weather), size = o.size;
     if (!n || !size || o.fade <= 0 || env.look.flat) return;
     const { ctx, P, look, E } = env, k = look.sky + look.ui.bg + look.ui.ui;
-    if (k !== key) { key = k; stamps = new Map(); views = null; }
+    if (k !== key) { key = k; stamps = new Map(); views = null; spare.length = 0; }
     const DEG = Wire.DEG, W = size[0] * 1.3, H = size[1] * 1.3, a = ((sky.windFrom || 0) + 180) * Math.PI / 180, far = (sky.wind || 0) * o.since;
     const dx = Math.sin(a) * far / W, dy = Math.cos(a) * far / H, z = (sky.cloud || 0) * E, lie = Math.max(0.35, Math.cos(o.pitch)), wrap = (v) => v - Math.floor(v);
     const grow = Math.max(1, Math.sqrt(size[0] * size[1]) / 81920) ** 0.85;   // (bigger on the bigger maps, or a storm there would be a few clouds)

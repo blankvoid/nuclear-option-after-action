@@ -108,7 +108,7 @@ Looks.add('pala', {
   sky: {
     // PALA: cloud cut in flat planes, lit from one side
     facets: {
-      alpha: 0.42, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.9, 130],
+      alpha: 0.42, even: true, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.9, 130],
       solid(c, S) {
         const N = 6, faces = [];
         for (const [x, y, r] of S.puffs) {

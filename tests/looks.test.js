@@ -157,9 +157,30 @@ test('the tilted looks have solid clouds, with a shadow and rain, and the flat o
     stamped = 0; go(0); assert(stamped > 60, k + ' draws clouds, shadows and rain');
     const cut = v.Sky.THIN; assert(cut > 0.5 && cut < 1);   // (thinned behind units, not gone)
     made = 0; go(10); assert.strictEqual(made, 0, k + ' makes nothing new as it plays');
-    turn = 40; go(10); assert(made > 0 && made <= 12, k + ' only redraws what it has when turned: ' + made);
+    for (turn = 40; turn < 60; turn += 5) { stamped = 0; go(10); assert(stamped > 60); }
+    assert.strictEqual(made, 0, k + ' draws over what it has when turned');
   }
   assert.strictEqual(all.filter(([, l]) => typeof skies[l.sky] === 'object').length, 5);
+});
+
+test('a solid cloud is made big, medium and small, in every look that asks for it', () => {
+  const skies = Looks.drawings('sky', {}), seen = [], v = { Looks: Object.assign({}, Looks, { drawings: () => ({ probe: { layers: 9, rain: () => ['', 1, 1], shadow() {}, slice(c, S) { seen.push(S.puffs.map((p) => [...p])); } } }) }), Wire: { DEG: 111319.49, rgba: (h, a) => h + a }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
+  const pen = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, x) => { t[k] = x; return true; } });
+  v.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) }; vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  v.Sky.draw({ ctx: pen, P: (lon, lat, z) => [400 + lon * 300, 300 - lat * 200 - z / 200, true], look: { sky: 'probe', ui: { bg: '#000000', ui: '#ffffff' } }, E: 2, raised: true, gh: () => 100, map: { getBearing: () => 0 } }, { weather: 0.5, cloud: 1500 }, { size: [81920, 81920], since: 0, pitch: 0.9, fade: 1 });
+  assert(seen.length >= 9 && seen.length % 9 === 0);
+  const had = [0, 0, 0];   // (big clouds, medium and small: a smaller one's made only of the smaller lobes)
+  for (let i = 0; i < seen.length; i += 9) {   // each cloud, by its nine cuts: the widest each of its sizes gets
+    const cuts = seen.slice(i, i + 9).flat(), size = Math.min(...cuts.map((p) => p[3])); had[size]++;
+    for (const [x, y, r] of cuts) assert(Math.hypot(x, y) + r < 110 * [1.07, 0.64, 0.38][size], 'it fits its picture');
+    if (size) continue;
+    const most = [0, 1, 2].map((n) => Math.max(...cuts.filter((p) => p[3] === n).map((p) => p[2])));
+    assert(most[0] > most[1] * 1.25 && most[1] > most[2] * 1.7, most.join());
+    for (const p of cuts) assert(p[4] >= -1 && p[4] <= 1);
+    assert(seen[i + 8].length && seen[i + 8].every((p) => p[3] !== 1), 'the big one is the tallest');
+  }
+  assert(had.every((n) => n > 1), 'and there are clouds of all three sizes: ' + had);
+  assert.deepStrictEqual(Object.keys(skies).filter((k) => skies[k].even), ['facets']);
 });
 
 test('the flat looks mark the ground as high as the cloud, traced right, each its own way', () => {

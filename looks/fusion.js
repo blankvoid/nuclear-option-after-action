@@ -112,7 +112,14 @@ Looks.add('fusion', {
       layers: 9, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.8, 140],
       slice(c, S) {
         for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.12)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-        for (let i = 0; i < 900; i++) { const x = (S.rnd() - 0.5) * 190, y = (S.rnd() - 0.5) * 190, k = S.deep(x, y); if (k > 0 && (S.h > 0.8 || S.rnd() > k * 1.6)) { c.fillStyle = S.rgba(S.ui.ui, 0.3 + 0.55 * S.h * S.rnd() + 0.2 * S.rnd()); c.fillRect(x, y, 2, 2); } }
+        // (each lobe has returns of its own: fewer and stronger from the big, a fine dust from the small)
+        for (const p of S.puffs) {
+          const [x0, y0, r, n] = p, big = [2.6, 1.9, 1.4][n], many = r * r * [0.1, 0.09, 0.2][n];
+          for (let i = 0; i < many; i++) {
+            const a = S.rnd() * 6.283, d = Math.sqrt(S.rnd()) * r, x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d, k = S.deep(x, y), rim = 1 - d / r; if (k > rim + 0.02) continue;   // (inside another)
+            if (S.h > 0.8 || S.rnd() > rim * 1.7) { c.fillStyle = S.rgba(S.ui.ui, [0.3, 0.2, 0.24][n] + 0.6 * S.h * S.rnd() + 0.2 * S.rnd()); c.fillRect(x, y, big, big); }
+          }
+        }
       },
       shadow(c, S) { for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.3, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.32)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } },
     },

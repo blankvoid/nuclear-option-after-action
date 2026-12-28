@@ -112,19 +112,24 @@ Looks.add('tactical', {
     },
   }),
   sky: {
-    // TACTICAL: slices of the lattice, one floating over another, brightest round the edge
+    // TACTICAL: slices of the lattice, one floating over another, brightest round the edge: big
+    // cells for the mass of it, and smaller for what's smaller, each where nothing bigger is
     lattice: {
-      layers: 5, alpha: 0.72, rain: (ui, rgba) => [rgba(ui.hi, 0.5), 0.8, 150],
-      cells(c, S, s, draw) {
-        for (let j = -9; j <= 9; j++) for (let i = -7; i <= 7; i++) {
-          const x = i * s * 1.732 + (j & 1 ? s * 0.866 : 0), y = j * s * 1.5, k = S.deep(x, y); if (k <= 0) continue;
-          c.beginPath(); for (let a = 0; a < 6; a++) c.lineTo(x + Math.sin(a * Math.PI / 3) * s * 0.9, y + Math.cos(a * Math.PI / 3) * s * 0.9); c.closePath(); draw(k * 44);
-        }
+      layers: 6, alpha: 0.72, rain: (ui, rgba) => [rgba(ui.hi, 0.5), 0.8, 150],
+      cells(c, S, draw) {
+        const deep = (l, x, y) => l.reduce((m, [a, b, r]) => Math.max(m, r - Math.hypot(x - a, y - b)), -99), at = S.puffs, by = [0, 1, 2].map((n) => at.filter((p) => (S.h === undefined ? p[4] : p[3]) === n));
+        [15, 9.5, 5.5].forEach((s, n) => {
+          const nx = Math.ceil(110 / (s * 1.732)), ny = Math.ceil(110 / (s * 1.5)), over = by.slice(0, n).flat();
+          for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) {
+            const x = i * s * 1.732 + (j & 1 ? s * 0.866 : 0), y = j * s * 1.5, k = deep(by[n], x, y); if (k <= 0 || deep(over, x, y) > -s * 0.35) continue;
+            c.beginPath(); for (let a = 0; a < 6; a++) c.lineTo(x + Math.sin(a * Math.PI / 3) * s * 0.9, y + Math.cos(a * Math.PI / 3) * s * 0.9); c.closePath(); draw(k < s, n);
+          }
+        });
       },
       slice(c, S) {
-        this.cells(c, S, 11, (k) => { const rim = k < 11; c.fillStyle = S.rgba(S.ui.ui, 0.05 + 0.06 * S.h); c.fill(); c.lineWidth = rim ? 1.5 : 0.8; c.strokeStyle = S.rgba(rim ? S.ui.hi : S.ui.ui, rim ? 0.5 : 0.2); c.stroke(); });
+        this.cells(c, S, (rim, n) => { c.fillStyle = S.rgba(S.ui.ui, 0.05 + 0.07 * S.h); c.fill(); c.lineWidth = rim ? [1.3, 1.1, 0.9][n] : 0.7; c.strokeStyle = S.rgba(rim ? S.ui.hi : S.ui.ui, rim ? 0.14 + 0.26 * S.h : 0.14); c.stroke(); });
       },
-      shadow(c, S) { this.cells(c, S, 11, () => { c.fillStyle = S.rgba(S.ui.bg, 0.5); c.fill(); c.lineWidth = 0.8; c.strokeStyle = S.rgba(S.ui.ui, 0.16); c.stroke(); }); },
+      shadow(c, S) { this.cells(c, S, () => { c.fillStyle = S.rgba(S.ui.bg, 0.5); c.fill(); c.lineWidth = 0.8; c.strokeStyle = S.rgba(S.ui.ui, 0.14); c.stroke(); }); },
     },
   },
   opening: ({ O, seg, out, over_, hash, rgba, W, H, veil, full, lines, ring, units }) => ({

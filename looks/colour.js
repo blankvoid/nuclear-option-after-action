@@ -106,7 +106,8 @@ Looks.add('colour', {
       layers: 9, alpha: 0.6, rain: (ui, rgba) => [rgba('#33526c', 0.55), 0.8, 150],
       slice(c, S) {
         const lit = (k) => { const a = S.rain ? [138, 153, 168] : [186, 200, 214], b = S.rain ? [232, 237, 242] : [255, 255, 255]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
-        for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.35, x, y, r), q = lit(S.h ** 0.7); g.addColorStop(0, 'rgba(' + q + ',.42)'); g.addColorStop(1, 'rgba(' + q + ',0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+        // (each lobe is lit on its own top, or they'd all run into one; the small are crisper)
+        for (const [x, y, r, n, up] of S.puffs) { const q = lit(Math.max(0, Math.min(1, 0.12 + 0.5 * S.h + 0.5 * up))), g = c.createRadialGradient(x, y, r * [0.5, 0.45, 0.35][n], x, y, r); g.addColorStop(0, 'rgba(' + q + ',.46)'); g.addColorStop(1, 'rgba(' + q + ',0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
       },
       shadow(c, S) { for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.3, x, y, r); g.addColorStop(0, S.rgba('#16283a', 0.2)); g.addColorStop(1, S.rgba('#16283a', 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } },
     },
