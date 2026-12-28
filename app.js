@@ -1920,6 +1920,18 @@
     }
   }
 
+  // Phase names that would run into one another on the timeline are down to their numbers
+  // (the last keeps its name longest; hovering gives any of them in full)
+  function fitPhases() {
+    const all = [...$('ticks').querySelectorAll('i.phase b')];
+    for (const b of all) b.textContent = b.dataset.name;
+    let edge = Infinity;
+    for (const b of all.reverse()) {
+      if (b.getBoundingClientRect().right > edge - 6) b.textContent = b.dataset.n;
+      edge = Math.min(b.getBoundingClientRect().left, b.parentNode.getBoundingClientRect().left);
+    }
+  }
+  window.addEventListener('resize', fitPhases);
   function buildTicks() {
     const el = $('ticks'); el.innerHTML = ''; tickEls = [];
     const rec = state.rec, len = rec.end - rec.start || 1;
@@ -1929,9 +1941,10 @@
       i.className = st.phase ? 'step phase' : 'step'; i.style.left = ((st.t - rec.start) / len * 100) + '%';
       i.title = (st.phase ? 'PHASE ' + st.phase.n + ': ' + st.phase.name + ' · ' : '') + 'STEP ' + (n + 1) + (st.title ? '  ' + st.title : '');
       // a phase's start is named over the timeline (to its left near the end, clear of the buttons)
-      if (st.phase) { if ((st.t - rec.start) / len > 0.75) i.classList.add('end'); const b = document.createElement('b'); b.textContent = st.phase.n + ' · ' + st.phase.name.toUpperCase(); i.appendChild(b); }
+      if (st.phase) { if ((st.t - rec.start) / len > 0.75) i.classList.add('end'); const b = document.createElement('b'); b.dataset.n = st.phase.n; b.dataset.name = st.phase.n + ' · ' + st.phase.name.toUpperCase(); i.appendChild(b); }
       el.appendChild(i);
     }
+    fitPhases();
     for (const k of rec.kills) {
       const i = document.createElement('i');
       i.style.left = ((k.t - rec.start) / len * 100) + '%';

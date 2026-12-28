@@ -21,7 +21,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 11;                // bump to rebuild everyone's cache when the recipe changes: what a mission gives, too
+  const VERSION = 13;                // bump to rebuild everyone's cache when the recipe changes: what a mission gives, too
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -438,6 +438,8 @@
     // deadline: taken as met (one that leads nowhere is only put away, as in a cutscene)
     const leads = (o) => does(o).some((x) => /^(StartObjective|SpawnUnit|EndGame)$/.test(x.type));
     const deadline = (o) => ends(o) || does(o).some((x) => x.type === 'StopOrCompleteObjective' && !x.complete && x.who.some((n) => run.has(n) && ours(objs.get(n)) && leads(objs.get(n))));
+    // ...and so is one that an aim of ours under way calls off: it's what comes of being late
+    const late = (o) => o.Type === 'WaitSeconds' && [...run.keys()].some((k) => { const a = objs.get(k); return ours(a) && ready(a) && does(a).some((x) => x.type === 'StopOrCompleteObjective' && !x.complete && x.who.includes(o.UniqueName)); });
     // its targets are there to be met, and aren't our own (losing those isn't the aim)
     const ready = (o) => { const t = arr(o.targetUnits).filter((n) => units.has(n)); return !t.some((n) => away.has(n)) && !(side && t.length && t.every((n) => units.get(n).faction === side)); };
     let clock = 0, fresh = { aims: [], on: [], off: [], by: '' };
@@ -485,8 +487,10 @@
     // something off; else, with no timer left to run, the one that ends it
     const next = (waiting) => {
       const all = [...run.keys()].map((id) => objs.get(id)).filter((o) => !QUIET.has(o.Type) && ready(o)), theirs = (o) => side && o.Faction && o.Faction !== 'None' && o.Faction !== side;
+      // (somewhere to get to is got to before what's to be destroyed: a waypoint shown often has a hidden one with it, and that's what starts the next aim)
+      const triggers = all.filter((o) => !ours(o) && !theirs(o) && !ends(o) && !deadline(o) && does(o).some((x) => x.type === 'StartObjective' || x.type === 'SpawnUnit'));
       return all.find((o) => ours(o) && !ends(o)) ||
-        all.find((o) => !ours(o) && !theirs(o) && !ends(o) && !deadline(o) && does(o).some((x) => x.type === 'StartObjective' || x.type === 'SpawnUnit')) ||
+        triggers.find((o) => o.Type === 'ReachWaypoints') || triggers[0] ||
         (!waiting && all.find((o) => ours(o) && ends(o))) || null;
     };
     const name = (o) => String(o.DisplayName || o.UniqueName || '').replace(/_/g, ' ').trim();
@@ -496,7 +500,7 @@
       if (a.length) return a[0] + (a.length > 1 ? ' +' + (a.length - 1) : '');
       if (!f.on.length) return f.handed && f.handed.length ? f.handed[0] + ' changes hands' : '';
       // (names are often the editor's shorthand, "TaraSpawnDelay": not for reading)
-      const code = (v) => !v || /[a-z][A-Z]|_|^[a-z]/.test(v);
+      const code = (v) => !v || /[a-z][A-Z]|_|^[a-z]/.test(v) || /^(briefing|wait|delay)\b/i.test(v);   // (nor is "Briefing 9", a message's, who's arriving)
       const by = f.by.replace(/\b(spawn(ed|s)?|message|trigger|timer)\b:?/gi, '').replace(/^[\s:]+|[\s:]+$/g, '');
       const b = base(f.on[0]).trim();
       return !code(by) ? 'Arriving: ' + by : !code(b) && !b.startsWith(units.get(f.on[0]).type.replace(/_/g, ' ')) ? 'Arriving: ' + b : 'Reinforcements arrive';
@@ -534,7 +538,7 @@
       if (due === Infinity && !aim) break;
       if (due <= at) {
         clock = Math.max(clock, due);
-        if (deadline(objs.get(id))) run.delete(id); else finish(id);
+        if (deadline(objs.get(id)) || late(objs.get(id))) run.delete(id); else finish(id);
       } else {
         clock = met = Math.max(clock, at); cut = true;
         // what it was to destroy is gone (where it's all of them, and the plan is for one side)

@@ -268,7 +268,7 @@ test("what's kept of a mission doesn't change without a new VERSION", () => {
   const m = readMission(M), keys = (o) => Object.keys(o).sort().join(' ');
   const version = +/const VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'))[1];
   assert.deepStrictEqual([version, keys(m), keys(m.phases[0]), keys(m.phases[2]), keys(m.bases[0]), keys(m.objectives[1])], [
-    11,
+    13,
     'bases custom description env factions map messages mode name objectives phases routes side start',
     'aims holds off on seen sky title',
     'aims holds maybe off on seen sky title',
@@ -287,6 +287,40 @@ test("a mission's phases become a plan's steps, with units there from when they 
   assert.equal(p.side, 'Boscali');
   const [ours, late, radar, tank] = p.tokens;
   assert.deepStrictEqual([ours.from, late.from, radar.until, tank.from], [undefined, p.steps[2].id, p.steps[0].id, p.steps[1].id]);
+});
+
+test('a hidden waypoint is got to before anything hidden is destroyed', () => {
+  const M = scripted(), o = (Type, UniqueName, out, more) => Object.assign({ Type, UniqueName, DisplayName: UniqueName, Faction: 'Boscali', Hidden: true, Outcomes: [out] }, more);
+  M.objectives = [M.objectives[0], o('DestroyUnits', 'Startle', 'tanks', { targetUnits: ['Radar 1'] }), o('ReachWaypoints', 'Way', 'aim', { waypoints: [] }), o('DestroyUnits', 'Destroy Radar', 'end', { Hidden: false, targetUnits: ['Radar 1'] })];
+  M.outcomes[0].objectivesToStart = ['Startle', 'Way'];
+  M.outcomes.push({ Type: 'StartObjective', UniqueName: 'aim', objectivesToStart: ['Destroy Radar'] });
+  assert.deepStrictEqual(readMission(M).phases.map((p) => p.title).slice(0, 2), ['Start', 'Destroy Radar']);
+});
+
+test("what a timer brings is left to the end where one of our aims calls it off", () => {
+  const M = scripted();
+  M.objectives.push({ Type: 'WaitSeconds', UniqueName: 'Briefing 9', DisplayName: 'Briefing 9', Faction: 'Primeva', seconds: 100, Outcomes: ['late'] });
+  M.outcomes[0].objectivesToStart.push('Briefing 9');
+  assert.deepStrictEqual(readMission(M).phases.map((p) => p.title), ['Destroy Radar', 'Arriving: Late', 'Stop Tanks']);   // (and a message's name isn't who arrives)
+  M.objectives[1].Outcomes.push('in time');
+  M.outcomes.push({ Type: 'StopOrCompleteObjective', UniqueName: 'in time', objectivesToStart: ['Briefing 9'] });
+  const p = readMission(M).phases;
+  assert.deepStrictEqual([p.map((x) => x.title), p[2].on], [['Destroy Radar', 'Stop Tanks', 'May also arrive'], ['Late']]);
+});
+
+test('the longer campaign missions open with their phases named, if all are there and in order', async () => {
+  const open = async (name, ids) => {
+    const w = page(), m = Object.assign(readMission(scripted()), { name }); await wait(5);
+    m.phases = ids.map((id) => ({ title: id, aims: [id], on: [], off: [], holds: {}, seen: [], sky: null }));
+    w.Game.addMission = () => m;
+    await w.Plan.importFile({ name: name + '.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+    w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);
+    return onFile(w, name).steps.map((s) => s.phase || '');
+  };
+  assert.deepStrictEqual(await open('08. Infiltration', ['Waypoint', 'Waypoint_1', 'Destroy FARP', 'Return to Base']), ['Ingress', '', 'Strike', 'Egress']);
+  assert.deepStrictEqual(await open('08. Infiltration', ['Waypoint', 'Return to Base', 'Destroy FARP']), ['', '', '']);
+  assert.deepStrictEqual(await open('08. Infiltration', ['Waypoint', 'Destroy FARP']), ['', '']);
+  assert.deepStrictEqual(await open('Radar Raid', ['Waypoint', 'Destroy FARP', 'Return to Base']), ['', '', '']);
 });
 
 test('the demos a website lists are the ones in plans/demos', () => {

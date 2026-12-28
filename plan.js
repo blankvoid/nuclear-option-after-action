@@ -747,6 +747,23 @@
     if (side) p.side = side;   // briefed for the mission's side from the start (FOR changes it)
     return p;
   }
+  // The campaign's longer missions open with phases named, as their briefings tell them: the
+  // first from the start, each of the others from the step where its objective (by its id in
+  // the mission's file) comes up. The rest are short enough without, or have no one order
+  const TOLD = {
+    '03. point blank': [['Ingress'], ['Destroy the R9s', 'Destroy Supply Point'], ['Rearm', 'Rendezvous with ships'], ['Airfield raid', 'Assist Attack on Airfield']],
+    '08. infiltration': [['Ingress'], ['Strike', 'Destroy FARP'], ['Egress', 'Return to Base']],
+    '10. dustbowl': [['Ingress'], ['Strike', 'Destroy Shelters'], ['Recovery', 'Land']],
+    '15. breaking the atoll': [['Into the storm'], ['Strike', 'Neutralize Artillery'], ['Egress', 'Leave Combat Area']],
+  };
+  function tellPhases(p, m) {
+    const told = TOLD[String(m.name).toLowerCase()];
+    if (!told) return;
+    const at = told.map(([, id]) => (id ? m.phases.findIndex((ph) => ph.aims.includes(id)) : 0));
+    // (a game update may have changed the mission, or a website read it before its order was
+    // right: then it's as any other, not half told)
+    if (at.every((i, k) => i >= 0 && (!k || i > at[k - 1]))) told.forEach(([name], k) => { p.steps[at[k]].phase = name; });
+  }
   // The mission's phases (game.js works them out; not the plan's own, which you name) as its steps: what's new at each, the
   // aims under way at it (st.aims, for the briefing), who has the bases (st.holds), the
   // time and weather where they've changed (st.sky), and units there from when they arrive
@@ -760,6 +777,7 @@
     // (what's revealed as it begins was known from the start. A website keeps the missions it read
     // until it's given the folder again, so they may be from before there was seen, holds or sky)
     m.phases.forEach((ph, i) => { for (const n of ph.seen || []) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
+    tellPhases(p, m);
     const more = m.phases.some((ph) => ph.maybe);
     setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OBJECTIVES AND ARRIVALS' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
   }
