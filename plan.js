@@ -451,6 +451,8 @@
   // the step on screen, by the time: a glide to the next (the units move), a jump back
   // heading: the step a glide is on its way to, so a press during it counts on from there
   let glide = 0, heading = -1;
+  const HURRY = 300;   // ms: the rest of a glide, when it's told to get on with it
+  let hurry = null, land = null;   // of the glide going on: quickly to its end, and there at once
   const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth) {
     if (!plan) return;
@@ -458,22 +460,23 @@
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
-    let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200;
+    let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200, rush = null;   // rush: the camera's part of a hurry
     if (presenting) {
       const v = app.state.follow ? null : viewFor(i, on), all = dur && on && !v && !plan.still ? newAt(i) : [];
       const home = back || (all.length ? viewNow() : null), wide = all.length ? wideFor(all, home, to) : null;
       if (wide) {   // out to what's new as the units move, and back once it's been seen
         const far = 500 * Math.max(0, Math.min(1, home.z - wide.z - 1));   // (a big move's given longer)
         dur = Math.max(2800 + far * 1.5, atView(wide, () => glideFor(from, to)));
-        camTo(wide, Math.min(1600 + far, dur * 0.5), true);
+        camTo(wide, Math.min(1600 + far, dur * 0.5), true); rush = () => camTo(wide, HURRY, true);
         back = homeFrom(home, wide); app.state.touring = true;
         homeward += 500 * Math.max(0, Math.min(1, back.z - wide.z - 1));
         look = 900 + 120 * Math.min(5, all.length);
-      } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); }   // (an opening starts from there)
-      else if (back) goBack(Math.min(1600, dur || 700));   // (stepped on before it was back)
+      } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); rush = () => camTo(v, HURRY); }   // (an opening starts from there)
+      else if (back) { goBack(Math.min(1600, dur || 700)); rush = () => goBack(HURRY); }   // (stepped on before it was back)
       else if (dur && app.state.follow && near && near.z - viewNow().z > 0.1 && followedAt(to)) {   // (nothing new: all the way back in, going along with them)
         dur = Math.max(dur, 2200); near.at = near.z;
-        camTo(Object.assign(viewNow(), { c: followedAt(to), z: near.z }), dur, true);
+        const there = Object.assign(viewNow(), { c: followedAt(to), z: near.z });
+        camTo(there, dur, true); rush = () => camTo(there, HURRY, true);
       } else stopCam();
     }
     const arrive = () => { heading = -1; if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
@@ -482,12 +485,33 @@
     const booms = on ? (app.state.rec.blasts || []).filter((b) => b.at === to) : [], first = Math.min(...booms.map((b) => b.t)) - 0.2, stop = booms.length && first > from ? first : to, slow = stop < to ? (presenting ? 2600 : 1500) : 0;
     const t0 = performance.now();
     heading = i;
+    let fast = null;   // when it was hurried, and where the units were
+    hurry = () => {
+      if (fast) return false;
+      fast = { at: performance.now(), t: app.state.t };
+      if (rush && app.state.gliding) rush();   // (one that's there already stays put: the map may have been dragged since)
+      return true;
+    };
+    land = () => { cancelAnimationFrame(glide); arrive(); };
     const go = (now) => {
+      if (fast) {
+        const f = Math.max(0, Math.min(1, (now - fast.at) / HURRY));
+        app.seek(fast.t + (to - fast.t) * (1 - (1 - f) ** 2));
+        if (f < 1) glide = requestAnimationFrame(go); else arrive();
+        return;
+      }
       const f = Math.min(1, (now - t0) / dur), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2, s = slow ? Math.max(0, Math.min(1, (now - t0 - dur) / slow)) : 1;
       app.seek(from + (stop - from) * e + (to - stop) * (f < 1 ? 0 : 1 - (1 - s) ** 1.5));
       if (f < 1 || s < 1) glide = requestAnimationFrame(go); else arrive();
     };
     glide = requestAnimationFrame(go);
+  }
+  // On, when presenting. As slides go: a press while the units are still moving takes them
+  // quickly to where they were going, so no step is ever passed by, and the next one goes
+  // on. Pressed again even as they hurry, it's there at once and on to the next
+  function onward() {
+    if (heading >= 0) { if (hurry()) return; land(); }
+    goStep(cur() + 1, true);
   }
   // How long a glide to the next step takes. Planning, a quick one (you're setting it
   // up); presenting, 2.2 s, or longer where the units would cross the screen faster
@@ -1297,7 +1321,7 @@
     if (!plan) return false;
     if (presenting) {   // a briefing: a click steps on, a drag moves the map; nothing is picked or moved
       const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
-      if (still && !Opening.on() && filming !== 'auto' && !window.EMBED) goStep(aim() + 1, true);
+      if (still && !Opening.on() && filming !== 'auto' && !window.EMBED) onward();
       return true;
     }
     if (dragged) { dragged = false; return true; }
@@ -2065,7 +2089,7 @@
       cancelAnimationFrame(glide); heading = -1; placing = false; Tools.stop();
       if (!filming || !(app.state.group.length || app.state.follow)) app.select(null);   // (a video keeps the squadron picked for it, and follows it if it was followed)
       if (anyHidden()) rebuild();   // (without what this side isn't to see)
-      app.map.doubleClickZoom.disable();   // (two clicks are two steps)
+      app.map.doubleClickZoom.disable();   // (a click steps on)
       openUp();
     } else {
       Opening.stop(); app.map.doubleClickZoom.enable();
@@ -2105,7 +2129,7 @@
       const k = e.key;
       if (Opening.on() && k !== 'Escape') { if (!/^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k)) { Opening.stop(); e.preventDefault(); } return true; }   // (on to the first step)
       if (k === 'Escape') present(false);
-      else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') goStep(aim() + 1, !e.shiftKey);
+      else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') { if (e.shiftKey) goStep(aim() + 1, false); else if (!e.repeat) onward(); }   // (held down a moment too long, it's still one press)
       else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') goStep(aim() - 1, false);
       else if (k === 'Home') goStep(0, false);
       else if (k === 'o' || k === 'O') openUp();
@@ -2553,7 +2577,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

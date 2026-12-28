@@ -77,7 +77,7 @@
     $('em-open').href = full;
     const go = (i, smooth) => { stop(); Plan.toStep(i, smooth); moved(); };
     $('em-prev').onclick = () => go(Plan.at() - 1, false);
-    $('em-next').onclick = () => go(Plan.at() + 1, true);
+    $('em-next').onclick = () => { stop(); Plan.onward(); moved(); };
     $('em-step').onchange = (e) => { go(+e.target.value, false); e.target.blur(); };
     $('em-view').onclick = () => { stop(); Plan.lookBack(); };
     const ground = () => { $('em-ground').textContent = app.ground() === 'wire' ? 'WIREFRAME' : 'CONTOURS'; }; ground();

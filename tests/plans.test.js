@@ -49,7 +49,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Opening = { on: () => false, start() {}, stop() {} };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
   const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
-  const app = new Proxy({ state, store, openRec, map: element(), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
+  const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
     { get: (t, k) => (k in t ? t[k] : () => null) });
   w.Plan.init(app);
   return Object.assign(w, { state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
@@ -393,4 +393,21 @@ test('a nuclear strike is there at its own step only, with its yield and height,
   assert.ok(t && t.from === 's2' && t.agl === 400 && !t.keys);
   const L = w.PlanLink, back = (await L.read(new URL(await L.pack(w.Plan.copyFor('Primeva'))).hash)).tokens.find((x) => x.type === 'plan.nuke20');
   assert.ok(back && back.from === 's2' && back.agl === 400 && Math.abs(back.lon - 0.1) < 1e-4);
+});
+
+test('presenting, a press while units are moving finishes that step, and the next goes on', async () => {
+  const w = page(); await wait(5);
+  let now = 0, due = [];
+  w.performance = { now: () => now }; w.requestAnimationFrame = (f) => due.push(f); w.cancelAnimationFrame = (n) => { if (n) due[n - 1] = null; };
+  const run = (ms) => { for (const end = now + ms; now < end;) { now += 20; const fs = due; due = []; for (const f of fs) if (f) f(now); } };
+  const press = (o) => w.Plan.key(Object.assign({ key: 'ArrowRight', preventDefault() {} }, o)), at = () => w.state.t / 60 + 1;
+  await w.open(plan({ steps: ['s1', 's2', 's3', 's4'].map((id) => ({ id, title: '' })) })); await wait(5);
+  w.Plan.present();
+  press(); run(700); assert.ok(at() > 1 && at() < 2);
+  press({ repeat: true }); run(100); assert.ok(at() < 2 && w.Plan.moving());   // held down: nothing more
+  press(); run(400); assert.strictEqual(at(), 2); assert.ok(!w.Plan.moving());   // on to its end, and no further
+  press(); run(700); press(); run(60); press(); assert.strictEqual(at(), 3);   // pressed even as it hurries: there, and on
+  run(3000); assert.strictEqual(at(), 4);
+  press({ key: 'ArrowLeft' }); assert.strictEqual(at(), 3);
+  press(); run(700); press({ key: 'ArrowLeft' }); assert.strictEqual(at(), 3); run(3000); assert.strictEqual(at(), 3);   // back out of one
 });
