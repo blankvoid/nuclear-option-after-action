@@ -264,11 +264,11 @@
 
   // ---------- the briefing panel (B) ----------
   const show = { objectives: true, bases: true, routes: false, hidden: false };
-  // The time and weather in words. weather is how bad it is, as the mission's editor has it: none to a full storm
+  // The time and weather in words. weather is how bad it is, as the mission's editor has it: in its words
   function skyBits(e) {
     const bits = [];
     if (typeof e.time === 'number') { const at = Math.round(e.time * 60) % 1440; bits.push(String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0') + ' LOCAL'); }
-    if (e.weather >= 0.005) bits.push('WEATHER ' + Math.round(e.weather * 100) + '%');
+    if (e.weather >= 0.005) bits.push(Sky.level(e.weather).toUpperCase() + ' ' + Math.round(e.weather * 100) + '%');
     else if (typeof e.weather === 'number') bits.push('CLEAR WEATHER');
     if (e.cloud) bits.push('CLOUD ' + app.fmtAlt(e.cloud).toUpperCase());
     if (e.wind) bits.push('WIND ' + String(Math.round(e.windFrom || 0)).padStart(3, '0') + '° ' + (app.state.imperial ? Math.round(e.wind * 1.94384) + ' KT' : Math.round(e.wind) + ' M/S'));

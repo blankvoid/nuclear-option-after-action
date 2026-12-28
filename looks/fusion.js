@@ -109,7 +109,13 @@ Looks.add('fusion', {
   sky: {
     // FUSION: a cloud of returns, each a point, cold and dark inside
     cold: {
-      layers: 9, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.8, 140],
+      layers: 9, flash: (ui) => ui.hi, glow: 0.45,   // (a night sensor has no colour to see it in: it just overloads)
+      // its lightning's more of its points, burnt out along where it went
+      bolt(c, S) {
+        c.fillStyle = '#ffffff'; c.beginPath();
+        S.runs.forEach((run, k) => { for (let i = 1; i < run.length; i++) { const [a, b] = [run[i - 1], run[i]], n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (5 * S.px))); for (let j = 0; j < n; j++) { const t = j / n, x = a[0] + (b[0] - a[0]) * t + (S.rnd() - 0.5) * 7 * S.px, y = a[1] + (b[1] - a[1]) * t + (S.rnd() - 0.5) * 7 * S.px, d = (k ? 1.4 : 2.1) * S.px * (0.7 + S.rnd()); c.moveTo(x + d, y); c.arc(x, y, d, 0, Math.PI * 2); } } });
+        c.fill();
+      },
       slice(c, S) {
         for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.12)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
         // (each lobe has returns of its own: fewer and stronger from the big, a fine dust from the small)

@@ -103,9 +103,9 @@ Looks.add('colour', {
   sky: {
     // COLOUR: white cloud with the sun on top of it, and its shadow on the ground
     soft: {
-      layers: 9, alpha: 0.6, rain: (ui, rgba) => [rgba('#33526c', 0.55), 0.8, 150],
+      layers: 9, alpha: 0.6, flash: () => '#e2dbff',   // (violet, as a storm's is by day: a warm one would look like something blowing up)
       slice(c, S) {
-        const lit = (k) => { const a = S.rain ? [138, 153, 168] : [186, 200, 214], b = S.rain ? [232, 237, 242] : [255, 255, 255]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
+        const lit = (k) => { const a = S.dark ? [138, 153, 168] : [186, 200, 214], b = S.dark ? [232, 237, 242] : [255, 255, 255]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
         // (each lobe is lit on its own top, or they'd all run into one; the small are crisper)
         for (const [x, y, r, n, up] of S.puffs) { const q = lit(Math.max(0, Math.min(1, 0.12 + 0.5 * S.h + 0.5 * up))), g = c.createRadialGradient(x, y, r * [0.5, 0.45, 0.35][n], x, y, r); g.addColorStop(0, 'rgba(' + q + ',.46)'); g.addColorStop(1, 'rgba(' + q + ',0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
       },

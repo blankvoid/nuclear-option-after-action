@@ -458,7 +458,7 @@
   const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth, said) {   // said: its phase's title has been up
     if (!plan) return;
-    if (!said) { Opening.untitle(); document.body.classList.remove('titled'); }
+    if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(); document.body.classList.remove('titled'); }
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
@@ -467,6 +467,7 @@
       const ph = phaseAt(i), was = phaseAt(i - 1);
       heading = i; hurry = Opening.hurry;
       document.body.classList.add('titled');   // (the old caption's put away till the new one's true)
+      strike(450);   // (as its name lands)
       Opening.title({ n: ph.n, of: plan.steps.filter((st) => st.phase).length, name: ph.name, was }, () => { if (plan && presenting && heading === i) goStep(i, true, true); });
       return;
     }
@@ -2106,6 +2107,10 @@
   // (or a presentation clicker's) step it, Esc ends it
   let presenting = false, endTimer = 0, pressed = null;
   let filming = null;   // presented for a video: 'auto' (it steps itself) or 'mine'
+  // Lightning, for a storm on a flat look (sky.js): when there was last cause for it, in ms. Not
+  // twice in two seconds, however fast you step on
+  let struck = -1e9;
+  function strike(after) { const at = performance.now() + after; if (at - struck > 2000) struck = at; }
   function present(on, film) {
     if (on === presenting || !plan || (window.EMBED && !on)) return;   // (one in somebody else's page is always presented)
     if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
@@ -2134,6 +2139,7 @@
   // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
   function openUp() {
     const done = () => {
+      if (presenting) strike(0);   // (the first phase has no title of its own: the caption comes up now)
       if (!presenting || filming === 'auto' || window.EMBED) return;   // (that has buttons)
       const h = $('plkeys'); h.textContent = 'CLICK, SPACE OR → NEXT · ← BACK · ' + (filming ? 'ESC SAVES THE VIDEO' : 'O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
@@ -2608,7 +2614,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

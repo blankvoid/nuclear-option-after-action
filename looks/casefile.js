@@ -123,7 +123,7 @@ Looks.add('casefile', {
   sky: {
     // CASEFILE: marked on by hand: gone round twice in pencil, and shaded just inside the line,
     // so what's in the middle of it can still be read
-    pencil(c, S) {
+    pencil: Object.assign((c, S) => {
       const px = S.px, N = 8;   // (strokes to a tile; each runs on into the next tile's)
       c.fillStyle = S.rgba(S.ui.ui, 0.06); c.fill(S.path, 'evenodd');
       c.save(); c.clip(S.path, 'evenodd'); c.lineJoin = 'round';
@@ -135,7 +135,7 @@ Looks.add('casefile', {
       c.restore();
       c.strokeStyle = S.rgba(S.ui.ui, 0.9); c.lineWidth = 1.7 * px; c.stroke(S.path);
       c.save(); c.translate(1.6 * px, -1.2 * px); c.strokeStyle = S.rgba(S.ui.ui, 0.4); c.lineWidth = 0.9 * px; c.stroke(S.path); c.restore();
-    },
+    }, { flash: () => '#51467a' }),   // (on pale paper, lightning has to be dark: carbon paper's violet, as brown looks like a stain)
   },
   opening: ({ O, TAU, seg, out, inOut, rgba, W, H, veil, full, lines, text, units }) => ({
     // drawn by hand: the shore, then the contours, in ink; units ringed; stamped

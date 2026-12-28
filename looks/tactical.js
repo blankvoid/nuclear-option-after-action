@@ -115,7 +115,7 @@ Looks.add('tactical', {
     // TACTICAL: slices of the lattice, one floating over another, brightest round the edge: big
     // cells for the mass of it, and smaller for what's smaller, each where nothing bigger is
     lattice: {
-      layers: 6, alpha: 0.72, rain: (ui, rgba) => [rgba(ui.hi, 0.5), 0.8, 150],
+      layers: 6, alpha: 0.72, flash: () => '#a596ff', glow: 3, bolt: false,   // (violet: cyan's the friendly side's, and amber's what blows up. A hologram has no bolt: its hexes light)
       cells(c, S, draw) {
         const deep = (l, x, y) => l.reduce((m, [a, b, r]) => Math.max(m, r - Math.hypot(x - a, y - b)), -99), at = S.puffs, by = [0, 1, 2].map((n) => at.filter((p) => (S.h === undefined ? p[4] : p[3]) === n));
         [15, 9.5, 5.5].forEach((s, n) => {

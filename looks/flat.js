@@ -77,12 +77,12 @@ Looks.add('flat', {
   }),
   sky: {
     // FLAT: a printer's tint, as a theatre map has for its high ground: rows of fine dots
-    shade(c, S) {
+    shade: Object.assign((c, S) => {
       c.fillStyle = S.rgba(S.ui.hi, 0.07); c.fill(S.path, 'evenodd');
       c.fillStyle = S.tile(8, 8, (t) => { t.fillStyle = S.rgba(S.ui.hi, 0.62); t.beginPath(); for (const [x, y] of [[2, 2], [6, 6]]) { t.moveTo(x + 1.15, y); t.arc(x, y, 1.15, 0, Math.PI * 2); } t.fill(); });
       c.fill(S.path, 'evenodd');
       c.strokeStyle = S.rgba(S.ui.hi, 0.8); c.lineWidth = 1.2 * S.px; c.lineJoin = 'round'; c.stroke(S.path);
-    },
+    }, { flash: () => '#d9ccff' }),   // (cold: its own cream is what its explosions are)
   },
   opening: ({ O, TAU, seg, out, rgba, W, H, veil, full, text, units, head }) => ({
     // a radar sweep goes round once, uncovering the chart, contacts and all

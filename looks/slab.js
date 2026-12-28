@@ -92,7 +92,7 @@ Looks.add('slab', {
   sky: {
     // SLAB: a model of a cloud in cut layers, as its ground is
     strata: {
-      layers: 7, alpha: 0.75, rain: (ui, rgba) => [rgba(ui.ui, 0.5), 0.8, 150],
+      layers: 7, alpha: 0.75, flash: (ui) => ui.hi, glow: 2.5, bolt: false,   // (white: it's a relief in greys, and ember's its only colour. No bolt: its rings light, from the inside)
       slice(c, S) { S.round(c, 1, S.rgba(S.ui.ui, 0.05 + 0.05 * S.h), S.rgba(S.ui.ui, 0.34 + 0.36 * S.h), 1.3); },
       shadow(c, S) { S.round(c, 1, S.rgba(S.ui.bg, 0.55), S.rgba(S.ui.ui, 0.2), 1); },
     },

@@ -125,7 +125,9 @@ Looks.add('retro', {
       c.save(); c.imageSmoothingEnabled = false; c.drawImage(cv, x0, y0, nw * q, nh * q); c.restore();
     }, {
       // and the weather's printed out, as it prints everything
-      say(w) { const line = (a, b) => (a + ' ').padEnd(9, '.') + ' ' + b; return { head: 'WX REPORT · ' + w.much, rows: [w.cloud && line('CLOUD', w.cloud), w.wind && line('WIND', w.wind), w.rain && line('RAIN', 'YES')], ground: 'GROUND &gt; ' + w.cloud }; },
+      // (a storm: the tube flares at its edges, in steps, in a terminal's bright cyan)
+      storm(c, S) { c.fillStyle = S.rgba('#7ff6ff', 0.13 * S.bright); for (let i = 0; i < 5; i++) { const b = (5 - i) * 6 * S.px; c.fillRect(0, 0, S.w, b); c.fillRect(0, S.h - b, S.w, b); c.fillRect(0, b, b, S.h - b * 2); c.fillRect(S.w - b, b, b, S.h - b * 2); } },
+      say(w) { const line = (a, b) => (a + ' ').padEnd(9, '.') + ' ' + b; return { head: 'WX REPORT · ' + w.much, rows: [line('SKY', w.name), w.cloud && line('CLOUD', w.cloud), w.wind && line('WIND', w.wind)], ground: 'GROUND &gt; ' + w.cloud }; },
     }),
   },
   opening: ({ O, seg, out, W, H, veil, full, text, units, mono }) => ({

@@ -108,7 +108,14 @@ Looks.add('pala', {
   sky: {
     // PALA: cloud cut in flat planes, lit from one side
     facets: {
-      alpha: 0.42, even: true, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.9, 130],
+      alpha: 0.42, even: true, flash: () => '#e0daff', glow: 0.5,   // (cold, against all its amber; any brighter and its planes are lost)
+      // its lightning's low-poly too: a shard, in two planes, tapering to its end
+      bolt(c, S) {
+        S.runs.forEach((run, k) => {
+          const p = k ? run : run.filter((q, i) => i % 2 === 0 || i === run.length - 1), n = p.length - 1, wide = S.r * (k ? 0.022 : 0.036), off = (i, side) => [p[i][0], p[i][1] + side * wide * (1 - i / n)];
+          for (const [side, col] of [[-1, '#ffffff'], [1, S.col]]) { c.beginPath(); p.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...q)); for (let i = n; i >= 0; i--) c.lineTo(...off(i, side)); c.closePath(); c.fillStyle = col; c.fill(); }
+        });
+      },
       solid(c, S) {
         const N = 6, faces = [];
         for (const [x, y, r] of S.puffs) {
@@ -123,7 +130,7 @@ Looks.add('pala', {
         for (const f of faces) {
           const [p, q, s] = f.map((v) => S.at(...v)); if ((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]) <= 0) continue;   // (it faces away)
           const u = f[1].map((v, i) => v - f[0][i]), w = f[2].map((v, i) => v - f[0][i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], z = Math.hypot(...n) || 1;
-          const k = (S.rain ? 0.12 : 0.24) + 0.62 * Math.max(0, (-0.5 * n[0] - 0.45 * n[1] + 0.74 * n[2]) / z);
+          const k = (S.dark ? 0.12 : 0.24) + 0.62 * Math.max(0, (-0.5 * n[0] - 0.45 * n[1] + 0.74 * n[2]) / z);
           c.fillStyle = c.strokeStyle = 'rgb(' + d.map((v, i) => Math.round(v + (l[i] - v) * k)) + ')';
           c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.lineTo(...s); c.closePath(); c.fill(); c.stroke();
         }

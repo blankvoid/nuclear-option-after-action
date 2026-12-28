@@ -484,6 +484,12 @@
   Lines.back = () => { groundSig = ''; };
   function wireDraw(g, how) { return Wire.draw(g, map, relief, terrainMap, look, Object.assign({ mode: state.ground, exag: heightE(), font: typeSize(look.label), big, draped, gridLabels: state.gridLabels }, how)); }
 
+  // Lightning keeps the wall's time, not the recording's: a replay run fast would strobe with it. None if you've asked for less motion
+  const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  // (when it is, for the lightning; -1 for none. On a flat look it's since the last strike: one
+  // as each phase's title comes up in a briefing, which is a pause anyway)
+  const skyClock = () => (lessMotion.matches ? -1 : look.flat ? Plan.struck() : performance.now() / 1000);
+  const flashing = () => { const now = state.weather && !look.play && Tools.skyNow(); return !!now && !!(look.flat ? Sky.strike : Sky.flash)(now.e.weather, skyClock()); };
   // The weather now, in the 2D looks: they mark the ground up in the cloud and say the rest here
   function chartSky() { const now = state.weather && look.flat && Tools.skyNow(); return now ? Sky.high(look, now.e) : null; }
   // The contours' key, in the 2D looks, where they're drawn for reading: what the thin and
@@ -498,8 +504,8 @@
     keySig = sig; el.hidden = !sig;
     let html = lines ? '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span><span><i class="p">▲</i>SUMMIT, ITS HEIGHT</span>' : '';
     if (e) {
-      const head = lines ? 'em' : 'b', w = { much: Math.round(e.weather * 100) + '%', cloud: e.cloud > 0 ? fmtAlt(e.cloud).toUpperCase() : '', wind: (wind || '').slice(5), rain: Sky.clouds(e.weather).wet > 0 };
-      const { say } = Sky.STYLES[look.sky], t = say ? say(w) : { head: 'WEATHER · ' + w.much, rows: [w.cloud && 'CLOUD AT ' + w.cloud, wind, w.rain && 'RAIN'], ground: 'GROUND ABOVE ' + w.cloud };
+      const head = lines ? 'em' : 'b', w = { much: Math.round(e.weather * 100) + '%', cloud: e.cloud > 0 ? fmtAlt(e.cloud).toUpperCase() : '', wind: (wind || '').slice(5), name: Sky.level(e.weather).toUpperCase() };
+      const { say } = Sky.STYLES[look.sky], t = say ? say(w) : { head: w.name + ' · ' + w.much, rows: [w.cloud && 'CLOUD AT ' + w.cloud, wind], ground: 'GROUND ABOVE ' + w.cloud };
       html += '<' + head + '>' + t.head + '</' + head + '>' + t.rows.filter(Boolean).map((r) => '<span>' + r + '</span>').join('') + (up ? '<span><canvas width="66" height="30"></canvas>' + t.ground + '</span>' : '');
     }
     el.innerHTML = html;
@@ -772,7 +778,7 @@
       ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
     if (look.play) timed('play', () => Carcosa.under(Object.assign({}, env, { map: { size: terrainMap && terrainMap.size, pitch }, pilot: state.selected && state.selected.pilot }), rec));
-    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, pitch, big, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1, units: () => {
+    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, clock: skyClock(), pitch, big, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1, units: () => {
       const at = [];   // where they are, for the cloud to be thinned behind them
       for (const o of live) {
         if (dot(o) || o.kind === 'marker' || WEAPON.has(o.kind) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t)) continue;
@@ -2600,13 +2606,13 @@
   // With nothing moving (paused, the camera still, no hand on the mouse or keys) the
   // picture is the same frame after frame, so it's drawn five times a second, not at
   // the screen's own rate: that still picks up anything that arrives by itself (the
-  // heights, a font). Any input, a change of time, or a video being taken: every frame
+  // heights, a font). Any input, a change of time, lightning, or a video being taken: every frame
   const IDLE = 200;
   let awake = 0, drawnAt = -1e9, drawnT = NaN, drawnRec = null, drawnLift = 0;
   const lift = () => (map.getCenterElevation ? map.getCenterElevation() : 0);   // (the camera's height, which camKey leaves out)
   for (const e of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'keyup', 'click', 'input', 'change', 'resize', 'drop', 'focus']) addEventListener(e, () => { awake = performance.now() + 500; }, { capture: true, passive: true });
   function still(now) {
-    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && (!Opening.on() || Opening.waiting()) && !Opening.arriving() && !Opening.titled() && mapCam === drawnCam && lift() === drawnLift;
+    return now > awake && now - drawnAt < IDLE && state.t === drawnT && state.rec === drawnRec && !state.playing && !film && (!Opening.on() || Opening.waiting()) && !Opening.arriving() && !Opening.titled() && mapCam === drawnCam && lift() === drawnLift && !flashing();
   }
   // Played to its end, a replay closes in the look's own way (opening.js), with what each side
   // lost. Not if you'd only just gone there to look at something; CARCOSA has an end of its own
