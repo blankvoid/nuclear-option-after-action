@@ -747,7 +747,7 @@
     if (side) p.side = side;   // briefed for the mission's side from the start (FOR changes it)
     return p;
   }
-  // The mission's phases (game.js works them out) as the plan's steps: what's new at each, the
+  // The mission's phases (game.js works them out; not the plan's own, which you name) as its steps: what's new at each, the
   // aims under way at it (st.aims, for the briefing), who has the bases (st.holds), the
   // time and weather where they've changed (st.sky), and units there from when they arrive
   function phased(p, m) {
@@ -761,7 +761,7 @@
     // until it's given the folder again, so they may be from before there was seen, holds or sky)
     m.phases.forEach((ph, i) => { for (const n of ph.seen || []) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
     const more = m.phases.some((ph) => ph.maybe);
-    setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OWN PHASES' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
+    setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OBJECTIVES AND ARRIVALS' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
   }
   // ...or not: everything there from the start, on the one step
   function oneStep() {
