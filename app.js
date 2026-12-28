@@ -489,7 +489,7 @@
   // (when it is, for the lightning; -1 for none. On a flat look it's since the last strike: one
   // as each phase's title comes up in a briefing, which is a pause anyway)
   const skyClock = () => (lessMotion.matches ? -1 : look.flat ? Plan.struck() : performance.now() / 1000);
-  const flashing = () => { const now = state.weather && !look.play && Tools.skyNow(); return !!now && !!(look.flat ? Sky.strike : Sky.flash)(now.e.weather, skyClock()); };
+  const flashing = () => { const now = state.weather && Tools.skyNow(); return !!now && !!(look.play ? state.rec && state.rec.isPlan && Carcosa.cue(state.rec, 0, now.e.weather, skyClock(), 1) : (look.flat ? Sky.strike : Sky.flash)(now.e.weather, skyClock())); };
   // The weather now, in the 2D looks: they mark the ground up in the cloud and say the rest here
   function chartSky() { const now = state.weather && look.flat && Tools.skyNow(); return now ? Sky.high(look, now.e) : null; }
   // The contours' key, in the 2D looks, where they're drawn for reading: what the thin and
@@ -778,7 +778,7 @@
       ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
     if (look.play) timed('play', () => Carcosa.under(Object.assign({}, env, { map: { size: terrainMap && terrainMap.size, pitch }, pilot: state.selected && state.selected.pilot }), rec));
-    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, clock: skyClock(), pitch, big, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1, units: () => {
+    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, clock: skyClock(), pitch, big, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1, strike: look.play && ((clouds, weather) => Carcosa.thunder(env, rec, clouds, weather, skyClock(), SPEEDS[state.speedIdx], () => live.map((o) => { const s = ACMI.stateAt(o, t); return s && P(s.lon, s.lat, env.unitZ(o, s)); }).filter((q) => q && q[2]))), units: () => {
       const at = [];   // where they are, for the cloud to be thinned behind them
       for (const o of live) {
         if (dot(o) || o.kind === 'marker' || WEAPON.has(o.kind) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t)) continue;

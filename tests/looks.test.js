@@ -90,6 +90,24 @@ test('every look can bring a unit in with no opening on', () => {
   w.Wire = was;
 });
 
+test('CARCOSA has its own thunder: by the recording, never fast enough to strobe, and a plan keeps its strings', () => {
+  const rec = { start: 100, end: 1100, kills: [] }, plan = Object.assign({ isPlan: true }, rec), { cue } = Carcosa, was = [w.innerWidth, w.innerHeight]; w.innerWidth = 800; w.innerHeight = 600;
+  assert.strictEqual(cue(rec, 300, 0.75, 1, 1), null, 'no storm'); assert.strictEqual(cue(rec, 300, 1, -1, 1), null, 'less motion');
+  for (const speed of [0.25, 1, 8, 64]) {
+    let on = false; const starts = [];
+    for (let s = 0; s < 400; s += 0.05) { const c = cue(rec, 100 + s * speed, 1, 1, speed); if (c && !on) starts.push(s); on = !!c; }
+    assert(starts.length > 3, speed); for (let i = 1; i < starts.length; i++) assert(starts[i] - starts[i - 1] > 4, speed + ': ' + (starts[i] - starts[i - 1]));
+  }
+  const strung = (r, t) => {   // how many clips: only the card on its strings has them
+    let clips = 0; const num = (...a) => { for (const x of a) if (typeof x === 'number') assert(isFinite(x)); }, g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'clip' ? () => { clips++; } : num), set: (o, k, v) => { o[k] = v; return true; } });
+    let clock = 0; while (!(r.isPlan ? cue(r, t, 1, clock, 1) : cue(r, t, 1, 1, 1))) { clock += 0.1; if (!r.isPlan) t += 0.1; }
+    if (r.isPlan) clock += 0.6; else t += 0.6;
+    Carcosa.thunder({ ctx: g, t, look: Looks.get('carcosa'), big: 1 }, r, [{ i: 0, x: 400, y: 200, r: 150, lie: 0.7, a: 1 }], 1, clock, 1, () => []); return clips;
+  };
+  assert(strung(rec, 110) > 0); assert(strung(rec, 420) > 0, 'one string'); assert.strictEqual(strung(rec, 700), 0); assert.strictEqual(strung(rec, 1040), 0); assert(strung(plan, 1000) > 0);
+  [w.innerWidth, w.innerHeight] = was;
+});
+
 test('the second night comes after the end has been watched, not skipped to, and only says who is really gone', () => {
   const kept = {}; w.localStorage = { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } };
   const pilot = { name: 'A', lives: [] }, fly = (life, t0, t1) => { const o = { kind: 'air', pilot, life, st: [t0], slon: [0], slat: [0], salt: [0], shdg: [0], sroll: [0], spitch: [0], t0, t1, destroyedAt: t1, series: {}, props: {} }; pilot.lives.push(o); return o; };

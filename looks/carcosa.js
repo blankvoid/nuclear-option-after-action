@@ -19,7 +19,7 @@
  * of a blast are as true as in any other look. Only the scenery and the stage directions
  * (always in brackets) can't be trusted.
  *
- * window.Carcosa = { SIGN, depth(rec, t), fall(rec, t), gone(rec, t), shards(rec, size), bill(g, w, h, a, o), dress(look, d, fall), under(env, rec), strings(env, rec, players), words(env, rec, speed), night(rec, t), aside(rec, o, t, speed), reopens(rec, t), held(rec), closing(rec, t) }
+ * window.Carcosa = { SIGN, depth(rec, t), fall(rec, t), gone(rec, t), shards(rec, size), bill(g, w, h, a, o), dress(look, d, fall), under(env, rec), strings(env, rec, players), words(env, rec, speed), cue(rec, t, weather, clock, speed), thunder(env, rec, clouds, weather, clock, speed, units), night(rec, t), aside(rec, o, t, speed), reopens(rec, t), held(rec), closing(rec, t) }
  */
 (function () {
   'use strict';
@@ -834,6 +834,8 @@
       const every = EVERY * fast, n = Math.floor((t - rec.start) / every), s = (t - rec.start - n * every) / fast;
       if (own(n + 17) < 0.35 + 0.5 * d && s < LASTS) { text = ASIDES[Math.floor(own(n * 3 + 5) * ASIDES.length)]; a = 0.7 * Math.min(seg(s, 0, 1.5), 1 - seg(s, LASTS - 1.5, LASTS)); }
     }
+    if (!text && told && !last) ({ text, a } = told);
+    told = null;   // (once: there may be no storm by the next)
     if (!text || a <= 0) return;
     g.save(); g.font = 'italic 600 ' + 18 * big + 'px ' + look.ui.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 5;
     g.globalAlpha = a; g.strokeStyle = look.ui.bg; g.fillStyle = look.ui.hi;
@@ -842,6 +844,61 @@
     if (text !== said || Math.abs(t - saidAt) > 2 * fast) lineY = innerHeight - 150;
     for (const id of ['feed', 'plcaption']) { const el = document.getElementById(id), box = el && el.childElementCount && el.getBoundingClientRect(); if (box && box.height && box.right > x - wide - 8) lineY = Math.min(lineY, box.top - 20 * big); }
     said = text; saidAt = t; const y = lineY; g.strokeText('[ ' + text + ' ]', x, y); g.fillText('[ ' + text + ' ]', x, y); g.restore();
+  }
+
+  // ---------- the thunder ----------
+  // In a storm, as a theatre does it. First a bolt cut out of card, let down on two strings, and
+  // taken up. Then one of the strings has gone. Then there are no strings, and it isn't card.
+  // Late on they're a part of the sign, a different one each time, never the whole of it, and
+  // there's no direction for that. A plan, which has no later, keeps its strings.
+  // Which strike it is, and how many seconds in: by the recording's time, so winding back
+  // takes it back, but no oftener the faster it's played
+  const CUE = 8, HANGS = 2.6, SPOKEN = 4.2;
+  function cue(rec, t, weather, clock, speed) {
+    if (!(weather > 0.75) || !(clock >= 0)) return null;   // (clock: -1 for no motion)
+    const fast = Math.max(1, speed || 1), at = rec.isPlan ? clock : Math.max(0, t - rec.start) / fast, k = Math.floor(at / CUE), s = at - k * CUE - own(k + 71) * (CUE - SPOKEN - 0.3);
+    return s >= 0 && s < SPOKEN ? { k, s } : null;
+  }
+  const PROP = [[0.08, -0.5], [0.33, -0.5], [0.13, -0.1], [0.31, -0.1], [-0.21, 0.5], [-0.03, 0.05], [-0.23, 0.05]];
+  const PARTS = [[4, 34], [30, 62], [56, 92], [88, 128], [122, 179]];   // of the sign's line
+  let hung = null, told = null;   // the cloud it's in, for as long as it is; what's to be said of it (words())
+  function thunder(env, rec, clouds, weather, clock, speed, units) {
+    const { ctx: g, t, look, big } = env, c = cue(rec, t, weather, clock, speed);
+    told = null; if (!c) { hung = null; return; }
+    const { k, s } = c, d = rec.isPlan ? 0 : depth(rec, t), part = seg(d, 0.72, 0.92), strings = d < 0.28 ? 2 : d < 0.42 ? 1 : 0;
+    if (own(k + 33) < 0.5 && !part) told = { text: strings === 2 ? 'Thunder, off.' : strings ? 'Thunder, off. A string has gone.' : 'Thunder. Nobody is at the sheet.', a: 0.8 * Math.min(seg(s, 0.2, 0.7), 1 - seg(s, SPOKEN - 0.6, SPOKEN)) };
+    const size = (q) => Math.max(46 * big, Math.min(120 * big, q.r * 0.5));
+    let q = hung && hung.k === k && clouds.find((v) => v.i === hung.i);
+    if (!q) {   // one there's room under, and with nobody there: it's scenery, not something that hit them
+      const near = units(), cost = (v) => { const h = size(v), y = v.y + h * 0.75; return (v.x < innerWidth * 0.1 || v.x > innerWidth * 0.76 || v.y < innerHeight * 0.24 || y > innerHeight * 0.76 ? 4 : 0) + (near.some((u) => Math.hypot(u[0] - v.x, u[1] - y) < h * 0.9 + 20) ? 2 : 0) + (v.a < 0.5 ? 1 : 0) + own(v.i * 7 + k * 13); };
+      q = clouds.map((v) => [cost(v), v]).sort((a, b) => a[0] - b[0])[0][1]; hung = { k, i: q.i };
+    }
+    if (s >= HANGS) return;
+    const h = size(q), x = q.x, top = q.y;   // (it comes out from the middle of the cloud)
+    g.save(); g.lineJoin = 'miter'; g.lineCap = 'butt'; g.strokeStyle = g.fillStyle = look.ui.hi;
+    if (strings) {
+      const down = s < 0.5 ? ease(s / 0.5) + 0.07 * Math.sin(Math.PI * s / 0.5) : 1 - seg(s, HANGS - 0.45, HANGS) ** 2, give = Math.max(0, s - 0.4);
+      const sway = (strings === 1 ? 0.42 : 0) + 0.09 * Math.sin(give * 7 + k) * Math.exp(-give * 1.5), y = top - h * 0.62 + down * h * 1.4, at = (px, py) => [x + (px * Math.cos(sway) - py * Math.sin(sway)) * h, y + (px * Math.sin(sway) + py * Math.cos(sway)) * h];
+      g.globalAlpha = q.a; g.beginPath(); g.rect(x - h, top, h * 2, h * 3); g.clip();
+      g.lineWidth = 0.9 * big; g.beginPath(); for (const px of strings === 2 ? [0.1, 0.31] : [0.1]) { const [a, b] = at(px, -0.49); g.moveTo(x + px * h, top); g.lineTo(a, b); } g.stroke();
+      if (strings === 1) { const [a, b] = at(0.31, -0.49); g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo(a + 0.1 * h, b + 0.02 * h, a + 0.09 * h, b + 0.17 * h); g.stroke(); }   // (the end of the other)
+      const card = () => { g.beginPath(); PROP.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(...p))); g.closePath(); };
+      card(); g.fillStyle = look.ui.bg; g.fill(); g.save(); g.clip();   // (shaded down one side, as an engraver would)
+      g.beginPath(); for (let i = 0; i < 26; i++) { const py = -0.52 + i * 0.042, edge = py < -0.1 ? 0.33 - (py + 0.5) * 0.5 : 0.31 - (py + 0.1) * 0.87; g.moveTo(...at(edge + 0.02, py)); g.lineTo(...at(edge - 0.1, py + 0.03)); } g.lineWidth = 0.9 * big; g.stroke(); g.restore();
+      card(); g.lineWidth = 1.8 * big; g.stroke();
+    } else {
+      // black, there all at once, and then not
+      const n = 40, [from, to] = PARTS[k % PARTS.length], l = SIGN.line.slice(from, to), xs = l.map((p) => p[0]), ys = l.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), wide = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0), mx = (Math.max(...xs) + x0) / 2, my = (Math.max(...ys) + y0) / 2;
+      const kinks = Array.from({ length: 7 }, (_, i) => [(i % 6 ? (own(k * 11 + i) - 0.5) * 0.3 + (i % 2 ? 0.09 : -0.09) : 0), i / 6 - 0.5]), line = [], turn = ys[0] > ys[ys.length - 1] ? -1 : 1;   // (each end of it goes to the nearer end of the stroke)
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, j = Math.min(5, Math.floor(f * 6)), m = f * 6 - j, z = [0, 1].map((e) => (kinks[j][e] + (kinks[j + 1][e] - kinks[j][e]) * m) * (e ? turn : 1)), u = f * (l.length - 1), a = Math.min(l.length - 2, Math.floor(u)), b = [0, 1].map((e) => (l[a][e] + (l[a + 1][e] - l[a][e]) * (u - a) - (e ? my : mx)) / wide);
+        line.push([0, 1].map((e) => z[e] + (b[e] - z[e]) * part));
+      }
+      const left = [], right = [], y = top + h * 0.78;
+      line.forEach((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(n, i + 1)], way = Math.atan2(b[1] - a[1], b[0] - a[0]), f = i / n, w = 0.036 * (0.35 + 0.65 * Math.abs(Math.sin(way + 0.62))) * Math.min(1, 0.35 + f * 6) * Math.min(1, (1 - f) * 2.5 + 0.03); left.push([p[0] - Math.sin(way) * w, p[1] + Math.cos(way) * w]); right.push([p[0] + Math.sin(way) * w, p[1] - Math.cos(way) * w]); });
+      g.globalAlpha = q.a * (1 - seg(s, 1.5, HANGS)); g.beginPath(); left.concat(right.reverse()).forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](x + p[0] * h, y + p[1] * h)); g.closePath(); g.fill();
+    }
+    g.restore();
   }
 
   // ---------- the bill ----------
@@ -875,7 +932,7 @@
     g.restore();
   }
 
-  window.Carcosa = { SIGN, depth, fall, gone, bill, drapes, cord, shards, dress, under, strings, words, night, aside, reopens, held, closing };
+  window.Carcosa = { SIGN, depth, fall, gone, bill, drapes, cord, shards, dress, under, strings, words, cue, thunder, night, aside, reopens, held, closing };
 })();
 
 // ---------- the look ----------

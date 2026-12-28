@@ -332,7 +332,7 @@
     const place = (f) => { const u = wrap(f.u + dx), v = wrap(f.v + dy); return { u, v, wide: f.r * grow / DEG, lon: (u - 0.5) * W / DEG, lat: (v - 0.5) * H / DEG }; };
     const style = STYLES[look.sky];
     if (style && typeof style === 'object') { drawSolid(env, sky, o, style, n, dark, place); return; }
-    const all = [];
+    const all = [], seen = [];
     for (let i = 0; i < n; i++) {
       const f = FIELD[i], { u, v, lon, lat, wide } = place(f), p = P(lon, lat, z);
       if (!p[2]) continue;
@@ -344,9 +344,11 @@
       if (alpha < 0.02) continue;
       const id = f.kind + (i < dark ? 'r' : ''); let st = stamps.get(id);
       if (!st) stamps.set(id, st = make(look, f.kind, i < dark));
+      if (o.strike) seen.push({ i, x: p[0], y: p[1], r, lie, a: alpha });
       all.push([alpha, st, p[0] - r, p[1] - r * lie, r * 2, r * 2 * lie]);
     }
     if (all.length) over(ctx, o, (c) => { c.save(); for (const [alpha, ...at] of all) { c.globalAlpha = alpha; c.drawImage(...at); } c.restore(); });
+    if (seen.length) o.strike(seen, sky.weather);   // (a look that sees to its own lightning)
   }
 
   window.Sky = { draw, clouds, level, flash, strike, high, reach, mark, fill, STYLES, THIN };
