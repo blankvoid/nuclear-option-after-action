@@ -3,13 +3,18 @@
  * units, each look's own way (its sky, in its file). How much there is and which way it goes
  * are the mission's; where each cloud is isn't known, nor how tall, so that's only scenery.
  *
- * On a flat look a cloud is a drawing laid on the map. On a tilted one it can be solid: it
- * stands at the mission's height, over its shadow, with its rain falling to the ground. It's
- * made once for the way the map's turned, then stamped, so only turning the map costs more.
+ * On a tilted look a cloud can be solid: it stands at the mission's height, over its shadow,
+ * with its rain falling to the ground. It's made once for the way the map's turned, then
+ * stamped, so only turning the map costs more.
+ *
+ * A flat look is a chart, and doesn't make up where the clouds are: it marks the ground as
+ * high as they are (mark), which is so, and the map's key has the rest.
  *
  * It goes by the recording's time, so pausing, winding back and videos all work.
  *
- * window.Sky = { draw(env, sky, { size, since, pitch, fade, units, big }), clouds(weather), STYLES }
+ * window.Sky = { draw(env, sky, { size, since, pitch, fade, units, big }), clouds(weather),
+ *   high(look, sky), reach(R, m, level), mark(ctx, look, sky, { R, m, P, big }),
+ *   fill(ctx, look, path, { at, w, h, px }), STYLES }
  */
 (function () {
   'use strict';
@@ -24,6 +29,67 @@
     const n = Math.round(MOST * w);
     return { n, wet: Math.round(n * Math.max(0, Math.min(1, (w - 0.65) / 0.35))) };
   }
+  // The weather, if there's cloud and it's for a flat look to mark; else null. The mission's figure is above the sea, as the
+  // map's heights are, and the game's cloud is thicker than any hill standing in it is tall
+  function high(look, sky) { return look.flat && sky && clouds(sky.weather).n ? sky : null; }
+  // The outline of the ground at least that high: rings of [column, row, ...] of the height
+  // grid (off its edge counts as low, so they all close). Traced once for a map and a height
+  const traced = new WeakMap(), LEAST = 8;   // (a ring of fewer points is a speck)
+  function reach(R, m, level) {
+    let had = traced.get(R);
+    if (!had) traced.set(R, had = new Map());
+    if (had.has(level)) return had.get(level);
+    const S = Wire.smooth(R), { w, h } = R, W = w + 2, next = new Map(), spot = new Map(), rings = [];
+    const at = (c, r) => (c < 0 || r < 0 || c >= w || r >= h ? -1 : S[r * w + c]);
+    // (a crossing is known by the grid point it's after, and whether it's along or down)
+    const cross = (c, r, down, a, b) => {
+      const id = ((r + 1) * W + c + 1) * 2 + down;
+      if (!spot.has(id)) { const f = (level - a) / (b - a); spot.set(id, down ? [c, r + f] : [c + f, r]); }
+      return id;
+    };
+    const join = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) { const l = next.get(x); if (l) l.push(y); else next.set(x, [y]); } };
+    for (let r = -1; r < h; r++) for (let c = -1; c < w; c++) {
+      const a = at(c, r), b = at(c + 1, r), d = at(c, r + 1), e = at(c + 1, r + 1), A = a >= level, B = b >= level, D = d >= level, E = e >= level;
+      if (A === B && B === D && D === E) continue;
+      const p = [];
+      if (A !== B) p.push(cross(c, r, 0, a, b));
+      if (B !== E) p.push(cross(c + 1, r, 1, b, e));
+      if (D !== E) p.push(cross(c, r + 1, 0, d, e));
+      if (A !== D) p.push(cross(c, r, 1, a, d));
+      join(p[0], p[1]); if (p.length > 2) join(p[2], p[3]);
+    }
+    for (const start of next.keys()) {
+      const ring = []; let id = start;
+      while (id !== undefined) { ring.push(...spot.get(id)); const l = next.get(id); next.delete(id); id = l.find((x) => next.has(x)); }
+      if (ring.length >= LEAST * 2) rings.push(ring);
+    }
+    had.set(level, rings);
+    return rings;
+  }
+  // Marked on a flat look's map, in the look's own way
+  function mark(ctx, look, sky, o) {
+    const { R, m, P } = o, rings = sky.cloud > 0 ? reach(R, m, sky.cloud) : [];
+    if (!rings.length) return;
+    const on = (c, r) => P(((c + 0.5) / R.w - 0.5) * m.size[0] / Wire.DEG, (0.5 - (r + 0.5) / R.h) * m.size[1] / Wire.DEG, 0);
+    const p = on(0, 0), x = on(R.w, 0), y = on(0, R.h), path = new Path2D();
+    const ax = (x[0] - p[0]) / R.w, ay = (x[1] - p[1]) / R.w, bx = (y[0] - p[0]) / R.h, by = (y[1] - p[1]) / R.h;
+    for (const g of rings) {
+      for (let i = 0; i < g.length; i += 2) path[i ? 'lineTo' : 'moveTo'](p[0] + g[i] * ax + g[i + 1] * bx, p[1] + g[i] * ay + g[i + 1] * by);
+      path.closePath();
+    }
+    fill(ctx, look, path, { at: P(0, 0, 0), w: innerWidth, h: innerHeight, px: o.big || 1 });
+  }
+  // The look's own way of it, over a path: the ground, or a sample for the key. S.at is where
+  // the map's middle is, for a pattern to stay put on the ground; S.tile makes one, w by h. (S.sample: it's the key's)
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  function fill(ctx, look, path, S) {
+    const px = S.px || 1, at = S.at || [0, 0];
+    STYLES[look.sky](ctx, Object.assign({ path, px, ui: look.ui, rgba: Wire.rgba, canvas, tile(w, h, draw) {
+      const k = Math.max(1, Math.hypot(ctx.getTransform().a, ctx.getTransform().b)) * px, cv = canvas(Math.round(w * k), Math.round(h * k));
+      const g = cv.getContext('2d'); g.scale(cv.width / w, cv.height / h); draw(g);
+      const p = ctx.createPattern(cv, 'repeat'); p.setTransform({ a: w * px / cv.width, b: 0, c: 0, d: h * px / cv.height, e: at[0], f: at[1] }); return p;
+    } }, S, { px, at: [at[0], at[1]] }));
+  }
   // Where they are: scattered evenly, the same each time
   const FIELD = Array.from({ length: MOST }, (_, i) => ({ u: (i * 0.754877 + 0.21) % 1, v: (i * 0.56984 + 0.4) % 1, r: 5200 + ((i * 7919) % 100) * 46, kind: i % KINDS }));
 
@@ -33,34 +99,6 @@
     const rnd = dice(kind * 977 + 31), puffs = [[0, 0, 44]];
     for (let i = 0; i < 6; i++) { const a = (i + rnd() * 0.7) / 6 * Math.PI * 2, d = 30 + rnd() * 20; puffs.push([Math.cos(a) * d * 1.25, Math.sin(a) * d * 0.8, 24 + rnd() * 16]); }
     return { puffs, rnd };
-  }
-  // On a flat look, the outline a weather chart would give it: drawn out and uneven, no two
-  // sides alike. field: how far in a place is (0 at the edge, 1 in the middle)
-  function chartOf(kind) {
-    const { puffs } = puffsOf(kind), rnd = dice(kind * 389 + 7), lean = (rnd() - 0.5) * 1.1, co = Math.cos(lean), si = Math.sin(lean), p = Array.from({ length: 6 }, () => rnd() * 6.283);
-    const field = (x, y) => {
-      const u = (x * co + y * si) * 0.92, v = (y * co - x * si) * 1.3; let f = 0;
-      for (const [a, b, r] of puffs) f += Math.exp(-((u - a) ** 2 + (v - b) ** 2) / (r * r * 0.5));
-      f += Math.min(1, f * 1.6) * (0.3 * Math.sin(u * 0.075 + p[0] + 1.4 * Math.sin(v * 0.05 + p[1])) + 0.2 * Math.sin(v * 0.13 + u * 0.06 + p[2]) + 0.12 * Math.sin(u * 0.21 - v * 0.11 + p[3]));   // (less of it further out, or there'd be crumbs)
-      return Math.min(1, (f - 0.4) / 1.2) - Math.max(0, (Math.hypot(x, y) - 98) / 24);
-    };
-    return field;
-  }
-  // The lines round everywhere the field's over a level: closed, each a list of points
-  function edges(field, level) {
-    const G = 5, N = 26, next = new Map(), out = [], v = new Map(), at = (i, j) => { const k = i * 100 + j; if (!v.has(k)) v.set(k, field(i * G, j * G) - level); return v.get(k); };
-    const cross = (i, j, k, l) => { const a = at(i, j), b = at(k, l), q = a / (a - b); return [(i + (k - i) * q) * G, (j + (l - j) * q) * G]; }, id = (p) => p[0].toFixed(3) + ',' + p[1].toFixed(3);
-    for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
-      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], go = [], come = [];
-      for (let e = 0; e < 4; e++) { const a = c[e], b = c[(e + 1) % 4], x = at(...a) > 0, y = at(...b) > 0; if (x !== y) (x ? go : come).push(cross(...(x ? a : b), ...(x ? b : a))); }   // (the same way round for both cells, so the ends meet)
-      go.forEach((p, k) => next.set(id(p), [p, come[k]]));
-    }
-    while (next.size) {
-      const l = []; let k = next.keys().next().value;
-      while (next.has(k)) { const [p, q] = next.get(k); next.delete(k); l.push(p); k = id(q); }
-      if (l.length > 24) out.push(l);
-    }
-    return out;
   }
   function sheet(w, h, k) {   // a canvas with 0, 0 in its middle, k pixels to a unit
     const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
@@ -81,16 +119,15 @@
         g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(o, 0, 0); g.restore();
       },
       streaks(g, col, w) {
-        const inside = more && more.field ? more.field : deep; g.strokeStyle = col; g.lineWidth = w; g.beginPath();
-        for (let i = 0; i < 90; i++) { const x = (rnd() - 0.5) * 170, y = (rnd() - 0.5) * 130; if (inside(x, y) > 0.12) { g.moveTo(x, y + 12); g.lineTo(x - 5, y + 27); } }
+        g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+        for (let i = 0; i < 90; i++) { const x = (rnd() - 0.5) * 170, y = (rnd() - 0.5) * 130; if (deep(x, y) > 0.12) { g.moveTo(x, y + 12); g.lineTo(x - 5, y + 27); } }
         g.stroke();
       },
     }, more);
   }
   function make(look, kind, rain) {
-    const [cv, c] = sheet(R * 2.6, R * 2.6, 2), { puffs, rnd } = puffsOf(kind), field = chartOf(kind);
-    const trace = (g, l) => { g.beginPath(); for (const e of l) { e.forEach((p, i) => { const q = e[(i + 1) % e.length], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (i) g.quadraticCurveTo(p[0], p[1], x, y); else g.moveTo(x, y); }); g.closePath(); } };
-    STYLES[look.sky || 'shade'](c, pens(look, puffs, rnd, rain, cv, { field, edges: (level) => edges(field, level), trace }));
+    const [cv, c] = sheet(R * 2.6, R * 2.6, 2), { puffs, rnd } = puffsOf(kind);
+    STYLES[look.sky](c, pens(look, puffs, rnd, rain, cv));
     return cv;
   }
 
@@ -200,11 +237,11 @@
 
   function draw(env, sky, o) {
     const { n, wet } = clouds(sky.weather), size = o.size;
-    if (!n || !size || o.fade <= 0) return;
+    if (!n || !size || o.fade <= 0 || env.look.flat) return;
     const { ctx, P, look, E } = env, k = look.sky + look.ui.bg + look.ui.ui;
     if (k !== key) { key = k; stamps = new Map(); views = null; }
     const DEG = Wire.DEG, W = size[0] * 1.3, H = size[1] * 1.3, a = ((sky.windFrom || 0) + 180) * Math.PI / 180, far = (sky.wind || 0) * o.since;
-    const dx = Math.sin(a) * far / W, dy = Math.cos(a) * far / H, z = look.flat ? 0 : (sky.cloud || 0) * E, lie = Math.max(0.35, Math.cos(o.pitch)), wrap = (v) => v - Math.floor(v);
+    const dx = Math.sin(a) * far / W, dy = Math.cos(a) * far / H, z = (sky.cloud || 0) * E, lie = Math.max(0.35, Math.cos(o.pitch)), wrap = (v) => v - Math.floor(v);
     const grow = Math.max(1, Math.sqrt(size[0] * size[1]) / 81920) ** 0.85;   // (bigger on the bigger maps, or a storm there would be a few clouds)
     const place = (f) => { const u = wrap(f.u + dx), v = wrap(f.v + dy); return { u, v, wide: f.r * grow / DEG, lon: (u - 0.5) * W / DEG, lat: (v - 0.5) * H / DEG }; };
     const style = STYLES[look.sky];
@@ -226,5 +263,5 @@
     if (all.length) over(ctx, o, (c) => { c.save(); for (const [alpha, ...at] of all) { c.globalAlpha = alpha; c.drawImage(...at); } c.restore(); });
   }
 
-  window.Sky = { draw, clouds, STYLES, THIN };
+  window.Sky = { draw, clouds, high, reach, mark, fill, STYLES, THIN };
 })();

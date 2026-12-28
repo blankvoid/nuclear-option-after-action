@@ -137,7 +137,7 @@ test("each look has its own objectives and its own clouds, and there's more clou
   assert.strictEqual(at(1)[0], at(1)[1]); assert.deepStrictEqual(at(3), at(1));
 });
 
-test('the tilted looks have solid clouds, with a shadow and rain, and the flat ones have drawings', () => {
+test('the tilted looks have solid clouds, with a shadow and rain, and the flat ones make up none', () => {
   const skies = Looks.drawings('sky', {}), v = { Looks, Wire: { DEG: 111319.49, rgba: (h, a) => h + a }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
   let made = 0, stamped = 0;
   const pen = (count) => new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...a) => { if (k === 'drawImage' && count) stamped++; for (const x of a) if (typeof x === 'number') assert(isFinite(x), k); }), set: (t, k, x) => { t[k] = x; return true; } });
@@ -148,7 +148,7 @@ test('the tilted looks have solid clouds, with a shadow and rain, and the flat o
     if (l.flat) {
       assert.strictEqual(typeof s, 'function', k); stamped = 0;
       v.Sky.draw({ ctx: pen(true), P: (lon, lat) => [400 + lon * 300, 300 - lat * 300, true], look: l, E: 0, map: {} }, { weather: 1, cloud: 1500 }, { size: [81920, 81920], since: 0, pitch: 0, fade: 1 });
-      assert(stamped > 15, k + ' draws its clouds'); continue;
+      assert.strictEqual(stamped, 0, k); continue;   // (it marks the ground instead: below)
     }
     if (typeof s === 'function') continue;   // (CARCOSA's paper: engraved on it)
     assert(s.solid || (s.slice && s.layers > 1), k); assert.strictEqual(typeof s.shadow, 'function', k); assert.strictEqual(s.rain(l.ui, v.Wire.rgba).length, 3, k);
@@ -160,6 +160,33 @@ test('the tilted looks have solid clouds, with a shadow and rain, and the flat o
     turn = 40; go(10); assert(made > 0 && made <= 12, k + ' only redraws what it has when turned: ' + made);
   }
   assert.strictEqual(all.filter(([, l]) => typeof skies[l.sky] === 'object').length, 5);
+});
+
+test('the flat looks mark the ground as high as the cloud, traced right, each its own way', () => {
+  const w = 40, h = 30, heights = new Float32Array(w * h), bump = (x, y, top, r) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) heights[j * w + i] = Math.max(heights[j * w + i], top * (1 - Math.hypot(i - x, j - y) / r)); };
+  bump(10, 14, 1200, 9); bump(0, 29, 900, 8); bump(30, 10, 520, 8);   // (the second runs off the map's corner)
+  const R = { w, h, heights }, m = { size: [40000, 30000] }, bdf = Looks.get('bdf'); let drew = [];
+  const pen = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { drew.push(k); for (const x of a) if (typeof x === 'number') assert(isFinite(x), k); if (k === 'getTransform') return { a: 1, b: 0 }; if (k === 'createPattern') return { setTransform: (m) => { for (const x of Object.values(m)) assert(isFinite(x)); } }; if (k === 'getImageData') return { data: new Uint8ClampedArray(a[2] * a[3] * 4).fill(255) }; }), set: (t, k, x) => { t[k] = x; return true; } });
+  const v = { document: { createElement: () => ({ getContext: () => pen }) }, Looks, Wire: { DEG: 111319.49, smooth: (r) => r.heights, rgba: (c, a) => c + a }, Path2D: class { moveTo() {} lineTo() {} closePath() {} }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
+  vm.createContext(v); vm.runInContext(read('sky.js'), v); const S = v.Sky;
+  const rings = S.reach(R, m, 500);
+  assert.strictEqual(rings.length, 2);   // (the third hill's tip over 500 m is a speck)
+  assert.strictEqual(S.reach(R, m, 1500).length, 0); assert.strictEqual(S.reach(R, m, 500), rings);
+  // each point of the grid is inside the rings if it's that high, and only then
+  const inside = (x, y) => rings.reduce((n, g) => { for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > y) !== (g[j + 1] > y) && x < (g[j] - g[i]) * (y - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) n++; return n; }, 0) % 2 === 1;
+  for (let j = 0; j < h; j++) for (let i = 0; i < 22; i++) assert.strictEqual(inside(i, j + 1e-6), heights[j * w + i] >= 500, i + ',' + j);
+  const P = (lon, lat) => [400 + lon * 300, 300 - lat * 300, true], flat = all.map(([, l]) => l).filter((l) => l.flat), ways = new Set();
+  const go = (l, cloud) => { drew = []; S.mark(pen, l, { cloud, weather: 0.5 }, { R, m, P }); return drew.join(); };
+  assert.strictEqual(flat.length, 4);
+  for (const l of flat) {
+    ways.add(go(l, 500)); assert.strictEqual(go(l, 1500), ''); assert.strictEqual(go(l, undefined), '');
+    assert(S.high(l, { weather: 0.5 })); assert.strictEqual(S.high(l, { weather: 0 }), null); assert.strictEqual(S.high(l, null), null);
+    const { say } = S.STYLES[l.sky]; if (!say) continue;   // (in its own words: only what there is)
+    const all_ = say({ much: '80%', cloud: '500 M', wind: '082° 5 M/S', rain: true }), few = say({ much: '80%', cloud: '', wind: '', rain: false });
+    assert.strictEqual(all_.rows.filter(Boolean).length, 3); assert.strictEqual(few.rows.filter(Boolean).length, 0); assert(all_.head.includes('80%') && all_.rows.join().includes('082°') && all_.ground.includes('500 M'));
+  }
+  assert(!ways.has('') && ways.size === 4, 'each its own way');
+  assert.strictEqual(S.high(all.map(([, l]) => l).find((l) => !l.flat), { weather: 1 }), null);
 });
 
 test("a look's own things are in its own file: the shared ones don't ask which look it is", () => {

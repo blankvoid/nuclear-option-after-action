@@ -108,13 +108,25 @@ Looks.add('retro', {
     },
   }),
   sky: {
-    // RETRO: dithered, as a terminal with one colour shades: more dots the thicker it is
-    dither(c, S) {
-      const p = 5, ON = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-      c.fillStyle = S.rgba(S.ui.ui, 0.36);
-      for (let j = -24; j <= 24; j++) for (let i = -24; i <= 24; i++) { const k = S.field(i * p, j * p); if (k > 0 && 0.12 + k * 0.7 > (ON[(j & 3) * 4 + (i & 3)] + 0.5) / 16) c.fillRect(i * p, j * p, p - 1, p - 1); }
-      if (S.rain) { c.fillStyle = S.rgba(S.ui.hi, 0.45); for (let j = -20; j <= 24; j += 4) for (let i = -20; i <= 20; i += 3) if (S.field(i * p, j * p) > 0.1 && S.rnd() < 0.5) c.fillRect(i * p + 1, j * p, 1.5, p * 1.8); }
-    },
+    // RETRO: a terminal can only light whole cells of its screen: the edge goes in steps, lit,
+    // and inside it's dithered. The cells are the map's, so they don't crawl as it moves
+    dither: Object.assign((c, S) => {
+      const q = (S.sample ? 2 : 4) * S.px, from = S.at.map((v) => Math.floor(-v / q)), nw = Math.ceil(S.w / q) + 1, nh = Math.ceil(S.h / q) + 1, x0 = S.at[0] + from[0] * q, y0 = S.at[1] + from[1] * q;
+      const cv = S.canvas(nw, nh), g = cv.getContext('2d', { willReadFrequently: true });
+      g.setTransform(1 / q, 0, 0, 1 / q, -x0 / q, -y0 / q); g.fill(S.path, 'evenodd');
+      const px = g.getImageData(0, 0, nw, nh), d = px.data, on = new Uint8Array(nw * nh), col = parseInt(S.ui.hi.slice(1), 16);
+      for (let i = 0; i < on.length; i++) on[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+      for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) {
+        const k = j * nw + i, edge = on[k] && ((i > 0 && !on[k - 1]) || (i < nw - 1 && !on[k + 1]) || (j > 0 && !on[k - nw]) || (j < nh - 1 && !on[k + nw]));
+        d[k * 4] = col >> 16; d[k * 4 + 1] = col >> 8 & 255; d[k * 4 + 2] = col & 255;
+        d[k * 4 + 3] = !on[k] ? 0 : edge ? 215 : (i + from[0] + j + from[1]) & 1 ? 0 : 92;
+      }
+      g.putImageData(px, 0, 0);
+      c.save(); c.imageSmoothingEnabled = false; c.drawImage(cv, x0, y0, nw * q, nh * q); c.restore();
+    }, {
+      // and the weather's printed out, as it prints everything
+      say(w) { const line = (a, b) => (a + ' ').padEnd(9, '.') + ' ' + b; return { head: 'WX REPORT · ' + w.much, rows: [w.cloud && line('CLOUD', w.cloud), w.wind && line('WIND', w.wind), w.rain && line('RAIN', 'YES')], ground: 'GROUND &gt; ' + w.cloud }; },
+    }),
   },
   opening: ({ O, seg, out, W, H, veil, full, text, units, mono }) => ({
     // the tube warms up, a terminal types its start-up, the chart scans in, and

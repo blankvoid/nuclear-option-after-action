@@ -961,5 +961,5 @@
   }
   const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
+  window.Wire = { projector, smooth, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
 })();

@@ -90,23 +90,17 @@ Looks.add('bdf', {
     },
   }),
   sky: {
-    // BDF: as an aviation weather chart has it: a finely scalloped line round the area, and
-    // hatching across it where there's rain
+    // BDF: a chart doesn't make up where the clouds are. It marks the ground that reaches up
+    // to them, hatched, and the key has the rest. S.path is that ground,
+    // and S.at the map's middle, so the hatching stays put on the ground as the map moves
     chart(c, S) {
-      const all = S.edges(0);
-      c.fillStyle = S.rgba(S.ui.ui, 0.07); S.trace(c, all); c.fill();
-      if (S.rain) { c.save(); c.clip(); c.strokeStyle = S.rgba(S.ui.ui, 0.3); c.lineWidth = 0.9; c.beginPath(); for (let k = -240; k < 240; k += 8) { c.moveTo(k - 60, 120); c.lineTo(k + 60, -120); } c.stroke(); c.restore(); }
-      c.strokeStyle = S.rgba(S.ui.hi, 0.72); c.lineWidth = 1.3; c.beginPath();
-      for (const e of all) {
-        const d = [0]; for (let i = 0; i < e.length; i++) { const p = e[i], q = e[(i + 1) % e.length]; d.push(d[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); }
-        const whole = d[e.length], n = Math.max(4, Math.round(whole / 11)), at = (s) => { let i = 0; while (i < e.length - 1 && d[i + 1] < s) i++; const p = e[i], q = e[(i + 1) % e.length], f = (s - d[i]) / (d[i + 1] - d[i] || 1); return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; };
-        for (let k = 0; k < n; k++) {
-          const p = at(k / n * whole), q = at((k + 1) / n * whole % whole), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; let o = [q[1] - p[1], p[0] - q[0]];
-          if (S.field(m[0] + o[0] * 0.3, m[1] + o[1] * 0.3) > S.field(m[0] - o[0] * 0.3, m[1] - o[1] * 0.3)) o = [-o[0], -o[1]];   // (outward)
-          c.moveTo(p[0], p[1]); c.quadraticCurveTo(m[0] + o[0] * 0.75, m[1] + o[1] * 0.75, q[0], q[1]);
-        }
-      }
-      c.stroke();
+      const px = S.px, gap = 7 * px, from = ((S.at[0] + S.at[1]) % gap + gap) % gap;
+      c.save(); c.clip(S.path, 'evenodd');
+      c.fillStyle = S.rgba(S.ui.hi, 0.09); c.fillRect(0, 0, S.w, S.h);
+      c.strokeStyle = S.rgba(S.ui.hi, 0.42); c.lineWidth = px; c.beginPath();
+      for (let k = from; k < S.w + S.h; k += gap) { c.moveTo(k, 0); c.lineTo(k - S.h, S.h); }
+      c.stroke(); c.restore();
+      c.strokeStyle = S.rgba(S.ui.hi, 0.9); c.lineWidth = 1.6 * px; c.lineJoin = 'round'; c.stroke(S.path);
     },
   },
   opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, emblem, units, corners, tiles, mono, head }) => ({

@@ -76,12 +76,12 @@ Looks.add('flat', {
     },
   }),
   sky: {
-    // FLAT: a printer's tint, its dots bigger the thicker it is, so it isn't taken for a hill
+    // FLAT: a printer's tint, as a theatre map has for its high ground: rows of fine dots
     shade(c, S) {
-      const g = 6; c.fillStyle = S.rgba(S.ui.hi, 0.28); c.beginPath();
-      for (let j = -34; j <= 34; j++) for (let i = -17; i <= 17; i++) { const x = (i + (j & 1) / 2) * g * 1.2, y = j * g * 0.6, k = S.field(x, y); if (k > 0) { const r = 0.7 + 1.5 * k; c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); } }
-      c.fill();
-      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 0.9);
+      c.fillStyle = S.rgba(S.ui.hi, 0.07); c.fill(S.path, 'evenodd');
+      c.fillStyle = S.tile(8, 8, (t) => { t.fillStyle = S.rgba(S.ui.hi, 0.62); t.beginPath(); for (const [x, y] of [[2, 2], [6, 6]]) { t.moveTo(x + 1.15, y); t.arc(x, y, 1.15, 0, Math.PI * 2); } t.fill(); });
+      c.fill(S.path, 'evenodd');
+      c.strokeStyle = S.rgba(S.ui.hi, 0.8); c.lineWidth = 1.2 * S.px; c.lineJoin = 'round'; c.stroke(S.path);
     },
   },
   opening: ({ O, TAU, seg, out, rgba, W, H, veil, full, text, units, head }) => ({

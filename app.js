@@ -464,7 +464,7 @@
       }
     }
     const c = map.getCenter();
-    const sig = [big, state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, heightE(), !!relief, !!terrainMap].join();
+    const sky = chartSky(), sig = [big, state.gridLabels, c.lng, c.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getCenterElevation ? map.getCenterElevation() : 0, innerWidth, innerHeight, state.look, state.ground, heightE(), !!relief, !!terrainMap, state.imperial, sky && [sky.weather, sky.cloud, sky.wind, sky.windFrom]].join();
     if (sig === groundSig) return;
     groundSig = sig;
     gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -474,6 +474,7 @@
     if (look.play && state.ground === 'picture') {   // the picture's painted once: its paper yellows by a wash over it, under the names
       gctx.save(); gctx.globalCompositeOperation = 'destination-over'; gctx.globalAlpha = 0.55 * Carcosa.depth(state.rec, state.t); gctx.fillStyle = look.ui.bg; gctx.fillRect(0, 0, innerWidth, innerHeight); gctx.restore();
     }
+    if (sky && relief) { gctx.save(); gctx.globalCompositeOperation = 'destination-over'; Sky.mark(gctx, look, sky, { R: relief, m: terrainMap, P: Wire.projector(map), big }); gctx.restore(); }   // (under the names)
     if (r.more) { groundSig = ''; awake = Math.max(awake, now + 100); }
     const step = state.ground === 'wire' ? 0 : r.interval;
     if (step !== contourStep) { contourStep = step; setStatus(); }
@@ -483,14 +484,30 @@
   Lines.back = () => { groundSig = ''; };
   function wireDraw(g, how) { return Wire.draw(g, map, relief, terrainMap, look, Object.assign({ mode: state.ground, exag: heightE(), font: typeSize(look.label), big, draped, gridLabels: state.gridLabels }, how)); }
 
-  // The contours' key, in the 2D looks, where they're drawn for reading: what the thin
-  // and the thick lines are, at the interval in use
+  // The weather now, in the 2D looks: they mark the ground up in the cloud and say the rest here
+  function chartSky() { const now = state.weather && look.flat && Tools.skyNow(); return now ? Sky.high(look, now.e) : null; }
+  // The contours' key, in the 2D looks, where they're drawn for reading: what the thin and
+  // the thick lines are, at the interval in use. Under them the weather, in the look's own words if it has some (say): only
+  // what this mission has, and the mark for high ground only if some ground is that high
   let keySig = '';
   function markKey(step) {
-    const el = $('ckey'), on = !!(step && look.flat), sig = on ? step + '|' + state.look : '';
+    const el = $('ckey'), lines = !!(step && look.flat), e = chartSky(), wind = e && Tools.skyBits(e).find((b) => /^WIND /.test(b));
+    const up = !!(e && e.cloud > 0 && relief && terrainMap && Sky.reach(relief, terrainMap, e.cloud).length);
+    const sig = lines || e ? [lines && step, state.look, e && [e.weather, e.cloud, wind, up, state.imperial]].join('|') : '';
     if (sig === keySig) return;
-    keySig = sig; el.hidden = !on;
-    if (on) el.innerHTML = '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span><span><i class="p">▲</i>SUMMIT, ITS HEIGHT</span>';
+    keySig = sig; el.hidden = !sig;
+    let html = lines ? '<b>HEIGHTS · METRES</b><span><i class="t"></i>EVERY ' + step + '</span><span><i class="h"></i>EVERY ' + step * 5 + ', LABELLED</span><span><i class="s"></i>SEA LEVEL</span><span><i class="p">▲</i>SUMMIT, ITS HEIGHT</span>' : '';
+    if (e) {
+      const head = lines ? 'em' : 'b', w = { much: Math.round(e.weather * 100) + '%', cloud: e.cloud > 0 ? fmtAlt(e.cloud).toUpperCase() : '', wind: (wind || '').slice(5), rain: Sky.clouds(e.weather).wet > 0 };
+      const { say } = Sky.STYLES[look.sky], t = say ? say(w) : { head: 'WEATHER · ' + w.much, rows: [w.cloud && 'CLOUD AT ' + w.cloud, wind, w.rain && 'RAIN'], ground: 'GROUND ABOVE ' + w.cloud };
+      html += '<' + head + '>' + t.head + '</' + head + '>' + t.rows.filter(Boolean).map((r) => '<span>' + r + '</span>').join('') + (up ? '<span><canvas width="66" height="30"></canvas>' + t.ground + '</span>' : '');
+    }
+    el.innerHTML = html;
+    if (up) {
+      const g = el.querySelector('canvas').getContext('2d'), path = new Path2D(); path.rect(1, 1, 20, 8); g.scale(3, 3);
+      Sky.fill(g, look, path, { w: 22, h: 10, at: [1, 1], sample: true });
+    }
+    if (sig) document.body.style.setProperty('--keyh', el.children.length * 17 + 14 + 'px');   // (what's listed over it keeps clear)
   }
 
   // The game's folder, for anyone without the local server's help (or with the game elsewhere)

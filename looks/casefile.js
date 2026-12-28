@@ -121,23 +121,20 @@ Looks.add('casefile', {
     },
   }),
   sky: {
-    // CASEFILE: marked on by hand: the edge gone over in pencil where it's sure of it, and shaded
+    // CASEFILE: marked on by hand: gone round twice in pencil, and shaded just inside the line,
+    // so what's in the middle of it can still be read
     pencil(c, S) {
-      const all = S.edges(0), line = (l, a, w, gap, off) => {
-        c.strokeStyle = S.rgba(S.ui.ui, a); c.lineWidth = w; c.beginPath();
-        for (const e of l) for (let i = 0; i <= e.length; i++) { const p = e[i % e.length], lift = Math.sin(i * 0.23 + off) > gap; c[i && !lift ? 'lineTo' : 'moveTo'](p[0] + (S.rnd() - 0.5) * 0.9 + off * 0.4, p[1] + (S.rnd() - 0.5) * 0.9 - off * 0.3); }
-        c.stroke();
+      const px = S.px, N = 8;   // (strokes to a tile; each runs on into the next tile's)
+      c.fillStyle = S.rgba(S.ui.ui, 0.06); c.fill(S.path, 'evenodd');
+      c.save(); c.clip(S.path, 'evenodd'); c.lineJoin = 'round';
+      const shaded = (wide, slip, a) => {
+        c.strokeStyle = S.tile(48, 48, (t) => { for (let i = -N; i < N; i++) { const k = (i + N) % N, x = i * 48 / N + slip, bow = Math.sin(k * 2.4) * 2.2; t.strokeStyle = S.rgba(S.ui.ui, a * (0.7 + 0.3 * Math.sin(k * 4.1))); t.lineWidth = 1 + 0.35 * Math.sin(k * 1.7); t.beginPath(); t.moveTo(x, 48); t.quadraticCurveTo(x + 24 + bow, 24 + bow, x + 48, 0); t.stroke(); } });
+        c.lineWidth = wide * 2 * px; c.stroke(S.path);
       };
-      c.fillStyle = 'rgba(250, 246, 234, .42)'; S.trace(c, all); c.fill();
-      line(all, 0.95, 1.9, 0.95, 0); line(all, 0.55, 1, 0.35, 3);
-      const hatch = (gap, a, inside) => {
-        c.strokeStyle = S.rgba(S.ui.ui, a); c.lineWidth = 1; c.beginPath();
-        for (let k = -190; k < 190; k += gap) { let on = false; for (let s = -110; s <= 110; s += 3) { const x = k - s * 0.6 + S.rnd() * 0.7; if (inside(x, s)) { if (on) c.lineTo(x, s); else c.moveTo(x, s); on = true; } else on = false; } }
-        c.stroke();
-      };
-      hatch(5, 0.48, (x, y) => { const k = S.field(x, y); return k > 0.02 && k < 0.3 + 0.25 * S.rnd(); });
-      if (S.rain) hatch(5, 0.42, (x, y) => S.field(x, y) > 0.45);   // (worked over again where it's raining)
-      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.42), 0.9);
+      shaded(20, 0, 0.7); shaded(9, 3, 0.6);
+      c.restore();
+      c.strokeStyle = S.rgba(S.ui.ui, 0.9); c.lineWidth = 1.7 * px; c.stroke(S.path);
+      c.save(); c.translate(1.6 * px, -1.2 * px); c.strokeStyle = S.rgba(S.ui.ui, 0.4); c.lineWidth = 0.9 * px; c.stroke(S.path); c.restore();
     },
   },
   opening: ({ O, TAU, seg, out, inOut, rgba, W, H, veil, full, lines, text, units }) => ({

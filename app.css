@@ -72,7 +72,9 @@ body.light #head { text-shadow: none; }
 body.bare #lookcard { display: none; }
 #ckey { position: absolute; left: 64px; bottom: 64px; z-index: 5; pointer-events: none; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); font: 11px var(--font); letter-spacing: .08em; color: var(--ui); display: grid; gap: 3px; }
 #ckey[hidden] { display: none; }
-#ckey b { font: 600 11px var(--head); letter-spacing: .18em; color: var(--ui-hi); }
+#ckey b, #ckey em { font: 600 11px var(--head); letter-spacing: .18em; color: var(--ui-hi); }
+#ckey em { margin-top: 5px; }
+#ckey canvas { width: 22px; height: 10px; }
 #ckey span { display: flex; align-items: center; gap: 8px; }
 #ckey i { display: inline-block; width: 22px; height: 0; border-top: 1px solid var(--contour); }
 #ckey i.t { opacity: .7; }
@@ -153,7 +155,7 @@ body.bare #gridref { display: none; }
 #card .lives button.lost { text-decoration: line-through; }
 
 #feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
-#ckey:not([hidden]):not(.folded) ~ #feed { bottom: 166px; } #ckey.folded:not([hidden]) ~ #feed { bottom: 102px; }   /* (over the heights key, in the flat looks) */
+#ckey:not([hidden]):not(.folded) ~ #feed { bottom: calc(76px + var(--keyh, 90px)); } #ckey.folded:not([hidden]) ~ #feed { bottom: 102px; }   /* (over the heights key, in the flat looks) */
 #feed li { padding: 2px 8px; margin-top: 3px; background: var(--panel); border-left: 2px solid var(--ui); }
 #feed li.kill { border-color: var(--red); }
 #feed li.ally-kill { border-color: var(--blue); }
