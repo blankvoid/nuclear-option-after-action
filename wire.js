@@ -529,7 +529,11 @@
       const s = gridSet(of, R, m, i, j, fine, subs && close);
       if (s.split) Lines.draw(2, s, { kinds: [[strong ? 0.16 : 0.12, 1]], part: 0, ring, fade: true });
       Lines.draw(2, s, { kinds: [[strong ? 0.5 : 0.38, 2]], part: 1 });
-      if (look.hex && close && look.hex.size / DEG / 360 * wsG >= 9 && !late(hexKey(i, j, look.hex))) Lines.draw(3, hexSet(of, R, m, i, j, look.hex), { kinds: [[look.hex.alpha || 0.12, 1]], ring, fade: true });
+      if (look.hex && close && look.hex.size / DEG / 360 * wsG >= 9) {
+        let H = look.hex;
+        if (late(hexKey(i, j, H))) H = H.waves && Array.from({ length: TURNS + 1 }, (_, n) => ({ ...H, turned: n / TURNS })).find((h) => kept(of, hexKey(i, j, h)));   // (as they were, till there's time)
+        if (H) Lines.draw(3, hexSet(of, R, m, i, j, H), { kinds: [[H.alpha || 0.12, 1]], ring, fade: true });
+      }
     }
 
     if (!labels) return;
@@ -616,13 +620,26 @@
   // enough on screen to read as cells. Three sides a cell: with its neighbours', every
   // side once. With hex.sea, only over the water: each side in short pieces, those over
   // land left out, so the lattice stops at the shore. A big square of the grid at a time.
-  const hexKey = (i, j, H) => 'h|' + i + '|' + j + '|' + H.size + '|' + (H.sea ? 1 : 0);
+  const hexKey = (i, j, H) => 'h|' + i + '|' + j + '|' + H.size + '|' + (H.sea ? 1 : 0) + (H.waves ? 'w' + turned(H) : '');
+  const TURNS = 4, turned = (H) => Math.floor((H.turned || 0) * TURNS);   // (hex.turned, 0 to 1: how many of the waves curl the other way, in a few steps)
   function hexSet(of, R, m, i, j, H) {
     return keep(of, hexKey(i, j, H), () => {
       const s = H.size, w = Math.sqrt(3) * s, h = 1.5 * s, out = [], corner = [], sea = H.sea && R;
       const x0 = i * GRID.size - GRID.from, z1 = GRID.from - j * GRID.size, z0 = z1 - GRID.size, x1 = x0 + GRID.size;
       const high = (x, z) => (R ? heightAt(R, m, x / DEG, z / DEG) : 0);
       const add = (ax, az, bx, bz) => out.push(U(ax / DEG), V(az / DEG), Math.max(0, high(ax, az)), U(bx / DEG), V(bz / DEG), Math.max(0, high(bx, bz)), 0, 0);
+      if (H.waves) {   // or cloud waves, as an engraver has them: rows of crests, each a half over the last, and curling
+        const crest = []; for (let k = 0; k <= 14; k++) { const a = Math.PI * (1 - k / 14); crest.push([Math.cos(a) * s, Math.sin(a) * s * 0.62]); }
+        for (let k = 1; k <= 14; k++) { const a = -k / 14 * Math.PI * 1.7, q = s * 0.36 * (1 - k / 20); crest.push([s * 0.64 + Math.cos(a) * q, Math.sin(a) * q]); }
+        const step = s * 0.8, over = turned(H) / TURNS;
+        for (let r = Math.ceil(z0 / step); r * step < z1; r++) for (let q = Math.ceil((x0 - (r & 1) * s) / (2 * s)); q * 2 * s + (r & 1) * s < x1; q++) {
+          const cx = q * 2 * s + (r & 1) * s, cz = r * step;
+          if (Math.abs(cx) > m.size[0] / 2 || Math.abs(cz) > m.size[1] / 2 || (R && high(cx, cz) > 0)) continue;
+          const lot = Math.sin(q * 127.1 + r * 311.7) * 43758.5453, way = lot - Math.floor(lot) < over ? -1 : 1;
+          for (let k = 0; k + 1 < crest.length; k++) { const ax = crest[k][0] * way, az = crest[k][1], bx = crest[k + 1][0] * way, bz = crest[k + 1][1]; if (!R || high(cx + (ax + bx) / 2, cz + (az + bz) / 2) <= 0) add(cx + ax, cz + az, cx + bx, cz + bz); }
+        }
+        return Lines.set(out);
+      }
       for (let k = 0; k < 4; k++) { const a = (60 * k - 30) * Math.PI / 180; corner.push([s * Math.cos(a), s * Math.sin(a)]); }
       for (let r = Math.ceil(z0 / h); r * h < z1; r++) {
         const off = (r & 1) ? w / 2 : 0, cz = r * h;
@@ -739,6 +756,30 @@
       if (on(p)) take(p[0], p[1] - 9, ctx.measureText(text).width + 6);
       return { p, text };
     });
+
+    // Towns, by name, where they have one: the airbases' names come first, as people find their
+    // way by those. A look can call them something else (called: Carcosa does)
+    if (R && window.Towns) {
+      const { towns, water } = Towns.of(R, m), a = P(0, 0, 0), b = P(1000 / DEG, 0, 0), px = a[2] && b[2] ? Math.hypot(a[0] - b[0], a[1] - b[1]) / big : 0, size = parseFloat((/([\d.]+)px/.exec(opt.font) || [0, 11 * big])[1]);
+      ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      const put = (o, i) => {
+        const wet = i < 0, c = look.called ? look.called(o.name || '', i) : { name: o.name }, text = (c.name || '').toUpperCase();
+        if (!text || !wet && px < (o.size === 'city' ? 1.5 : o.size === 'town' ? 4 : 8)) return;
+        const p = P(o.x / DEG, o.z / DEG, z(heightAt(R, m, o.x / DEG, o.z / DEG))); if (!on(p)) return;
+        const k = wet ? 1.35 : o.size === 'city' ? 1.2 : 1;
+        ctx.font = opt.font.replace(/^(italic )?/, 'italic ').replace(/[\d.]+px/, size * k + 'px'); if ('letterSpacing' in ctx) ctx.letterSpacing = (wet ? 4 : 2) * big + 'px';
+        const w = ctx.measureText(text).width; let y = p[1] + 4 * big;
+        for (let tries = 0; tries < 4 && !free(p[0], y, w + 6); tries++) y += 8 * big;
+        if (!free(p[0], y, w + 6)) return;
+        take(p[0], y, w + 6);
+        const there = c.there === undefined ? 1 : c.there;
+        ctx.globalAlpha = 0.7 * there; ctx.strokeStyle = look.ui.bg; ctx.lineWidth = 3 * big; ctx.strokeText(text, p[0], y);
+        ctx.globalAlpha = 0.85 * there; ctx.fillStyle = ui; ctx.fillText(text, p[0], y);
+        if (c.struck) { const x = p[0] - w / 2 - 4, h = y - size * k * 0.32; ctx.strokeStyle = hi; ctx.lineWidth = 1.6 * big; ctx.beginPath(); ctx.moveTo(x, h + 2); ctx.quadraticCurveTo(x + w * 0.4 * c.struck, h - 4, x + (w + 8) * c.struck, h); ctx.stroke(); }   // (and crossed out this far)
+      };
+      towns.forEach(put); if (water) put(water, -1);
+      ctx.restore();
+    }
 
     // Targets: a mark for each, named when close enough to read
     if (m.targets && m.targets.length) {

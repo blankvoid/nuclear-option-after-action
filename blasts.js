@@ -7,7 +7,10 @@
  * the yield is worked out from that. Its shock wave then goes out at the speed of sound to
  * some 26 times as far. One shot down leaves no such explosion, so it isn't drawn.
  *
- * window.Blasts = { find(rec), caught(rec, v, s, late), yieldName(kt), waveAt(b, t), draw(env, opt), flashes(env, opt), labels(env, opt) }
+ * A plan has none recorded: it says where, how big and by when (rec.planned), and the same sums
+ * give the rest.
+ *
+ * window.Blasts = { find(rec), size(kt), caught(rec, v, s, late), yieldName(kt), waveAt(b, t), draw(env, opt), flashes(env, opt), labels(env, opt) }
  */
 (function () {
   'use strict';
@@ -22,9 +25,19 @@
     return +kt.toPrecision(2) + ' KT';
   }
 
+  // A yield's first radius, how far its wave goes, and how long that takes (metres, seconds)
+  function size(kt) { const r0 = 50 * Math.cbrt(kt), reach = r0 * SPREAD; return { r0, reach, took: (reach - r0) / SOUND }; }
+  // One in a plan, { at, kt, high, unit }: its wave has just gone all the way at at, its step's
+  // time. It's wherever its unit is, so it goes along as that's dragged. Stepping on to it is
+  // much faster than it would be, by pace
+  const SETTLES = 3, SHOWN = 2.6;   // seconds: from the wave's end to the step, and what a presented one takes on screen
+  function planned(p) {
+    const { r0, reach, took } = size(p.kt), t = p.at - took - SETTLES, u = p.unit;
+    return { o: { series: { Radius: { t: [t, t + took], v: [r0, reach] } } }, t, get lon() { return u.slon[0]; }, get lat() { return u.slat[0]; }, get alt() { return u.salt[0] + p.high; }, kt: p.kt, r0, reach, took, until: t + took + STAYS, weapon: null, at: p.at, unit: u, pace: (took + SETTLES) / SHOWN };
+  }
   // rec.blasts: { o, t, lon, lat, alt, kt, r0, reach, took, until, weapon } in order; o.blast says it's one
   function find(rec) {
-    rec.blasts = [];
+    rec.blasts = (rec.planned || []).map(planned);
     for (const o of rec.objects) {
       const s = o.kind === 'explosion' && o.series.Radius;
       if (!s || !(s.v[0] >= NUCLEAR)) continue;
@@ -178,9 +191,9 @@
   // The flash, over them: only about the burst, not the whole screen, as a salvo would strobe.
   // It's a second long, or longer at speed, to be seen
   function flashes(env, opt) {
-    const long = 0.9 * Math.max(1, Math.min(8, opt.speed));
+    const long = 0.9 * Math.max(1, Math.min(8, opt.speed)), planned_ = (b) => 0.9 * Math.max(1, Math.min(8, b.pace));
     for (const b of now(opt.rec, env.t)) {
-      const f = (env.t - b.t) / long;
+      const f = (env.t - b.t) / (b.pace ? planned_(b) : long);
       if (f >= 1) continue;
       const S = scene(env, b, opt.relief);
       if (!S) continue;
@@ -207,5 +220,5 @@
     }
   }
 
-  window.Blasts = { find, caught, yieldName, radiusAt, waveAt, draw, flashes, labels };
+  window.Blasts = { find, size, caught, yieldName, radiusAt, waveAt, draw, flashes, labels };
 })();

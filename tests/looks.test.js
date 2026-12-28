@@ -1,13 +1,13 @@
 /* Every look is whole: each thing it names is there to be drawn (docs/LOOKS.md says what they
- * are).
+ * are). And CARCOSA, whose paper changes, can be read all the way through.
  * Run: node --test tests/looks.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 const w = { console }; w.window = w; vm.createContext(w);
-const looks = ['looks.js', ...read('index.html').match(/looks\/\w+\.js/g)];   // (in the page's order)
+const looks = ['looks.js', ...read('index.html').replace('sign.js', 'looks/carcosa.js').match(/looks\/\w+\.js/g)];   // (in the page's order)
 for (const f of ['acmi.js', ...looks, 'ships.js', 'ground.js']) vm.runInContext(read(f), w);
-const { Looks, Ships, Ground } = w, all = Object.entries(Looks.LOOKS);
+const { Looks, Ships, Ground, Carcosa } = w, all = Object.entries(Looks.LOOKS);
 
 test('every look has a file, and the page loads it', () => {
   const files = fs.readdirSync(path.join(__dirname, '..', 'looks')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3));
@@ -29,5 +29,100 @@ test('every look has all its parts', () => {
     for (const s of ['blue', 'red', 'green', 'orange', 'violet', 'neutral']) assert.match(l.side[s], /^#[0-9a-f]{6}$/, k + ' ' + s);
     for (const s of ['bg', 'ui', 'hi', 'dim']) assert.match(l.ui[s], /^#[0-9a-f]{6}$/, k + ' ' + s);
     assert.match(l.label, /^\d+ [\d.]+px /, k + ': its label starts with a weight and a size');
+  }
+});
+
+const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+test('CARCOSA can be read on the paper it begins on, the paper it ends on, and all between', () => {
+  const l = Looks.get('carcosa'), papers = new Set();
+  for (let i = 0; i <= 48; i++) {
+    Carcosa.dress(l, i / 48); papers.add(l.ui.bg);
+    for (const [k, c] of [...Object.entries(l.side), ['selected', l.selected], ['ui', l.ui.ui], ['hi', l.ui.hi], ['dim', l.ui.dim]]) assert(contrast(c, l.ui.bg) >= 3.5, k + ' on ' + l.ui.bg + ': ' + contrast(c, l.ui.bg).toFixed(2));
+    for (const [k, c] of Object.entries(l.ai)) assert(contrast(c, l.ui.bg) >= 3, 'ai ' + k + ' on ' + l.ui.bg + ': ' + contrast(c, l.ui.bg).toFixed(2));
+  }
+  assert(papers.size > 20); assert.strictEqual(Carcosa.dress(l, 1), false);
+});
+
+test('it only goes deeper as the recording plays, comes back when wound back, and ends all the way in', () => {
+  const o = (t) => ({ kind: 'air', st: [0], slon: [0], slat: [0], salt: [0], shdg: [0], sroll: [0], spitch: [0], t0: 0, t1: t, destroyedAt: t, series: {}, props: {} });
+  const rec = { start: 0, end: 100, kills: [30, 60, 90].map((t) => ({ t, victim: o(t), shooter: null })) }, at = (t) => Carcosa.depth(rec, t);
+  let was = -1; for (let t = 0; t <= 95; t += 5) { assert(at(t) > was); was = at(t); }
+  assert.strictEqual(at(0), 0); assert(Math.abs(at(100) - 1) < 1e-9); assert(at(60) - at(59.9) > 0.1); assert.strictEqual(at(20), at(20));
+  assert.strictEqual(Carcosa.fall(rec, 80), 0); assert(Carcosa.fall(rec, 95) > 0.5); assert(Carcosa.fall(rec, 98) > 0.99);
+  assert.strictEqual(Carcosa.fall(rec, 100), 1); assert.strictEqual(Carcosa.gone(rec, 95.8), 0); assert.strictEqual(Carcosa.gone(rec, 99.5), 1, 'nothing left for the last of it');
+  for (const f of ['fall', 'gone']) assert.strictEqual(Carcosa[f]({ start: 0, end: 100, isPlan: true }, 100), 0, 'not in a plan'); assert.strictEqual(Carcosa.fall({ start: 0, end: 100, isPlan: true }, 100), 0);
+  for (const [long, last] of [[80, 10], [240, 30], [9000, 30]]) { const r = { start: 0, end: long }; assert.strictEqual(Carcosa.fall(r, long - last - 0.1), 0); assert(Carcosa.fall(r, long - last + 0.1) > 0); }
+  const quiet = { start: 0, end: 10, kills: [] }; assert.strictEqual(Carcosa.depth(quiet, 5), 0.5); assert.strictEqual(Carcosa.depth(null, 5), 0);
+});
+
+test('the shards Carcosa breaks the map into are the whole map, once, and sharp', () => {
+  const size = [80000, 60000], DEG = 111319.49, blast = (x, y) => ({ lon: x / DEG, lat: y / DEG, reach: 3000, t: 10, took: 5 });
+  for (const blasts of [[], [blast(9000, -4000)], [blast(-20000, 9000), blast(15000, 12000), blast(2000, -18000), blast(30000, -20000)], [blast(500000, 0)]]) {
+    const all = Carcosa.shards({ start: 0, end: 600, kills: [], blasts, objects: [] }, size);
+    const areas = all.map((c) => Math.abs(c.p.reduce((a, v, i) => { const w = c.p[(i + 1) % c.p.length]; return a + v[0] * w[1] - w[0] * v[1]; }, 0)) / 2 * DEG * DEG);
+    assert.ok(all.length >= 150 && all.length < 400, all.length + ' pieces');
+    assert.ok(Math.abs(areas.reduce((a, b) => a + b, 0) / (size[0] * size[1]) - 1) < 0.001, 'they cover the map');
+    const inside = (c, x, y) => { let a = 0, b = 0; c.p.forEach((v, i) => { const w = c.p[(i + 1) % c.p.length]; if ((w[0] - v[0]) * (y - v[1]) - (w[1] - v[1]) * (x - v[0]) > 0) a++; else b++; }); return !a || !b; };
+    for (let i = 1; i < 2000; i++) {
+      const x = (((i * 0.754877) % 1) - 0.5) * size[0] / DEG, y = (((i * 0.569840) % 1) - 0.5) * size[1] / DEG;
+      assert.equal(all.filter((c) => inside(c, x, y)).length, 1, 'one piece at each place');
+    }
+    const pointed = all.filter((c) => c.p.some((v, i) => { const n = c.p.length, a = c.p[(i + n - 1) % n], b = c.p[(i + 1) % n], u = Math.atan2(a[1] - v[1], a[0] - v[0]), w = Math.atan2(b[1] - v[1], b[0] - v[0]); let k = Math.abs(u - w); if (k > Math.PI) k = 2 * Math.PI - k; return k < Math.PI / 3; })).length;
+    assert.ok(pointed > all.length / 2, pointed + ' of ' + all.length + ' have a sharp point');
+  }
+});
+
+// Units that come in later in a plan do it as the opening has it, but with no opening on: a look
+// that asked for something of the opening's then stopped the whole page
+test('every look can bring a unit in with no opening on', () => {
+  const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : nothing), set: () => true, apply: () => nothing, construct: () => nothing });
+  const seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a))), was = w.Wire; w.Wire = { rgba: () => '#000', DEG: 111319 };
+  for (const [k, l] of all) {
+    const O = { S: null, app: { look: () => l, P: () => () => [50, 50, true], E: () => 1, big: () => 1, state: { ground: 'picture' }, units: () => [] } };
+    const some = () => 0, tools = { O, TAU: Math.PI * 2, clamp: (x) => Math.max(0, Math.min(1, x)), seg, out: (x) => x, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: () => '#000', W: () => 1000, H: () => 800, mono: () => '', head: () => '' };
+    for (const n of ['veil', 'full', 'lines', 'ring', 'text', 'emblem', 'units', 'corners', 'tiles', 'frame']) tools[n] = some;
+    const sc = Looks.drawings('opening', tools)[k], u = { i: 1, rnd: 0.3, at: 5, x: 0.5, y: 0.5, far: 0.5, turn: 0.2, high: 900, sx: 50, sy: 50, z: 900, base: 0, o: {} };
+    for (let age = -sc.span[0]; age <= sc.span[1]; age += 0.05) assert.doesNotThrow(() => sc.unit(nothing, u, [50, 50, true], age, '#ff0000', [50, 90], [u]), k + ' at ' + age.toFixed(2));
+  }
+  w.Wire = was;
+});
+
+test('the second night comes after the end has been watched, not skipped to, and only says who is really gone', () => {
+  const kept = {}; w.localStorage = { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } };
+  const pilot = { name: 'A', lives: [] }, fly = (life, t0, t1) => { const o = { kind: 'air', pilot, life, st: [t0], slon: [0], slat: [0], salt: [0], shdg: [0], sroll: [0], spitch: [0], t0, t1, destroyedAt: t1, series: {}, props: {} }; pilot.lives.push(o); return o; };
+  const a = fly(1, 0, 100), b = fly(2, 120, 300), open = () => ({ key: 'x', start: 0, end: 400, kills: [{ t: 100, victim: a }, { t: 300, victim: b }] });
+  const watch = (rec, from, to) => { for (let t = from; t <= to; t += 0.5) Carcosa.night(rec, t); };
+  let rec = open(); watch(rec, 0, 50); Carcosa.night(rec, 400); assert.strictEqual(Carcosa.night(rec, 10), false, 'skipped to the end'); assert.strictEqual(Carcosa.aside(rec, b, 290, 1), '');
+  watch(rec, 392, 400); assert.strictEqual(Carcosa.night(rec, 400), false, 'the end itself is still the first night');
+  assert.strictEqual(Carcosa.night(rec, 0), true, 'wound back'); rec = open(); assert.strictEqual(Carcosa.night(rec, 0), true, 'opened again');
+  assert.strictEqual(Carcosa.aside(rec, a, 95, 1), '(will be recast)', 'they flew again'); assert.strictEqual(Carcosa.aside(rec, b, 270, 1), ''); assert.strictEqual(Carcosa.aside(rec, b, 290, 1), '(does not return)'); assert.strictEqual(Carcosa.aside(rec, b, 301, 1), '');
+  rec = open(); assert.strictEqual(Carcosa.reopens(rec, 200), false, 'not in the middle'); assert.strictEqual(Carcosa.reopens(rec, 0), true); assert.strictEqual(Carcosa.reopens(rec, 0), false, 'once');
+  Carcosa.night(rec, 400); assert.strictEqual(Carcosa.reopens(rec, 0), true, 'played again from its end');
+  assert.strictEqual(Carcosa.held(rec).cast.join(), 'A'); assert.ok(Carcosa.closing(rec, 395)); assert.ok(!Carcosa.closing(rec, 380));
+  assert.strictEqual(Carcosa.night(Object.assign(open(), { isPlan: true }), 0), false); delete w.localStorage;
+});
+
+test('every look has a closing, but CARCOSA, and none of them trips over a quiet recording', () => {
+  // a canvas that takes anything, and refuses a number that isn't one
+  const said = []; const grad = { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && !/NaN|undefined/.test(c), c); } };
+  const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { assert.ok(!(typeof v === 'number' && !Number.isFinite(v)) && !/NaN|undefined/.test(String(v)), String(k) + ' ' + v); o[k] = v; return true; } });
+  const clamp = (x) => Math.max(0, Math.min(1, x)), O = { S: null, app: { colour: () => '#ffffff' } }, LOST = [['air', 'AIRCRAFT'], ['sea', 'SHIPS'], ['land', 'GROUND']];
+  const pens = { O, TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 900, H: () => 600,
+    text(c, s, x, y, o) { assert.ok(!/NaN|undefined/.test(s + x + y + o.font + o.col), s); assert.ok(o.a === undefined || Number.isFinite(o.a), s); if (o.a !== 0) said.push(s); }, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', size: () => 1, LOST,
+    table: (R) => R.sides.map((s) => s.name + ' ' + s.all), losses: (s) => String(s.all) };
+  const ends = Looks.drawings('closing', pens), side = (name, s, n) => ({ side: s, name, badge: null, col: '#ffffff', lost: { air: n, sea: 0, land: n }, all: 2 * n, left: 3 });
+  for (const [k, l] of all) {
+    if (k === 'carcosa') { assert.ok(!ends[k]); continue; }
+    assert.ok(ends[k], k + ': a closing'); assert.ok(ends[k].still < ends[k].time, k);
+    for (const sides of [[side('BDF', 'violet', 0)], [side('PALA', 'orange', 400), side('BDF', 'violet', 3)], [side('A', 'blue', 1), side('B', 'red', 0), side('C', 'neutral', 2)]]) {
+      const o = { side: 'blue', kind: 'air' }; O.S = { look: l, units: [{ o, sx: 5, sy: 5, rnd: 0.5 }], info: { result: { title: 'A QUIET DAY', map: '', long: '1:00', sides, alive: new Set([o]) } } }; said.length = 0;
+      for (let t = 0; t <= ends[k].time; t += 0.1) ends[k].over(g, t);
+      for (const s of sides) assert.ok(said.some((x) => x.includes(s.name)), k + ' names ' + s.name);
+      const [full, go] = ends[k].wait, at = (t) => { said.length = 0; ends[k].over(g, t); return said.join('|'); };   // it waits with everything there, and goes on from the same picture
+      assert.ok(full < go && go < ends[k].time, k); for (const s of sides) assert.ok(at(full).includes(s.name), k + ' waits with ' + s.name); assert.strictEqual(at(full), at(go), k);
+      assert.ok(!said.some((x) => /VICTORY|DEFEAT|WINNER|\bWON\b/i.test(x)), k + ': nobody is said to have won');
+    }
   }
 });

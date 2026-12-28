@@ -13,12 +13,19 @@
  * its units come up when order() says, not evenly; reveal(path, x0, y0, x1, y1, k), how a new drawing in
  * a plan comes in: what shows of its box, k of the way through.
  *
- * window.Opening = { init(app), start(info), stop(), on(), step(now), ground(g), over(), hides(o), marks(), canvas(),
+ * And how a replay closes, each look's own too (its closing:): see below.
+ *
+ * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
+ *
+ * wait: [a, b], a closing's: at a it's all there to read, and it stays so till a click or a key;
+ * then it goes on from b, which has the same picture, to its end. (A video doesn't wait.)
+ *
+ * window.Opening = { init(app), start(info), stop(), on(), live(), waiting(), step(now), ground(g), over(), hides(o), marks(), canvas(),
  *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving() }
  */
 (function () {
   'use strict';
-  let app = null, S = null, cv = null, g2 = null;
+  let eat = false, app = null, S = null, cv = null, g2 = null;
   const TAU = Math.PI * 2;
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const seg = (t, a, b) => clamp((t - a) / (b - a));   // how far t is from a to b
@@ -136,19 +143,41 @@
   // Each look's own. O: what's on now (O.S) and the map (O.app), as they change
   const O = { get S() { return S; }, get app() { return app; } };
   const SCENES = Looks.drawings('opening', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, veil, full, lines, ring, text, emblem, units, corners, tiles, mono, head, frame });
+  // ---------- how a replay closes ----------
+  // Each look's own (its closing:, by the look's key): { time, still, over(g, t) }, over the map as it was left.
+  // still: when a video ends, before the map comes back. O.S.info.result has what they say (see
+  // result() in app.js): what each side lost. None of them says who won: the recording doesn't
+  const size = () => Math.max(0.55, Math.min(1.5, W() / 1300, H() / 720));
+  const LOST = [['air', 'AIRCRAFT'], ['sea', 'SHIPS'], ['land', 'GROUND']];
+  // the losses as typed lines: the sides across the top, then a line for each kind
+  const table = (R, first = 12, each = 9) => [['LOSSES', (s) => s.name.slice(0, each - 2)], ...LOST.map(([k, n]) => [n, (s) => String(s.lost[k])]), ['ALL', (s) => String(s.all)]].map(([n, f]) => n.padEnd(first) + R.sides.map((s) => f(s).padStart(each)).join(''));
+  const losses = (s) => LOST.filter(([k]) => s.lost[k]).map(([k, n]) => s.lost[k] + ' ' + (k === 'air' ? n : k === 'sea' ? (s.lost[k] === 1 ? 'SHIP' : n) : 'GROUND')).join(' \u00b7 ') || 'NOTHING LOST';
+  const ENDS = Looks.drawings('closing', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, emblem, corners, mono, head, size, LOST, table, losses });
+  // less motion asked for, or a look without one
+  ENDS.plain = {
+    time: 5.6, still: 4.8, wait: [1, 4.9],
+    over(g, t) {
+      const L = O.S.look, R = O.S.info.result, a = seg(t, 0, 0.8) * (1 - seg(t, 4.9, 5.6)), s = size(), x = W() / 2, y = H() * 0.34;
+      g.fillStyle = rgba(L.ui.bg, 0.92 * a); g.fillRect(0, 0, W(), H());
+      text(g, R.title, x, y, { font: '600 ' + 30 * s + 'px ' + L.ui.head, col: L.ui.hi, align: 'center', a });
+      R.sides.forEach((d, i) => { text(g, d.name, x, y + (62 + i * 62) * s, { font: '600 ' + 20 * s + 'px ' + L.ui.head, col: d.col, align: 'center', a }); text(g, losses(d), x, y + (86 + i * 62) * s, { font: '400 ' + 16 * s + 'px ' + L.ui.font, col: L.ui.ui, align: 'center', a }); });
+    },
+  };
+  for (const e of Object.values(ENDS)) Object.assign(e, { live: true, units: [0, 0], order: () => 0, span: [0, 0], unit() {}, ground() {} });
+
   // less motion asked for
   SCENES.plain = { span: [0, 0], unit() {}, time: 0.9, units: [0, 0], order: () => 0, ground(g, t) { veil(g, 1 - seg(t, 0.1, 0.8)); full(g, seg(t, 0.1, 0.8)); }, over() {} };
 
 
   // ---------- running one ----------
-  // info: { title, steps }. The camera must be on its way to where the briefing starts: the
+  // info: { title, steps }, and for a replay's { cover: over the panels too, scene: which, done(whether it ran to its end) }; with a result, it's how a replay closes. The camera must be on its way to where the briefing starts: the
   // opening waits, dark, till it's there, works out what to draw, and begins
   function start(info) {
     stop();
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    S = { scene: SCENES[calm ? 'plain' : app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
+    S = { scene: info.result ? ENDS[calm ? 'plain' : app.state.look] || ENDS.plain : SCENES[calm ? 'plain' : info.scene || app.state.look] || SCENES.plain, look: app.look(), info: Object.assign({}, info), wait: 0, ready: false, t: 0, t0: 0, units: [], lines: [], byUnit: new Map(), marks: {}, done: info.done };
     S.info.title = String(info.title || 'BRIEFING').toUpperCase();
-    document.body.classList.add('opening'); cv.hidden = false;
+    document.body.classList.add('opening'); document.body.classList.toggle('covered', !!info.cover); cv.hidden = false;
   }
   function ready(now) {
     const { map } = app, R = app.relief(), m = app.terrain(), c = map.getCenter(), D = Wire.DEG, sc = S.scene;
@@ -160,7 +189,7 @@
     S.lines.forEach((l, i) => { l.rnd = hash(i); l.far = clamp(Math.hypot(l.c, l.r) / 1.2); l.across = clamp((l.c + 1) / 2); if (l.far < 1) for (let q = 2; q < l.p.length; q += 3) if (l.p[q] > top) top = l.p[q]; });
     S.top = top;
     S.full = document.createElement('canvas'); S.full.width = Math.round(W() * app.dpr()); S.full.height = Math.round(H() * app.dpr());
-    app.drawGround(S.full.getContext('2d'));
+    if (!sc.live) app.drawGround(S.full.getContext('2d'));
     // the units, in the order this look brings them up
     const P = app.P(), [a, b] = sc.units;
     const us = app.units().map((u, i) => {
@@ -174,12 +203,22 @@
     S.home = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: { left: 0, right: 0, top: 0, bottom: 0 } };
     S.ready = true; S.t0 = now;
   }
+  // a closing that's all there, and stays till it's sent away
+  const waiting = () => !!S && !!S.waiting;
+  // a click or a key: one that's waiting goes out its own way, anything else is over at once
+  function dismiss() {
+    if (!waiting()) { stop(); return; }
+    S.waiting = false; S.gone = true; S.t0 = S.last = performance.now(); S.t0 -= S.scene.wait[1] * 1000;
+  }
   // before each frame is drawn: on to its time, and the camera with it
   function step(now) {
     if (!S) return;
     if (!S.ready) { if (++S.wait > 3 && !app.state.gliding || S.wait > 60) ready(now); return; }
+    if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
+    S.last = now;
     S.t = S.held !== undefined ? S.held : Math.max(0, (now - S.t0) / 1000);
-    if (S.t >= S.scene.time) { stop(); return; }
+    if (S.scene.wait && !S.info.film && !S.gone && S.held === undefined && S.t >= S.scene.wait[0]) { S.waiting = true; S.t = S.scene.wait[0]; return; }
+    if (S.t >= (S.info.film && S.scene.still || S.scene.time)) { stop(true); return; }
     const T = S.scene.turn;
     if (!T || S.settled) return;
     const k = 1 - inOut(seg(S.t, 0, T.until)), h = S.home;
@@ -188,14 +227,14 @@
     app.map.jumpTo({ padding: pad, center: h.center, zoom: h.zoom + (T.z || 0) * k, bearing: h.bearing + (T.b || 0) * k, pitch: Math.max(0, h.pitch + (T.p || 0) * k) });
   }
   // (hurried on by a key, or done)
-  function stop() {
+  function stop(over) {   // over: it ran to its end
     if (!S) return;
     const s = S; S = null;
     if (s.home && s.scene.turn && !s.settled) app.map.jumpTo(s.home);
-    document.body.classList.remove('opening');
+    document.body.classList.remove('opening', 'covered');
     cv.hidden = true; cv.width = cv.height = 1;
     app.redraw();
-    if (s.done) s.done();
+    if (s.done) s.done(over === true);
   }
   function ground(g) { if (!S.ready) { veil(g, 1); return; } g.save(); S.scene.ground(g, S.t); g.restore(); }
   function over() {
@@ -205,11 +244,15 @@
     g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
     if (!S.ready) { if (S.scene.first) { g2.fillStyle = S.scene.first; g2.fillRect(0, 0, W(), H()); } return; }
     g2.save(); S.scene.over(g2, S.t); g2.restore();
-    if (!S.info.film) text(g2, 'ANY KEY SKIPS THIS', W() / 2, H() - 26, { font: '400 11px ' + S.look.ui.font, col: S.look.ui.ui, align: 'center', space: 2, a: 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)) });
+    if (S.info.film || S.gone) return;
+    const say = (s, a) => text(g2, s, W() / 2, H() - (S.scene.wait ? 76 : 26), {   // (clear of the bar's buttons, dim under a closing)
+      font: '400 11px ' + S.look.ui.font, col: S.scene.hint || S.look.ui.ui, align: 'center', space: 2, a }), full = S.scene.wait && S.scene.wait[0];
+    if (full) say('CLICK TO CLOSE', 0.8 * seg(S.t, full - 0.5, full)); else say('ANY KEY SKIPS THIS', 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)));
   }
-  function hides(o) { if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
+  const live = () => !!S && !!S.scene.live;   // it's only over the map, which goes on being drawn as ever
+  function hides(o) { if (live()) return false; if (!S) return waits(o); if (!S.ready) return true; const u = S.byUnit.get(o); return u ? S.t < u.at : S.t < S.scene.units[1]; }
   // how strongly the routes, arrows and drawings show: they come up last, together
-  function marks() { return !S ? 1 : S.ready ? seg(S.t, Math.max(S.scene.units[1] - 0.3, 0), S.scene.time - 0.1) : 0; }
+  function marks() { return !S || live() ? 1 : S.ready ? seg(S.t, Math.max(S.scene.units[1] - 0.3, 0), S.scene.time - 0.1) : 0; }
 
   // ---------- units that come later ----------
   // In a plan, a unit that wasn't there a moment ago (its step reached, or just placed)
@@ -261,10 +304,13 @@
 
   function init(a) {
     app = a; cv = document.getElementById('opening'); g2 = cv.getContext('2d');
-    addEventListener('pointerdown', (e) => { if (S) { stop(); e.preventDefault(); e.stopPropagation(); } }, true);
-    addEventListener('wheel', () => stop(), { capture: true, passive: true });
-    addEventListener('resize', () => stop());
+    addEventListener('pointerdown', (e) => { eat = !!S && !!S.info.cover; if (S) { dismiss(); e.preventDefault(); e.stopPropagation(); } }, true);
+    // over a replay: the press that ends it does nothing else, and any key does (a plan has its own: plan.js)
+    for (const n of ['mousedown', 'mouseup', 'click']) addEventListener(n, (e) => { if (!eat) return; if (n === 'click') eat = false; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+    addEventListener('keydown', (e) => { if (!S || !S.info.cover || /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return; dismiss(); e.preventDefault(); e.stopImmediatePropagation(); }, true);
+    addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
+    addEventListener('resize', () => { if (!waiting()) stop(); });
   }
-  window.Opening = { init, start, stop, on: () => !!S, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
+  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S ? cv : null),
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

@@ -79,7 +79,7 @@
   }
 
   async function init(progress) {
-    index = await dbGet('index');
+    index = named(await dbGet('index'));
     try { const s = await serverSource(); if (s) await use(s, progress); }
     finally { if (!index) await builtIn().catch((e) => console.warn('Built-in maps:', e)); }   // (none if this page was opened as a file)
     return ready();
@@ -94,7 +94,7 @@
     source = s.src; stamp = s.stamp; status.source = s.where;
     shaped.clear();   // (any small map's ground: the game's own can be had now)
     if (!index || index.stamp !== stamp) {
-      index = await scan(source, progress);
+      index = named(await scan(source, progress));
       index.stamp = stamp;
       await dbPut('index', index);
       await dbPrune(stamp);
@@ -127,10 +127,10 @@
   async function simple(key) {
     const ix = await smallIndex(String(key).toLowerCase());
     if (!ix) return false;
-    index = ix; await relief(Object.values(ix.maps)[0]);
+    index = named(ix); await relief(Object.values(ix.maps)[0]);
     return true;
   }
-  async function builtIn() { const ix = await smallIndex(); if (!index) index = ix; }
+  async function builtIn() { const ix = named(await smallIndex()); if (!index) index = ix; }
   // Twice the points, smoothed, so its coasts and contours are curves rather than stairs
   function finer(d, m) {
     const w = m.w, h = m.h, W = w * 2, H = h * 2, a = new Float32Array(w * h), out = new Float32Array(W * H);
@@ -147,6 +147,23 @@
   }
   async function forget() { index = null; await dbClear(); }
   function ready() { return !!index; }
+
+  // A few of the game's buildings have a description where their name should be (the pillbox a
+  // paragraph, the helipad "Takeoff point for VTOL aircraft"): those are called by their code
+  // name instead, "helipad1" as "Helipad". Done to whatever's read, as some was kept before this
+  function named(ix) {
+    if (!ix || !ix.names) return ix;
+    const was = {};
+    for (const [k, u] of Object.entries(ix.names)) {
+      if (u.name.length <= 40 && !/\. |^takeoff point/i.test(u.name)) continue;
+      const n = k.replace(/\d+$/, '').replace(/_+/g, ' ').trim();
+      was[u.name] = was[u.name] || n.charAt(0).toUpperCase() + n.slice(1);
+    }
+    for (const u of Object.values(ix.names)) if (was[u.name]) u.name = was[u.name];
+    for (const [a, b] of Object.entries(was)) if (ix.stats && ix.stats[a]) { ix.stats[b] = ix.stats[b] || ix.stats[a]; delete ix.stats[a]; }   // (they're by name)
+    for (const m of Object.values(ix.maps || {})) for (const t of (m.targets || []).concat(m.places || [])) if (was[t.name]) t.name = was[t.name];
+    return ix;
+  }
 
   // ---------- finding the maps and the names ----------
   const files = new Map();
@@ -867,5 +884,5 @@
     }
   }
 
-  window.Game = { maps, missions, addMission, init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source, small: () => !!index && index.stamp === 'simple' };
+  window.Game = { maps, missions, addMission, init, simple, setFolder, keepMaps, forget, mapFor, layers, relief, names, ready, status, blurGrey, missionFor, statsOf, hasSource: () => !!source, small: () => !!index && index.stamp === 'simple', named };
 })();
