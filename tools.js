@@ -264,14 +264,28 @@
 
   // ---------- the briefing panel (B) ----------
   const show = { objectives: true, bases: true, routes: false, hidden: false };
-  function renderBrief() {
-    const el = $('brief');
-    if (!mission) { el.innerHTML = ''; return; }
-    const e = mission.env || {}, bits = [];
+  // The time and weather in words. weather is how bad it is, as the mission's editor has it: none to a full storm
+  function skyBits(e) {
+    const bits = [];
     if (typeof e.time === 'number') { const at = Math.round(e.time * 60) % 1440; bits.push(String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0') + ' LOCAL'); }
+    if (e.weather >= 0.005) bits.push('WEATHER ' + Math.round(e.weather * 100) + '%');
+    else if (typeof e.weather === 'number') bits.push('CLEAR WEATHER');
     if (e.cloud) bits.push('CLOUD ' + app.fmtAlt(e.cloud).toUpperCase());
     if (e.wind) bits.push('WIND ' + String(Math.round(e.windFrom || 0)).padStart(3, '0') + '° ' + (app.state.imperial ? Math.round(e.wind * 1.94384) + ' KT' : Math.round(e.wind) + ' M/S'));
     else bits.push('NO WIND');
+    return bits;
+  }
+  // What of it is new at a plan's step, for the caption ('' if nothing is)
+  function skyTurn() {
+    const s = stepNow();
+    if (!s || !s.sky) return '';
+    const was = skyBits(s.skyWas || (mission && mission.env) || {});
+    return skyBits(s.sky).filter((b) => !was.includes(b)).join(' · ');
+  }
+  function renderBrief() {
+    const el = $('brief');
+    if (!mission) { el.innerHTML = ''; return; }
+    const st0 = stepNow(), bits = skyBits((st0 && st0.sky) || mission.env || {});
     // (in a mission's phases: this step's first, then those to come, then those behind)
     const RANK = { '': 0, now: 0, later: 1, done: 2 };
     const list = objectives.filter((o) => show.hidden || (!o.hidden && !enemyOf(o))).sort((a, b) => RANK[whenOf(a)] - RANK[whenOf(b)]);
@@ -280,7 +294,7 @@
     el.innerHTML =
       '<h2>MISSION // ' + esc(mission.name.toUpperCase()) + '</h2>' +
       (briefFor ? '<div class="for">' + (mark || '') + '<span>' + esc(Emblems.name(Emblems.ofSide(FACTION_SIDE[briefFor])) || briefFor.toUpperCase()) + ' · YOUR BRIEFING</span></div>' : '') +
-      '<div class="cond">' + bits.join(' · ') + '</div>' +
+      '<div class="cond"' + (st0 && st0.sky ? ' title="As this step has them: the mission changes them as it goes"' : '') + '>' + bits.join(' · ') + '</div>' +
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
       (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' +
@@ -866,6 +880,7 @@
     plates = [];
     if (at('bases', show.bases)) for (const b of bases) drawHandover(env, b);
     if (at('objectives', show.objectives)) for (const ob of objectives) if (!(ob.hidden || enemyOf(ob)) || show.hidden) drawTargets(env, ob);
+    if (at('objectives', show.objectives)) drawReveals(env);
     ctx.restore();
   }
 
@@ -885,11 +900,18 @@
   // drawn) a plate with its number and what to do. Targets that crowd share one bracket, and
   // those far from the plate have the number by them
   let plates = [];
+  // Units the mission reveals to your side, at the step it does: marked as targets are, in the tools' colour
+  function drawReveals(env) {
+    const s = stepNow(), id = s && s.cur > 0 && s.ids[s.cur];
+    if (!id) return;
+    const spots = rec.objects.filter((o) => o.planTok && o.planTok.seen === id && (!rec.friendly || o.side !== rec.friendly)).map((o) => ({ o }));
+    if (spots.length) drawTargets(env, { n: '!', text: 'REVEALED', col: inkOf(env), type: '', spots });
+  }
   function drawTargets(env, ob) {
-    const { ctx, P, t, big } = env, col = factionColour(ob.faction), d = 13 * big, seen = [];
+    const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [];
     let units = 0, lost = 0;
     const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';
-    const spots = ob.spots.filter((s) => underWay(s));
+    const spots = ob.spots.filter((s) => ob.n || underWay(s));   // (n: not an objective, see drawReveals)
     for (const s of spots) {
       const st = s.o ? ACMI.stateAt(s.o, t) : null;
       const gone = s.o ? s.o.destroyedAt !== null && s.o.destroyedAt <= t : !!mine && !!s.base && ownerOf(s) === mine;   // (lost, or a base that's taken)
@@ -925,7 +947,7 @@
     const by = [main], far = 90 * big;
     for (const m of of) if (by.every((o) => Math.hypot(o.x - m.x, o.y - m.y) > far)) by.push(m);
     const counted = (ob.type === 'DestroyUnits' || mine) && units && replay;
-    plates.push({ n: String(numberOf(ob)), text: say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]) });
+    plates.push({ n: ob.n || String(numberOf(ob)), text: ob.text || say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]) });
   }
   // Each is moved up clear of the ones before it, with a line down to its target; where
   // there's no room for the words, it's the number alone, as it is from far out
@@ -1316,5 +1338,5 @@
   }
 
   window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
-    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, objectives: () => objectives, mission: () => mission };
+    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, objectives: () => objectives, mission: () => mission };
 })();

@@ -179,6 +179,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #plcaption small { display: block; font: 600 12px var(--head); letter-spacing: .4em; color: var(--sel); }
 #plcaption b { display: block; font: 700 30px var(--head); letter-spacing: .24em; color: var(--ui-hi); line-height: 1.1; }
 #plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
+#plcaption .sky { color: var(--sel); font-size: 12px; }
 #plcaption.in { animation: plcap .7s ease-out; }
 @keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } #plcaption { transition: none; } }

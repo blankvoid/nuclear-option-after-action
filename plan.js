@@ -349,7 +349,7 @@
     el.hidden = !show;
     if (!show) return;
     el.innerHTML = (ph ? '<small>PHASE ' + ph.n + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
-      '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>';
+      '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>' + (st.sky && Tools.skyTurn() ? '<span class="sky">' + esc(Tools.skyTurn()) + '</span>' : '');
     if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
@@ -659,6 +659,7 @@
     for (const tk of plan.tokens) {
       if (tk.keys) delete tk.keys[st.id];
       if (tk.until === st.id) { if (before) tk.until = before.id; else delete tk.until; }
+      if (tk.seen === st.id) { if (after) tk.seen = after.id; else delete tk.seen; }
     }
     plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
     // a phase it opens opens at the step after instead, unless that one opens its own
@@ -702,14 +703,17 @@
     return p;
   }
   // The mission's phases (game.js works them out) as the plan's steps: what's new at each, the
-  // aims under way at it (st.aims, for the briefing), who has the bases (st.holds), and units there from when they arrive
+  // aims under way at it (st.aims, for the briefing), who has the bases (st.holds), the
+  // time and weather where they've changed (st.sky), and units there from when they arrive
   function phased(p, m) {
-    p.steps = m.phases.map((ph, i) => ({ id: 's' + (i + 1), title: ph.title.slice(0, 48), aims: ph.aims, holds: ph.holds }));
+    p.steps = m.phases.map((ph, i) => ({ id: 's' + (i + 1), title: ph.title.slice(0, 48), aims: ph.aims, holds: ph.holds, sky: ph.sky || undefined }));
     const by = new Map();
     m.start.filter((u) => u.at && u.type).forEach((u, i) => { if (u.name) by.set(u.name, p.tokens[i]); });
     const first = new Map();
     m.phases.forEach((ph, i) => { for (const n of ph.on) { const tk = by.get(n); if (tk && i > 0 && !first.has(tk)) { first.set(tk, i); tk.from = p.steps[i].id; } } });
     m.phases.forEach((ph, i) => { for (const n of ph.off) { const tk = by.get(n); if (tk && !tk.until && i > (first.get(tk) || 0)) tk.until = p.steps[i - 1].id; } });
+    // (what's revealed as it begins was known from the start)
+    m.phases.forEach((ph, i) => { for (const n of ph.seen) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
     const more = m.phases.some((ph) => ph.maybe);
     setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OWN PHASES' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
   }
@@ -717,10 +721,10 @@
   function oneStep() {
     const first = plan.steps[0];
     if (plan.tokens.some((tk) => tk.keys) && !confirm('Put everything on one step? Moves you have made between steps go.')) return;
-    for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.keys; }
+    for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.keys; delete tk.seen; }
     for (const L of Tools.lines()) { delete L.from; delete L.until; }
     Tools.saveLines();
-    delete first.aims; delete first.holds; first.title = ''; delete first.phase;
+    delete first.aims; delete first.holds; delete first.sky; first.title = ''; delete first.phase;
     plan.steps = [first];
     rebuild(); goStep(0, false);
   }
@@ -734,6 +738,11 @@
   function holdsAt(i = cur()) {
     for (let j = i; j >= 0; j--) if (plan.steps[j].holds) return plan.steps[j].holds;
     return {};
+  }
+  // ...and the time and weather: null while they're as the mission began
+  function skyAt(i = cur()) {
+    for (let j = i; j >= 0; j--) if (plan.steps[j].sky) return plan.steps[j].sky;
+    return null;
   }
   // Whose mission it is: the side the player flies (the campaign's), or the one its name
   // says (a co-op's "as PALA"); none for one flown on both sides, or a free flight
@@ -2346,7 +2355,7 @@
     if (plan.still) out.still = true;
     out.steps = plan.steps.map((s) => {
       const t = {};
-      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims', 'holds']) if (s[k] !== undefined) t[k] = s[k];
+      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims', 'holds', 'sky']) if (s[k] !== undefined) t[k] = s[k];
       if (t.aims) { if (aims) t.aims = t.aims.filter((id) => !FACTION[aims.get(id)] || aims.get(id) === who); else delete t.aims; }   // (not what the enemy is after)
       return t;
     });
@@ -2354,7 +2363,7 @@
     const there = (tk, moves) => Object.fromEntries(plan.steps.filter((s, i) => i > fromIdx(tk) && i <= untilIdx(tk) && moves[s.id]).map((s) => [s.id, moves[s.id]]));
     out.tokens = plan.tokens.filter(kept).map((tk, n) => {
       const t = { id: 't' + (n + 1) };   // (numbered afresh: a gap would say something was there)
-      for (const k of ['type', 'cat', 'side', 'label', 'lon', 'lat', 'msl', 'agl', 'hdg', 'from', 'until', 'pace']) if (tk[k] !== undefined) t[k] = tk[k];
+      for (const k of ['type', 'cat', 'side', 'label', 'lon', 'lat', 'msl', 'agl', 'hdg', 'from', 'until', 'seen', 'pace']) if (tk[k] !== undefined) t[k] = tk[k];
       for (const k of ['keys', 'bend']) if (tk[k]) { const v = there(tk, tk[k]); if (Object.keys(v).length) t[k] = v; }
       return t;
     });
@@ -2523,6 +2532,6 @@
   }
   window.Plan = { show, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
-    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {},
+    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

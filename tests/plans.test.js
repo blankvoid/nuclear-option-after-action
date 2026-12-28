@@ -213,6 +213,24 @@ test('bases change hands at the phase the mission hands them over, or its side t
   assert.deepStrictEqual(p.steps.map((s) => s.holds), m.phases.map((x) => x.holds)); assert.deepStrictEqual(back.steps.map((s) => s.holds), p.steps.map((s) => s.holds));
 });
 
+test('units revealed, and the time and weather changed, come at the phase the mission does it', async () => {
+  const M = scripted(), over = (Value) => ({ IsOverride: true, Value }), leave = { IsOverride: false, Value: 9 };
+  const env = (UniqueName, more) => Object.assign({ Type: 'ModifyEnvironment', UniqueName, timeOfDay: leave, weather: leave, cloudAltitude: leave, windSpeed: leave, windHeading: leave }, more);
+  M.environment = { timeOfDay: 6, weatherIntensity: 0.8, cloudAltitude: 1500, windSpeed: 5, windHeading: 90 };
+  M.outcomes.push({ Type: 'RevealUnit', UniqueName: 'show', UnitsToReveal: ['Tank 1', 'Ours', 'nothing by this name'] }, env('dusk', { timeOfDay: over(18.5), weather: over(0) }), env('same', { windSpeed: over(5) }));
+  M.objectives[2].Outcomes.push('same'); M.objectives[3].Outcomes.push('show', 'dusk');
+  const m = readMission(M);
+  assert.deepStrictEqual(m.phases.map((p) => p.title), ['Destroy Radar', 'Stop Tanks', 'May also arrive']);   // (no phases of their own)
+  assert.deepStrictEqual(m.phases.map((p) => p.seen), [[], ['Tank 1'], []]);   // (not our own)
+  const dusk = { time: 18.5, cloud: 1500, wind: 5, windFrom: 90, weather: 0 };
+  assert.deepStrictEqual(m.phases.map((p) => p.sky), [null, dusk, dusk]);
+  const w = page(); await wait(5); w.Game.addMission = () => m;
+  await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  w.Plan.leave(true); await wait(20);
+  const p = onFile(w, 'Radar Raid'), back = JSON.parse(JSON.stringify(await w.PlanLink.read(new URL(await w.PlanLink.pack(p)).hash)));
+  for (const q of [p, back]) { assert.deepStrictEqual(q.steps.map((s) => s.sky), [undefined, dusk, dusk]); assert.deepStrictEqual(q.tokens.map((t) => t.seen), [undefined, undefined, undefined, q.steps[1].id]); }
+});
+
 test("a mission's phases become a plan's steps, with units there from when they arrive", async () => {
   const m = readMission(scripted()), w = page(); await wait(5);
   w.Game.addMission = () => m;

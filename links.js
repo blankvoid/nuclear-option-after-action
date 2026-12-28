@@ -31,7 +31,7 @@
   // Steps and units go by their order: their ids aren't in it.
   // Change the order and NOW has to change too, or links people already have go wrong.
   // Something new can go after the end: links from before it stop short of it, and pages from before it don't look.
-  const NOW = '2.', FINE = 1e5, SIDES = ['Grey', 'Violet', 'Orange'], CATS = ['aircraft', 'vehicle', 'ship'], COLS = ['violet', 'orange'], KINDS = ['axis', 'zone'];
+  const NOW = '2.', FINE = 1e5, SIDES = ['Grey', 'Violet', 'Orange'], CATS = ['aircraft', 'vehicle', 'ship'], COLS = ['violet', 'orange'], KINDS = ['axis', 'zone'], SKY = ['time', 'cloud', 'wind', 'windFrom', 'weather'];
   function writer() {
     const nums = [], words = []; let x = 0, y = 0;
     const num = (v) => {   // seven bits to a byte, the smallest first; the sign goes in the lowest bit
@@ -83,9 +83,15 @@
       num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
     }
     // (since 28 December 2026: who has the bases at each step, where a mission hands any over)
-    if (p.steps.some((s) => s.holds)) for (const s of p.steps) {
+    const later = p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
+    if (later || p.steps.some((s) => s.holds)) for (const s of p.steps) {
       const held = Object.entries(s.holds || {}); num(s.holds ? held.length + 1 : 0);
       for (const [b, h] of held) { word(b); num(h.faction === undefined ? 0 : 1); if (h.faction !== undefined) word(h.faction); for (const k of ['off', 'capturable']) num(h[k] === undefined ? 0 : h[k] ? 2 : 1); }
+    }
+    // (and after that: the time and weather a mission changes, and the units it reveals)
+    if (later) {
+      for (const s of p.steps) { num(s.sky ? 1 : 0); if (s.sky) for (const k of SKY) { num(s.sky[k] === undefined ? 0 : 1); if (s.sky[k] !== undefined) num(s.sky[k] * 1000); } }
+      for (const t of p.tokens) nth(t.seen);
     }
     return w;
   }
@@ -120,6 +126,10 @@
     if (r.more()) for (const s of p.steps) {
       const n = num(), flag = () => [undefined, false, true][num()];
       if (n) s.holds = Object.fromEntries(times(n - 1, () => [word(), { faction: num() ? word() : undefined, off: flag(), capturable: flag() }]));
+    }
+    if (r.more()) {
+      for (const s of p.steps) if (num()) { s.sky = {}; for (const k of SKY) if (num()) s.sky[k] = num() / 1000; }
+      for (const t of p.tokens) t.seen = nth();
     }
     return p;
   }
@@ -163,6 +173,7 @@
       if (show.length) t.show = Object.fromEntries(show);
       if (Array.isArray(v.c) && v.c.length === 2 && v.c.every(place) && ['z', 'p', 'b', 'w', 'h'].every((k) => num(v[k]))) t.view = { c: v.c, z: v.z, p: v.p, b: v.b, w: v.w, h: v.h };
       if (Array.isArray(s.aims)) t.aims = list(s.aims, 200).map((a) => text(a, 120)).filter(Boolean);
+      if (s.sky) { const k = Object.fromEntries(SKY.filter((x) => num(obj(s.sky)[x])).map((x) => [x, s.sky[x]])); if (Object.keys(k).length) t.sky = k; }
       if (s.holds) t.holds = Object.fromEntries(Object.entries(obj(s.holds)).slice(0, 200).filter(([b]) => text(b, 120) && b !== '__proto__').map(([b, h]) => {
         const q = {}; h = obj(h); if (typeof h.faction === 'string') q.faction = text(h.faction, 40);
         for (const k of ['off', 'capturable']) if (typeof h[k] === 'boolean') q[k] = h[k];
@@ -179,7 +190,7 @@
       const q = { id: id(t.id) && !used.has(t.id) ? t.id : 'u' + n + '-' + steps.length, type: text(t.type, 80), side: one(t.side, ['Violet', 'Orange']) || 'Grey', label: text(t.label, 40), lon: t.lon, lat: t.lat, agl: num(t.agl) ? t.agl : 0, hdg: num(t.hdg) ? t.hdg : 0 };
       used.add(q.id);
       put(q, 'cat', one(t.cat, ['aircraft', 'vehicle', 'ship'])); if (num(t.msl)) q.msl = t.msl;
-      put(q, 'from', step(t.from)); put(q, 'until', step(t.until)); put(q, 'see', one(t.see, SEES));
+      put(q, 'from', step(t.from)); put(q, 'until', step(t.until)); put(q, 'seen', step(t.seen)); put(q, 'see', one(t.see, SEES));
       const keys = each(t.keys, pose), bend = each(t.bend, (b) => (Array.isArray(b) && b.length === 2 && b.every(num) ? b : undefined)), c = obj(t.pace), pace = {};
       if (Object.keys(keys).length) q.keys = keys;
       if (Object.keys(bend).length) q.bend = bend;

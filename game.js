@@ -415,7 +415,8 @@
   // each aim met in turn and none of the enemy's, and gives what's new at each stage:
   // [{ title, aims: ids under way, on: units that arrive, off: units gone, maybe, holds }].
   // holds: the bases not as they began, by id ({ faction, off, capturable }: what's changed),
-  // as the mission hands them over or its side takes them.
+  // as the mission hands them over or its side takes them. seen: the other side's units it
+  // reveals; sky: the time and weather, once they're not as it began (as m.env has them).
   // How long an aim takes isn't in the file, so AIM stands for it against the timers.
   // Units that only come if things go otherwise make a last one (maybe: true).
   const AIM = 480, SAME = 90;   // seconds: an aim met; and what's this close together is one phase
@@ -425,7 +426,7 @@
     const list = (v) => arr(Array.isArray(M[v]) ? M[v] : M.objectives && M.objectives[v === 'objectives' ? 'Objectives' : 'Outcomes']).filter(Boolean);
     const objs = new Map(list('objectives').map((o) => { const x = older(o); return [x.UniqueName, x]; }));
     const over = (v) => (v && v.IsOverride ? v.Value : undefined);   // (a setting an outcome may leave alone)
-    const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || said(o), complete: /complete/i.test(o.options || ''), airbase: o.airbase, set: { faction: over(o.faction), off: over(o.disabled), capturable: over(o.capturable) } }]));
+    const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || o.UnitsToReveal || said(o), sky: { time: over(o.timeOfDay), cloud: over(o.cloudAltitude), wind: over(o.windSpeed), windFrom: over(o.windHeading), weather: over(o.weather) }, complete: /complete/i.test(o.options || ''), airbase: o.airbase, set: { faction: over(o.faction), off: over(o.disabled), capturable: over(o.capturable) } }]));
     const units = new Map(m.start.map((u) => [u.name, u]));
     const does = (o) => arr(o.Outcomes).map((n) => outs.get(n)).filter(Boolean);
     const away = new Set();   // units not on the map yet
@@ -453,6 +454,14 @@
       const is = Object.assign({}, was, now);
       if (!is.off && (now.faction !== undefined || now.off === false)) handed.push(b.name);
     };
+    // the time and weather it sets, and units it reveals (each the once)
+    let sky = null, seen = [];
+    const known = new Set();
+    const turn = (set) => {
+      const was = sky || m.env, now = Object.entries(set).filter(([k, v]) => typeof v === 'number' && v !== was[k]);
+      if (now.length) sky = Object.assign({}, was, Object.fromEntries(now));
+    };
+    const reveal = (n) => { if (units.has(n) && !away.has(n) && !known.has(n) && units.get(n).faction !== side) { known.add(n); seen.push(n); } };
     const begin = (id) => {
       const o = objs.get(id);
       if (!o || run.has(id) || done.has(id)) return;
@@ -465,6 +474,8 @@
       for (const x of does(o)) {
         if (x.type === 'SpawnUnit') { for (const n of x.who) if (away.delete(n)) { fresh.on.push(n); if (o.Type === 'WaitSeconds') fresh.by = fresh.by || o.DisplayName || ''; } }
         else if (x.type === 'RemoveUnit') { for (const n of x.who) if (units.has(n) && !away.has(n)) fresh.off.push(n); }
+        else if (x.type === 'RevealUnit') x.who.forEach(reveal);
+        else if (x.type === 'ModifyEnvironment') turn(x.sky);
         else if (x.type === 'ModifyAirbase') hand(x.airbase, x.set);
         else if (x.type === 'StartObjective') x.who.forEach(begin);
         else if (x.type === 'StopOrCompleteObjective') for (const n of x.who) if (run.has(n)) { if (x.complete) finish(n); else run.delete(n); }
@@ -494,16 +505,19 @@
     const told = new Set();   // the aims there's been a phase for: "Destroy launchers" sixteen times over is one
     let last = 0, cut = true;
     // what's new, as a phase of its own or part of the one just begun
+    // (a reveal or a change of weather makes no phase of its own: it's part of the one it
+    // comes in or, with that one's aims met, of the next)
+    const put = (p) => { p.seen.push(...seen); seen = []; p.sky = sky; };
     const note = () => {
       const news = fresh.on.length || handed.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
       if (out.length && fresh.aims.length && !news) out[out.length - 1].aims.push(...fresh.aims.map((o) => o.UniqueName).filter((n) => !out[out.length - 1].aims.includes(n)));
       for (const o of fresh.aims) told.add(name(o).toLowerCase());
-      if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], by: '' }, aims: [] });
-      else if (!news) { fresh.aims = []; return; }   // (units gone wait for the next)
+      if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], by: '' }, aims: [], seen: [], sky: null });
+      else if (!news) { fresh.aims = []; if (!cut) put(out[out.length - 1]); return; }   // (units gone wait for the next)
       const p = out[out.length - 1], f = p.fresh;
       f.aims.push(...fresh.aims); f.on.push(...fresh.on); f.off.push(...fresh.off); f.by = f.by || fresh.by;
       f.handed = (f.handed || []).concat(handed); handed = [];
-      p.holds = JSON.parse(JSON.stringify(holds));
+      p.holds = JSON.parse(JSON.stringify(holds)); put(p);
       p.aims = [...run.keys()].filter((id) => !QUIET.has(objs.get(id).Type));
       fresh = { aims: [], on: [], off: [], by: '' }; last = clock; cut = false;
     };
@@ -533,9 +547,9 @@
       }
       note();
     }
-    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off, holds: p.holds }));
+    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off, holds: p.holds, seen: p.seen, sky: p.sky }));
     const missed = [...objs.values()].filter((o) => ours(o) && !begun.has(o.UniqueName)).map((o) => o.UniqueName);
-    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true, holds: phs.length ? phs[phs.length - 1].holds : {} });
+    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true, holds: phs.length ? phs[phs.length - 1].holds : {}, seen: [], sky: phs.length ? phs[phs.length - 1].sky : null });
     return phs;
   }
 
