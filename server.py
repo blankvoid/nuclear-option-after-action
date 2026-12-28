@@ -19,6 +19,7 @@ import http.server
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.parse
 import webbrowser
@@ -243,6 +244,15 @@ def find_missions():
     return found
 
 
+def show_folder(path):
+    """Open a folder in the computer's own file manager."""
+    if os.name == 'nt':
+        os.startfile(os.path.join(path, ''))   # (ending in a slash, it can only be a folder)
+    else:
+        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', path],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def custom_export_folder():
     """The export folder chosen in the game's TACVIEW settings, if any (Windows only)."""
     try:
@@ -415,7 +425,7 @@ def make_handler(folders, game=None):
             return False
 
         def do_POST(self):
-            # Saving and deleting plans: only from the app's own page. A page elsewhere
+            # Saving and deleting plans, and opening a mission's folder: only from the app's own page. A page elsewhere
             # can't send JSON here without asking first, which this server never allows,
             # and its Origin gives it away
             if self._refused():
@@ -440,6 +450,13 @@ def make_handler(folders, game=None):
                     return self._json(*write_plan(name, body, was))
                 if url.path == '/api/plan/delete':
                     return self._json(*bin_plan(name))
+                if url.path == '/api/mission/folder':   # only of a mission the list gave out
+                    i = (urllib.parse.parse_qs(url.query).get('id') or [''])[0]
+                    m = next((m for m in find_missions() if m['id'] == i), None)
+                    if not m:
+                        return self._json(404, {'error': 'not found'})
+                    show_folder(os.path.dirname(m['path']))
+                    return self._json(200, {'opened': True})
             except (BrokenPipeError, ConnectionResetError):
                 return
             except OSError as e:   # the disk's full, or the file's locked: the page keeps the plan and says so

@@ -44,7 +44,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Game = { ready: () => true, small: () => false, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
   let lines = [];
   vm.createContext(w);
-  for (const f of ['store.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  for (const f of ['store.js', 'replays.js', 'missions.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
   w.Opening = { on: () => false, start() {}, stop() {} };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
@@ -148,6 +148,16 @@ test("a mission's modded aircraft stay aircraft, and units keep the names it gav
   const v = page(); await wait(5);
   await v.open(p); await wait(5);   // (on another computer: what they are goes with the file)
   assert.deepStrictEqual([...v.recorded().map((o) => o.kind)], ['air', 'air', 'air', 'ground']);
+});
+
+test("a mission's modded helicopters are helicopters, by their names", async () => {
+  const w = page(); await wait(5);
+  const types = ['UH-60_Mod', 'AH64D', 'Mod_Mi-24', 'Ka_52', 'AttackHelo_Mod', 'X9_Mod', 'MiG-29', 'Mirage2000', 'KR-99', 'F-16C'];
+  const start = types.map((type) => ({ cat: 'aircraft', name: type, type, faction: 'Boscali', at: [0, 0], alt: 3000, hdg: 0 }));
+  start.push({ cat: 'vehicles', name: 'Mi-1_Truck', type: 'Mi-1_Truck', faction: 'Boscali', at: [0, 0], alt: 0, hdg: 0 });
+  w.Game.addMission = (name) => ({ name, map: 'terrain1', start, objectives: [], factions: [] });
+  await w.Plan.importFile({ name: 'Lift.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  assert.deepStrictEqual([...w.recorded().map((o) => o.kind)], ['heli', 'heli', 'heli', 'heli', 'heli', 'air', 'air', 'air', 'air', 'air', 'ground']);
 });
 
 // a small mission, as the editor saves it: a radar to destroy, whose loss brings the enemy's

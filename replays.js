@@ -5,7 +5,7 @@
  * The browser hands over a "handle" to the folder, which only it can make, and which can
  * be stored; on a later visit it may ask again before letting the page read it.
  *
- * window.Replays = { can, choose(), list(), allow(), forget() }
+ * window.Replays = { can, choose(), list(), allow(), forget(), box }   (box: for missions.js)
  */
 (function () {
   'use strict';
@@ -64,5 +64,5 @@
     out.recordings = all.filter(Boolean).sort((a, b) => b.modified - a.modified);
     return out;
   }
-  window.Replays = { can, choose, list, allow, forget };
+  window.Replays = { can, choose, list, allow, forget, box };
 })();

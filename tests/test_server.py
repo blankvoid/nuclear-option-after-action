@@ -91,6 +91,20 @@ class ServerTest(unittest.TestCase):
         self.mission('Alpha')   # one more, listed before it
         self.assertEqual(json.loads(self.ask('/api/mission?id=' + id_)[1])['who'], 'Bravo')
 
+    def test_a_missions_folder_opens_and_no_other(self):
+        self.mission('Bravo')
+        id_ = json.loads(self.ask('/api/missions')[1])['missions'][0]['id']
+        opened, was = [], server.show_folder
+        server.show_folder = opened.append
+        try:
+            self.assertEqual(self.ask('/api/mission/folder?id=' + id_, {})[0], 200)
+            self.assertEqual(self.ask('/api/mission/folder?id=nope', {})[0], 404)
+            self.assertEqual(self.ask('/api/mission/folder?id=' + id_)[0], 404)   # (not by a plain link)
+            self.assertEqual(self.ask('/api/mission/folder?id=' + id_, {}, Origin='http://evil.example')[0], 403)
+        finally:
+            server.show_folder = was
+        self.assertEqual(opened, [os.path.join(self.missions, 'Bravo')])
+
     def test_a_recordings_link_outlasts_a_new_folder(self):
         with open(os.path.join(self.recs, 'one.acmi'), 'w') as f:
             f.write('x')

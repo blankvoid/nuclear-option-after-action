@@ -17,6 +17,8 @@ test('vehicles go in the kind they belong to', () => {
   is('defence', '6x6_1_AA', 'AFV8_SAM', 'LightTruck1_AA', 'SPAAG2', 'SAMTrailer1', 'RadarSAM1', 'HLT-R', 'Truck2-R', 'HLT-FC', 'Truck2-LADS', 'LaserTrailer1', 'CRAMTrailer1', 'UGV1_SAM', 'RadarContainer1', 'Truck2-RSAM');
   is('artillery', 'HLT-MART', 'Truck2-MLRS', 'HLT-TBM', 'Truck2-TBM-N');
   is('support', 'HLT-T', 'HLT-FT', 'HLT-M', 'HLT-L', 'HLT-E', 'Truck2-L', 'Truck2-M', 'Truck2-FT', 'UGVDozer1');
+  is('armour', 'Tank_Mod', 'Heavy_tank_2', 'AT_Mod'); is('defence', 'AA_Mod');   // (a mod's)
+  is('support', 'Fuel_Tanker');
   assert.strictEqual(Ground.kindOf('Something New', null), 'plain');
 });
 

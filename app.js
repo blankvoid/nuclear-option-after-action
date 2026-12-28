@@ -1469,14 +1469,18 @@
   }
 
   // A recording of a custom mission (or a plan of one): its briefing, from the mission of
-  // that name in the game's save folder or its Workshop downloads
+  // that name in the game's save folder or its Workshop downloads, or a folder you chose
   async function customBriefing(rec) {
     const name = String(rec.meta.Title || '').trim(), same = (m) => m.name.trim().toLowerCase() === name.toLowerCase();
-    if (!name || Tools.mission() || window.HOSTED) return;
-    try {
+    if (!name || Tools.mission() || window.EMBED) return;
+    const served = async () => {
+      if (window.HOSTED) return null;
       const r = await fetch('/api/missions'), m = r.ok && ((await r.json()).missions || []).find(same);
-      if (!m) return;
-      const f = await fetch('/api/mission?id=' + encodeURIComponent(m.id)), mis = f.ok && Game.addMission(name, await f.json());
+      const f = m && await fetch('/api/mission?id=' + encodeURIComponent(m.id));
+      return f && f.ok ? f.json() : null;
+    };
+    try {
+      const M = await served().catch(() => null) || await Missions.find(name), mis = M && Game.addMission(name, M);
       const now = state.rec;   // (a plan's edited meanwhile: the same one, made again)
       if (!mis || !now || String(now.meta.Title || '').trim() !== name || Tools.mission()) return;
       Tools.setRecording(now, terrainMap, mis);

@@ -10,7 +10,7 @@ This is AI slop at its finest by the way, it's really something I made for my ow
 
 ## Start
 
-**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, open a recording or make a plan: the maps are built in. Choose your game folder once, if you like, to add roads, runways, the PICTURE ground and the game's missions. In Chrome or Edge, **REPLAY FOLDER** remembers where your recordings are and lists them each time.
+**In your browser, nothing to install: [map.skyeaterstudio.com](https://map.skyeaterstudio.com/).** Press **TRY THE DEMO**, open a recording or make a plan: the maps are built in. Choose your game folder once, if you like, to add roads, runways, the PICTURE ground and the game's missions. In Chrome or Edge, **REPLAY FOLDER** remembers where your recordings are and lists them each time. Making missions? Add the folder they're in under **PLAN**.
 
 **Or on your own computer**, where it finds the game and your flights by itself:
 
@@ -150,6 +150,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `app.js` | The map, units, timeline and panels |
 | `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
 | `opening.js` | Runs a look's opening when a briefing is presented |
+| `replays.js`, `missions.js` | The recordings folder a website remembers, and the folders of missions you add |
 | `store.js` | Keeps settings and plans in the browser |
 | `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |

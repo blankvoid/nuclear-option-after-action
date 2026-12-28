@@ -39,6 +39,9 @@
   let typeList = null;
   // what spawns from a helipad: the helicopters, and the Tarantula (the game calls it a VTOL)
   const HELIPAD = /helo|heli|^quadvtol/i;
+  // A mod's helicopter: a mission only says it's an aircraft, so by its name, or a helicopter's
+  // designation in it (UH-60, AH_64D, Mi-24, Ka52)
+  const COPTER = /helo|heli|copter|(^|[^a-z])(s?ah|uh|ch|hh|mh|oh|sh|mi|ka)[-_ ]?\d/i;
   function types() {
     if (typeList) return typeList;
     const n = Game.names(), seen = new Map();
@@ -58,7 +61,7 @@
   function typeOf(key) {
     if (UNKNOWN[key]) return UNKNOWN[key];
     const n = Game.names()[key];
-    if (!n) return { key, name: key.replace(/_/g, ' '), cat: odd.get(key) || 'vehicle' };
+    if (!n) { const cat = odd.get(key) || 'vehicle'; return { key, name: key.replace(/_/g, ' '), cat: cat === 'aircraft' && COPTER.test(key) ? 'heli' : cat }; }
     return { key, name: n.name, cat: n.kind === 'aircraft' ? (HELIPAD.test(key) ? 'heli' : 'aircraft') : n.kind };
   }
   const flies = (key) => { const c = typeOf(key).cat; return c === 'aircraft' || c === 'heli'; };
@@ -2121,13 +2124,13 @@
       '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
       '<h2 class="sub">A MISSION</h2>' + (Game.small() ? '<p class="hint">To start from one of the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label></div>' : '') + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
-      '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div>' +
+      '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div><div class="row" id="pp-folders"></div>' +
       '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
     el.hidden = false;
     $('pp-find').oninput = findIn;
     $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
     el.onclick = (e) => {
-      const b = e.target.closest('[data-back],[data-del],[data-dup],[data-over],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom]');
+      const b = e.target.closest('[data-back],[data-del],[data-dup],[data-over],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom],[data-folder],[data-mpick],[data-mallow],[data-mforget]');
       if (!b) return;
       if (b.dataset.back) { putBack(b.dataset.back === '*' ? lost().map((x) => x.id) : [b.dataset.back]).then(relist); return; }
       if (b.dataset.del) {
@@ -2156,6 +2159,10 @@
       if (b.dataset.demo) { openDemo(b.dataset.demo); return; }
       if (b.dataset.blank) { next.agl = 1500; openPlan(blank(b.dataset.blank)); return; }
       if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m)); }
+      if ('mpick' in b.dataset) { pickFolder(); return; }
+      if (b.dataset.mallow) { Missions.allow(b.dataset.mallow).catch(() => false).then((ok) => { if (ok) customList(); else app.say('THE BROWSER SAID NO: CLICK TO BE ASKED AGAIN'); }); return; }
+      if (b.dataset.mforget) { Missions.forget(b.dataset.mforget).then(customList); return; }
+      if (b.dataset.folder) { showFolder(b.dataset.folder); return; }
       if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);
     };
     customList();
@@ -2187,6 +2194,8 @@
     const box = $('planpick').querySelector('.inner'), f = $('pp-find'); if (!f) return;
     const q = f.value.trim().toLowerCase(), hit = (x) => !q || (x.textContent + ' ' + (x.dataset.mission || '')).toLowerCase().includes(q);
     for (const x of box.querySelectorAll('li[data-plan], li[data-demo], button[data-blank], button[data-mission], button[data-custom]')) x.hidden = !hit(x);
+    for (const x of box.querySelectorAll('button[data-folder]')) x.hidden = x.previousElementSibling.hidden;   // (goes with its mission)
+    for (const x of box.querySelectorAll('[data-mforget], [data-mallow]')) x.hidden = !!q;
     for (const d of box.querySelectorAll('.mgroup details')) { d.hidden = !d.querySelector('button:not([hidden])'); d.open = !!q && !d.hidden; }
     for (const g of box.querySelectorAll('.mgroup')) g.hidden = !!q && !g.querySelector('button:not([hidden])');
   }
@@ -2213,22 +2222,47 @@
   }
 
   // ---------- custom missions: the mission editor's and the Workshop's ----------
-  // The server finds them (server.py: the game's save folder and its Workshop downloads);
-  // without it, or for one kept elsewhere, OPEN A PLAN OR MISSION FILE… takes one by hand
+  // The server finds them (server.py: the game's save folder and its Workshop downloads), and
+  // you can choose folders of them too (missions.js), which is all there is without it
+  let looking = 0;
   async function customList() {
-    const el = $('pp-custom');
-    let list = [];
-    try { const r = window.HOSTED ? {} : await fetch('api/missions'); if (r.ok) list = (await r.json()).missions || []; } catch (e) { /* no server */ }
-    if (!el || !el.isConnected) return;
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    el.innerHTML = list.length
-      ? ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<button data-custom="' + esc(m.id) + '">' + esc(m.name) + '</button>').join('') : ''; }).join('')
-      : window.HOSTED ? '<b>OPEN ONE\'S FILE BELOW. THE GAME KEEPS YOURS IN AppData\\LocalLow\\Shockfront\\NuclearOption</b>'
-      : '<b>NONE FOUND: MISSIONS YOU MAKE IN THE GAME\'S EDITOR, OR GET FROM THE WORKSHOP, SHOW HERE. OR OPEN ONE\'S FILE BELOW.</b>';
+    const el = $('pp-custom'), me = ++looking;
+    let list = [], server = false;
+    const ask = async () => { try { const r = window.HOSTED ? {} : await fetch('api/missions'); if (r.ok) { list = (await r.json()).missions || []; server = true; } } catch (e) { /* no server */ } };
+    const [mine] = await Promise.all([Missions.list().catch(() => []), ask()]);
+    if (!el || !el.isConnected || me !== looking) return;
+    const but = (m, folder) => '<button data-custom="' + esc(m.id) + '">' + esc(m.name) + '</button>' + (folder ? '<button class="co" data-folder="' + esc(m.id) + '" title="Open the folder this mission is in" aria-label="Open the folder of ' + esc(m.name) + '">FOLDER</button>' : '');
+    const forget = (f) => ' <button class="co" data-mforget="' + esc(f.id) + '" title="Take this folder off the list: nothing in it is touched" aria-label="Forget the folder ' + esc(f.name) + '">FORGET</button>';
+    el.innerHTML = ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<span class="mset">' + but(m, true) + '</span>').join('') : ''; }).join('') +
+      mine.map((f) => '<b>IN ' + esc(f.name.toUpperCase()) + (f.live ? '' : ' · AS IT WAS WHEN CHOSEN') + (f.gone ? ' · COULDN\'T BE READ: IT MAY HAVE BEEN MOVED' : !f.ask && !f.missions.length ? ' · NO MISSIONS YET' : '') + forget(f) + '</b>' +
+        (f.ask ? '<button data-mallow="' + esc(f.id) + '" title="The browser asks before this page can read it again">SHOW ITS MISSIONS</button>' : f.missions.map((m) => but(m)).join(''))).join('') +
+      (list.length || mine.length ? '' : server ? '<b>NONE FOUND: MISSIONS YOU MAKE IN THE GAME\'S EDITOR, OR GET FROM THE WORKSHOP, SHOW HERE. OR CHOOSE THE FOLDER YOURS ARE IN.</b>'
+        : '<b>CHOOSE THE FOLDER YOURS ARE IN, AND THEY\'RE LISTED HERE EACH TIME. THE GAME KEEPS THEM IN AppData\\LocalLow\\Shockfront\\NuclearOption</b>');
+    // Chrome won't let a page keep a folder in Program Files, where Steam usually is: that one's read once, and copied
+    const once = (t, title) => '<label class="btn" title="' + title + '">' + t + '<input type="file" data-mtake webkitdirectory hidden></label>';
+    $('pp-folders').innerHTML = (Missions.live ? '<button class="btn" data-mpick title="A folder of missions, listed here each time and always up to date: choose as many as you like">ADD A MISSIONS FOLDER…</button>' : once('ADD A MISSIONS FOLDER…', 'Its missions are copied into this browser: choose it again when they change')) +
+      (Missions.live && !server ? once('ADD THE WORKSHOP FOLDER…', 'In your Steam library: steamapps, workshop, content, 2168680. Its missions are copied into this browser: choose it again after getting more') : '');
+    for (const i of $('pp-folders').querySelectorAll('[data-mtake]')) i.onchange = () => takeFolder(i.files);
     findIn();
+  }
+  async function pickFolder() {
+    try { if (await Missions.choose()) customList(); } catch (e) { app.say('THE BROWSER WOULDN\'T OPEN THAT FOLDER'); }
+  }
+  async function takeFolder(files) {
+    if (!files.length) return;
+    app.say('LOOKING FOR MISSIONS…');
+    const r = await Missions.take(files);
+    app.say(!r.n ? 'NO MISSIONS IN ' + r.name.toUpperCase() : r.n + (r.n === 1 ? ' MISSION' : ' MISSIONS') + ' FROM ' + r.name.toUpperCase() + (r.kept ? '' : ' · THE BROWSER WOULDN\'T KEEP THEM: THEY\'RE HERE UNTIL YOU CLOSE THE PAGE'));
+    customList();
+  }
+  // Its folder, in the computer's own file manager: the Workshop's are named only by number
+  async function showFolder(id) {
+    const r = await post('api/mission/folder?id=' + encodeURIComponent(id), {});
+    app.say(r.status === 200 ? 'ITS FOLDER IS OPEN: IT MAY BE BEHIND THIS WINDOW' : 'COULD NOT OPEN ITS FOLDER');
   }
   async function openCustom(id, name) {
     try {
+      if (id[0] === '~') { fromMissionJSON(await Missions.read(id), name); return; }   // (in a folder you chose)
       const r = await fetch('api/mission?id=' + encodeURIComponent(id));
       if (!r.ok) throw new Error(r.status);
       fromMissionJSON(await r.json(), name);

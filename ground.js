@@ -22,7 +22,8 @@
     ['support', /^(Truck2|HLT)-(L|M|T|FT|E)\b|flatbed|tanker|munitions|tractor|\bCEV\b|dozer/i],
     ['armour', /MBT|IFV|APC|AFV|6x6|linebreaker|UGV|hexhound|LCV|LightTruck|MRAP|\btank\b|\bAT\b/i],
   ];
-  function kindOf(...names) { const n = names.filter(Boolean).join(' '), k = KINDS.find(([, re]) => re.test(n)); return k ? k[0] : 'plain'; }
+  // (and with its underscores as spaces, so a word in it is seen to be one: a mod's "Tank_Mod")
+  function kindOf(...names) { const said = names.filter(Boolean).join(' '), n = said + ' ' + said.replace(/_/g, ' '), k = KINDS.find(([, re]) => re.test(n)); return k ? k[0] : 'plain'; }
 
   // Nose up, about a middle of 0, 0, in px. body: solid shapes; arms: what sticks out, as
   // lines; eye: the turret, dish or load, [x, y, how big]
