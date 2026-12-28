@@ -106,13 +106,29 @@ Looks.add('pala', {
     },
   }),
   sky: {
-    // PALA: cloud in flat planes, each catching the light its own way
-    facets(c, S) {
-      for (const [x, y, r] of S.puffs) {
-        const n = 6, at = []; for (let i = 0; i < n; i++) { const a = (i + S.rnd() * 0.6) / n * Math.PI * 2, k = r * (0.75 + S.rnd() * 0.3); at.push([x + Math.cos(a) * k, y + Math.sin(a) * k]); }
-        at.forEach((p, i) => { const q = at[(i + 1) % n]; c.fillStyle = S.rgba(S.ui.ui, 0.04 + 0.15 * S.rnd()); c.beginPath(); c.moveTo(x, y); c.lineTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.closePath(); c.fill(); });
-      }
-      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.4), 1.2);
+    // PALA: cloud cut in flat planes, lit from one side
+    facets: {
+      alpha: 0.42, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.9, 130],
+      solid(c, S) {
+        const N = 6, faces = [];
+        for (const [x, y, r] of S.puffs) {
+          const t = S.rnd(), ring = (k, h, o) => Array.from({ length: N }, (_, i) => { const a = (i + t + o) / N * Math.PI * 2; return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k, h * r]; });
+          const low = ring(1, 0, 0), mid = ring(0.8, 0.58, 0.5), top = [x, y, r * 0.96];
+          for (let i = 0; i < N; i++) { const j = (i + 1) % N; faces.push([low[i], low[j], mid[i]], [mid[i], low[j], mid[j]], [mid[i], mid[j], top]); }
+        }
+        const mean = (f, k) => (f[0][k] + f[1][k] + f[2][k]) / 3;
+        faces.sort((a, b) => S.back(mean(b, 0), mean(b, 1)) - S.back(mean(a, 0), mean(a, 1)) || mean(a, 2) - mean(b, 2));
+        const [d, l] = [S.ui.bg, S.ui.ui].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+        c.lineWidth = 0.6; c.lineJoin = 'round';
+        for (const f of faces) {
+          const [p, q, s] = f.map((v) => S.at(...v)); if ((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]) <= 0) continue;   // (it faces away)
+          const u = f[1].map((v, i) => v - f[0][i]), w = f[2].map((v, i) => v - f[0][i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], z = Math.hypot(...n) || 1;
+          const k = (S.rain ? 0.12 : 0.24) + 0.62 * Math.max(0, (-0.5 * n[0] - 0.45 * n[1] + 0.74 * n[2]) / z);
+          c.fillStyle = c.strokeStyle = 'rgb(' + d.map((v, i) => Math.round(v + (l[i] - v) * k)) + ')';
+          c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.lineTo(...s); c.closePath(); c.fill(); c.stroke();
+        }
+      },
+      shadow(c, S) { c.fillStyle = S.rgba(S.ui.bg, 0.5); c.beginPath(); for (const [x, y, r] of S.puffs) { for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); } c.fill(); },
     },
   },
   opening: ({ O, TAU, seg, out, over_, rgba, W, H, veil, full, lines, text, emblem, units, head, frame }) => ({

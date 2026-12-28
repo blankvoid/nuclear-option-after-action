@@ -108,11 +108,12 @@ Looks.add('retro', {
     },
   }),
   sky: {
-    // RETRO: a character's worth of cloud: every other block, and every block where it's thick
+    // RETRO: dithered, as a terminal with one colour shades: more dots the thicker it is
     dither(c, S) {
-      const p = 9; c.fillStyle = S.rgba(S.ui.ui, 0.34);
-      for (let j = -13; j <= 13; j++) for (let i = -13; i <= 13; i++) { const k = S.deep(i * p, j * p); if (k > 0.45 || (k > 0 && (i + j) & 1)) c.fillRect(i * p, j * p, p - 1, p - 1); }
-      if (S.rain) { c.fillStyle = S.rgba(S.ui.hi, 0.5); for (let j = -10; j <= 13; j += 3) for (let i = -10; i <= 10; i += 2) if (S.deep(i * p, j * p - 14) > 0.2 && S.rnd() < 0.6) c.fillRect(i * p + 2, j * p, 2, p); }
+      const p = 5, ON = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      c.fillStyle = S.rgba(S.ui.ui, 0.36);
+      for (let j = -24; j <= 24; j++) for (let i = -24; i <= 24; i++) { const k = S.field(i * p, j * p); if (k > 0 && 0.12 + k * 0.7 > (ON[(j & 3) * 4 + (i & 3)] + 0.5) / 16) c.fillRect(i * p, j * p, p - 1, p - 1); }
+      if (S.rain) { c.fillStyle = S.rgba(S.ui.hi, 0.45); for (let j = -20; j <= 24; j += 4) for (let i = -20; i <= 20; i += 3) if (S.field(i * p, j * p) > 0.1 && S.rnd() < 0.5) c.fillRect(i * p + 1, j * p, 1.5, p * 1.8); }
     },
   },
   opening: ({ O, seg, out, W, H, veil, full, text, units, mono }) => ({

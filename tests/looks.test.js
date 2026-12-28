@@ -137,6 +137,31 @@ test("each look has its own objectives and its own clouds, and there's more clou
   assert.strictEqual(at(1)[0], at(1)[1]); assert.deepStrictEqual(at(3), at(1));
 });
 
+test('the tilted looks have solid clouds, with a shadow and rain, and the flat ones have drawings', () => {
+  const skies = Looks.drawings('sky', {}), v = { Looks, Wire: { DEG: 111319.49, rgba: (h, a) => h + a }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
+  let made = 0, stamped = 0;
+  const pen = (count) => new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...a) => { if (k === 'drawImage' && count) stamped++; for (const x of a) if (typeof x === 'number') assert(isFinite(x), k); }), set: (t, k, x) => { t[k] = x; return true; } });
+  v.document = { createElement: () => { made++; const c = pen(false); return { width: 0, height: 0, getContext: () => c }; } };
+  vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  for (const [k, l] of all) {
+    const s = skies[l.sky];
+    if (l.flat) {
+      assert.strictEqual(typeof s, 'function', k); stamped = 0;
+      v.Sky.draw({ ctx: pen(true), P: (lon, lat) => [400 + lon * 300, 300 - lat * 300, true], look: l, E: 0, map: {} }, { weather: 1, cloud: 1500 }, { size: [81920, 81920], since: 0, pitch: 0, fade: 1 });
+      assert(stamped > 15, k + ' draws its clouds'); continue;
+    }
+    if (typeof s === 'function') continue;   // (CARCOSA's paper: engraved on it)
+    assert(s.solid || (s.slice && s.layers > 1), k); assert.strictEqual(typeof s.shadow, 'function', k); assert.strictEqual(s.rain(l.ui, v.Wire.rgba).length, 3, k);
+    let turn = 0; const env = { ctx: pen(true), P: (lon, lat, z) => [400 + lon * 300, 300 - lat * 200 - z / 200, true], look: l, E: 2, raised: true, gh: () => 100, map: { getBearing: () => turn } };
+    const go = (since) => v.Sky.draw(env, { weather: 1, cloud: 1500, wind: 5, windFrom: 90 }, { size: [81920, 81920], since, pitch: 0.9, fade: 1 });
+    stamped = 0; go(0); assert(stamped > 60, k + ' draws clouds, shadows and rain');
+    const cut = v.Sky.THIN; assert(cut > 0.5 && cut < 1);   // (thinned behind units, not gone)
+    made = 0; go(10); assert.strictEqual(made, 0, k + ' makes nothing new as it plays');
+    turn = 40; go(10); assert(made > 0 && made <= 12, k + ' only redraws what it has when turned: ' + made);
+  }
+  assert.strictEqual(all.filter(([, l]) => typeof skies[l.sky] === 'object').length, 5);
+});
+
 test("a look's own things are in its own file: the shared ones don't ask which look it is", () => {
   const shared = fs.readdirSync(path.join(__dirname, '..')).filter((f) => /\.(js|css)$/.test(f) && f !== 'sign.js');   // (sign.js is CARCOSA's way in)
   for (const f of shared) for (const [k] of all) {

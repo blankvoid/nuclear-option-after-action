@@ -101,10 +101,14 @@ Looks.add('colour', {
     },
   }),
   sky: {
-    // COLOUR: white cloud, and its shadow on the ground
-    soft(c, S) {
-      for (const [col, ox, oy, a] of [['#20384c', 9, 12, 0.13], ['#ffffff', 0, 0, 0.3]]) for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x + ox, y + oy, r * 0.2, x + ox, y + oy, r); g.addColorStop(0, S.rgba(S.rain && a > 0.2 ? '#c3ced8' : col, a)); g.addColorStop(1, S.rgba(col, 0)); c.fillStyle = g; c.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }
-      if (S.rain) S.streaks(c, S.rgba('#33526c', 0.45), 1.1);
+    // COLOUR: white cloud with the sun on top of it, and its shadow on the ground
+    soft: {
+      layers: 9, alpha: 0.6, rain: (ui, rgba) => [rgba('#33526c', 0.55), 0.8, 150],
+      slice(c, S) {
+        const lit = (k) => { const a = S.rain ? [138, 153, 168] : [186, 200, 214], b = S.rain ? [232, 237, 242] : [255, 255, 255]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
+        for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.35, x, y, r), q = lit(S.h ** 0.7); g.addColorStop(0, 'rgba(' + q + ',.42)'); g.addColorStop(1, 'rgba(' + q + ',0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+      },
+      shadow(c, S) { for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.3, x, y, r); g.addColorStop(0, S.rgba('#16283a', 0.2)); g.addColorStop(1, S.rgba('#16283a', 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } },
     },
   },
   opening: ({ O, TAU, clamp, seg, out, inOut, W, H, veil, full, lines, text, units, head }) => ({

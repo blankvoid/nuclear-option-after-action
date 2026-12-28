@@ -107,11 +107,14 @@ Looks.add('fusion', {
     },
   }),
   sky: {
-    // FUSION: cold cloud on a heat camera: dark, and speckled where it's thin
-    cold(c, S) {
-      for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.45)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-      for (let i = 0; i < 1500; i++) { const x = (S.rnd() - 0.5) * 190, y = (S.rnd() - 0.5) * 190, k = S.deep(x, y); if (k > 0) { c.fillStyle = S.rgba(S.ui.ui, 0.2 + 0.45 * S.rnd() * (1 - k)); c.fillRect(x, y, 2, 2); } }
-      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.35), 1);
+    // FUSION: a cloud of returns, each a point, cold and dark inside
+    cold: {
+      layers: 9, rain: (ui, rgba) => [rgba(ui.ui, 0.45), 0.8, 140],
+      slice(c, S) {
+        for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.12)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+        for (let i = 0; i < 900; i++) { const x = (S.rnd() - 0.5) * 190, y = (S.rnd() - 0.5) * 190, k = S.deep(x, y); if (k > 0 && (S.h > 0.8 || S.rnd() > k * 1.6)) { c.fillStyle = S.rgba(S.ui.ui, 0.3 + 0.55 * S.h * S.rnd() + 0.2 * S.rnd()); c.fillRect(x, y, 2, 2); } }
+      },
+      shadow(c, S) { for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, r * 0.3, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.32)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } },
     },
   },
   opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, units, corners, tiles, mono }) => {

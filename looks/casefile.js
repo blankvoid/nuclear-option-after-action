@@ -121,11 +121,23 @@ Looks.add('casefile', {
     },
   }),
   sky: {
-    // CASEFILE: shaded in with the side of a pencil
+    // CASEFILE: marked on by hand: the edge gone over in pencil where it's sure of it, and shaded
     pencil(c, S) {
-      c.strokeStyle = S.rgba(S.ui.ui, 0.28); c.lineWidth = 1;
-      for (let k = -190; k < 190; k += 7) { c.beginPath(); let on = false; for (let s = -100; s <= 100; s += 4) { const x = k + s * 0.5 + S.rnd(), y = s; if (S.deep(x, y) > 0) { if (on) c.lineTo(x, y); else c.moveTo(x, y); on = true; } else on = false; } c.stroke(); }
-      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.5), 1.1);
+      const all = S.edges(0), line = (l, a, w, gap, off) => {
+        c.strokeStyle = S.rgba(S.ui.ui, a); c.lineWidth = w; c.beginPath();
+        for (const e of l) for (let i = 0; i <= e.length; i++) { const p = e[i % e.length], lift = Math.sin(i * 0.23 + off) > gap; c[i && !lift ? 'lineTo' : 'moveTo'](p[0] + (S.rnd() - 0.5) * 0.9 + off * 0.4, p[1] + (S.rnd() - 0.5) * 0.9 - off * 0.3); }
+        c.stroke();
+      };
+      c.fillStyle = 'rgba(250, 246, 234, .42)'; S.trace(c, all); c.fill();
+      line(all, 0.95, 1.9, 0.95, 0); line(all, 0.55, 1, 0.35, 3);
+      const hatch = (gap, a, inside) => {
+        c.strokeStyle = S.rgba(S.ui.ui, a); c.lineWidth = 1; c.beginPath();
+        for (let k = -190; k < 190; k += gap) { let on = false; for (let s = -110; s <= 110; s += 3) { const x = k - s * 0.6 + S.rnd() * 0.7; if (inside(x, s)) { if (on) c.lineTo(x, s); else c.moveTo(x, s); on = true; } else on = false; } }
+        c.stroke();
+      };
+      hatch(5, 0.48, (x, y) => { const k = S.field(x, y); return k > 0.02 && k < 0.3 + 0.25 * S.rnd(); });
+      if (S.rain) hatch(5, 0.42, (x, y) => S.field(x, y) > 0.45);   // (worked over again where it's raining)
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.42), 0.9);
     },
   },
   opening: ({ O, TAU, seg, out, inOut, rgba, W, H, veil, full, lines, text, units }) => ({

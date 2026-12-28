@@ -90,10 +90,11 @@ Looks.add('slab', {
     },
   }),
   sky: {
-    // SLAB: layers, one on another, as its ground is cut
-    strata(c, S) {
-      for (const [k, a] of [[1, 0.05], [0.72, 0.06], [0.44, 0.08]]) S.round(c, k, S.rgba(S.ui.ui, a), S.rgba(S.ui.ui, 0.5), 1.4);
-      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.5), 1);
+    // SLAB: a model of a cloud in cut layers, as its ground is
+    strata: {
+      layers: 7, alpha: 0.75, rain: (ui, rgba) => [rgba(ui.ui, 0.5), 0.8, 150],
+      slice(c, S) { S.round(c, 1, S.rgba(S.ui.ui, 0.05 + 0.05 * S.h), S.rgba(S.ui.ui, 0.34 + 0.36 * S.h), 1.3); },
+      shadow(c, S) { S.round(c, 1, S.rgba(S.ui.bg, 0.55), S.rgba(S.ui.ui, 0.2), 1); },
     },
   },
   opening: ({ O, seg, out, rgba, W, H, veil, full, lines, text, units, head, frame }) => ({

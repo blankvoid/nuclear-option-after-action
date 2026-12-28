@@ -76,10 +76,12 @@ Looks.add('flat', {
     },
   }),
   sky: {
-    // FLAT: a soft pale cast, as on a lit table
+    // FLAT: a printer's tint, its dots bigger the thicker it is, so it isn't taken for a hill
     shade(c, S) {
-      for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.ui, 0.26)); g.addColorStop(1, S.rgba(S.ui.ui, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.4), 1);
+      const g = 6; c.fillStyle = S.rgba(S.ui.hi, 0.28); c.beginPath();
+      for (let j = -34; j <= 34; j++) for (let i = -17; i <= 17; i++) { const x = (i + (j & 1) / 2) * g * 1.2, y = j * g * 0.6, k = S.field(x, y); if (k > 0) { const r = 0.7 + 1.5 * k; c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); } }
+      c.fill();
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 0.9);
     },
   },
   opening: ({ O, TAU, seg, out, rgba, W, H, veil, full, text, units, head }) => ({

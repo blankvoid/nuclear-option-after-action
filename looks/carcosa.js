@@ -1028,7 +1028,7 @@ Looks.add('carcosa', {
   sky: {
     // CARCOSA: cloud that breaks as waves do
     waves(c, S) {
-      c.strokeStyle = S.rgba(S.ui.ui, 0.34); c.lineWidth = 1.1; c.lineCap = 'round';
+      c.strokeStyle = S.rgba(S.ui.ui, 0.46); c.lineWidth = 1.2; c.lineCap = 'round';
       for (const [x, y, r] of S.puffs) for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 26; i++) { const q = i / 26, a = Math.PI * (1.05 + q * (1.5 + k * 0.1)), m = r * (0.86 - k * 0.2) * (1 - q * 0.45); c.lineTo(x + Math.cos(a) * m, y + Math.sin(a) * m * 0.8); } c.stroke(); }
       if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 1.1);
     },

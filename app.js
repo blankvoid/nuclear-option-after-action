@@ -755,7 +755,15 @@
       ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
     if (look.play) timed('play', () => Carcosa.under(Object.assign({}, env, { map: { size: terrainMap && terrainMap.size, pitch }, pilot: state.selected && state.selected.pilot }), rec));
-    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, pitch, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1 }));
+    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, pitch, big, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1, units: () => {
+      const at = [];   // where they are, for the cloud to be thinned behind them
+      for (const o of live) {
+        if (dot(o) || o.kind === 'marker' || WEAPON.has(o.kind) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t)) continue;
+        const s = ACMI.stateAt(o, t), q = s && P(s.lon, s.lat, env.unitZ(o, s));
+        if (q && q[2] && q[0] > -200 && q[1] > -40 && q[0] < innerWidth + 40 && q[1] < innerHeight + 40) at.push([q[0], q[1], state.labels && (FLYING.has(o.kind) || o.kind === 'sea')]);
+      }
+      return at;
+    } }));
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)

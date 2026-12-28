@@ -90,10 +90,23 @@ Looks.add('bdf', {
     },
   }),
   sky: {
-    // BDF: as a weather chart has it: a scalloped line round the cloud
+    // BDF: as an aviation weather chart has it: a finely scalloped line round the area, and
+    // hatching across it where there's rain
     chart(c, S) {
-      S.round(c, 1, S.rgba(S.ui.ui, 0.06), S.rgba(S.ui.hi, 0.55), 1.6);
-      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.5), 1.1);
+      const all = S.edges(0);
+      c.fillStyle = S.rgba(S.ui.ui, 0.07); S.trace(c, all); c.fill();
+      if (S.rain) { c.save(); c.clip(); c.strokeStyle = S.rgba(S.ui.ui, 0.3); c.lineWidth = 0.9; c.beginPath(); for (let k = -240; k < 240; k += 8) { c.moveTo(k - 60, 120); c.lineTo(k + 60, -120); } c.stroke(); c.restore(); }
+      c.strokeStyle = S.rgba(S.ui.hi, 0.72); c.lineWidth = 1.3; c.beginPath();
+      for (const e of all) {
+        const d = [0]; for (let i = 0; i < e.length; i++) { const p = e[i], q = e[(i + 1) % e.length]; d.push(d[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); }
+        const whole = d[e.length], n = Math.max(4, Math.round(whole / 11)), at = (s) => { let i = 0; while (i < e.length - 1 && d[i + 1] < s) i++; const p = e[i], q = e[(i + 1) % e.length], f = (s - d[i]) / (d[i + 1] - d[i] || 1); return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; };
+        for (let k = 0; k < n; k++) {
+          const p = at(k / n * whole), q = at((k + 1) / n * whole % whole), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; let o = [q[1] - p[1], p[0] - q[0]];
+          if (S.field(m[0] + o[0] * 0.3, m[1] + o[1] * 0.3) > S.field(m[0] - o[0] * 0.3, m[1] - o[1] * 0.3)) o = [-o[0], -o[1]];   // (outward)
+          c.moveTo(p[0], p[1]); c.quadraticCurveTo(m[0] + o[0] * 0.75, m[1] + o[1] * 0.75, q[0], q[1]);
+        }
+      }
+      c.stroke();
     },
   },
   opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, emblem, units, corners, tiles, mono, head }) => ({
