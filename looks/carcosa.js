@@ -881,7 +881,7 @@
 // ---------- the look ----------
 Looks.add('carcosa', {
   after: 'colour', name: 'CARCOSA', era: 'A PLAY IN TWO ACTS // 1895', pitch: 46, bearing: 0, ink: true,
-  hit: 'mask',
+  hit: 'mask', mark: 'cartouche', sky: 'waves',
   blast: { how: 'suns', hot: '#e2a200', core: '#1a1208', edge: '#1a1208', word: '#7a4400' },
   // After The King in Yellow: a playbill of the 1890s, ink on ivory. The paper, the panels
   // and the line over the title change as the recording plays (play: see dress(), which
@@ -1009,6 +1009,30 @@ Looks.add('carcosa', {
       S.stroke(folds, S.edge, 0.42 * S.going, 0.9); S.stroke(hem, S.edge, 0.85 * S.going, 1.5);
     },
   }),
+  mark: ({ poly }) => ({
+    // CARCOSA: a black star's points about it, and a cartouche off the bill
+    cartouche: {
+      chip: 'polygon(20% 0, 80% 0, 100% 22%, 100% 78%, 80% 100%, 20% 100%, 0 78%, 0 22%)',
+      corners(c, S) {
+        const a = c.globalAlpha, star = (k) => { c.beginPath(); for (let i = 0; i < 5; i++) { const t = -Math.PI / 2 + i * Math.PI * 0.4, o = 0.16; c.moveTo(S.x + Math.cos(t) * S.d * 1.5, S.y + Math.sin(t) * S.d * 1.5); c.lineTo(S.x + Math.cos(t - o) * S.d * k, S.y + Math.sin(t - o) * S.d * k); c.lineTo(S.x + Math.cos(t + o) * S.d * k, S.y + Math.sin(t + o) * S.d * k); c.closePath(); } };
+        c.lineJoin = 'round'; c.strokeStyle = S.bg; c.lineWidth = 3 * S.big; c.globalAlpha = a * 0.8; star(0.95); c.stroke(); c.beginPath(); c.arc(S.x, S.y, S.d * 0.95, 0, Math.PI * 2); c.stroke();
+        c.globalAlpha = a; c.strokeStyle = S.col; c.lineWidth = 1.2 * S.big; c.stroke(); c.fillStyle = S.col; star(0.95); c.fill();
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S, card = (a, b, m) => { const k = 5 * big, l = a + m, r = b - m, t = y + m, u = y + h - m; c.beginPath(); c.moveTo(l + k, t); c.lineTo(r - k, t); c.arc(r, t, k, Math.PI, Math.PI / 2, true); c.lineTo(r, u - k); c.arc(r, u, k, -Math.PI / 2, Math.PI, true); c.lineTo(l + k, u); c.arc(l, u, k, 0, -Math.PI / 2, true); c.lineTo(l, t + k); c.arc(l, t, k, Math.PI / 2, 0, true); c.closePath(); };
+        c.fillStyle = S.bg; card(x, x + w, -big); c.fill(); c.lineWidth = 1.4 * big; c.stroke();
+        c.fillStyle = S.col; card(x, x + nw, big); c.fill();
+      },
+    },
+  }),
+  sky: {
+    // CARCOSA: cloud that breaks as waves do
+    waves(c, S) {
+      c.strokeStyle = S.rgba(S.ui.ui, 0.34); c.lineWidth = 1.1; c.lineCap = 'round';
+      for (const [x, y, r] of S.puffs) for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 26; i++) { const q = i / 26, a = Math.PI * (1.05 + q * (1.5 + k * 0.1)), m = r * (0.86 - k * 0.2) * (1 - q * 0.45); c.lineTo(x + Math.cos(a) * m, y + Math.sin(a) * m * 0.8); } c.stroke(); }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 1.1);
+    },
+  },
   opening: ({ O, seg, out, inOut, hash, rgba, W, H, full, units }) => {
   const curtain = (g, t) => {   // down until 2.2 seconds, and gone by about 5.2
     // the cords come on from the wings, go taut, and tilt the inner pieces and then the outer

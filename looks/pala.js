@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('pala', {
   name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', pitch: 42, bearing: 0,
-  hit: 'angles',
+  hit: 'angles', mark: 'wedges', sky: 'facets',
   blast: { how: 'cloud', hot: '#ff8a1e', core: '#fff0d0', edge: '#ffbe78' },
   group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',
   ground: 'wire',
@@ -89,6 +89,32 @@ Looks.add('pala', {
       S.stroke(seams, S.edge, 0.6 * S.going, 1);
     },
   }),
+  mark: ({ edge, poly }) => ({
+    // PALA: cut on the slant, like everything Kramenka makes: two wedges closing on it
+    wedges: {
+      chip: 'polygon(28% 0, 100% 0, 72% 100%, 0 100%)',
+      corners(c, S) {
+        const { x, y, d } = S;
+        edge(c, S, () => { for (const s of [-1, 1]) { c.moveTo(x - s * d * 1.05, y + s * d * 0.1); c.lineTo(x - s * d * 0.3, y - s * d * 0.95 * -1); c.lineTo(x + s * d * 0.5, y + s * d * 0.95); } });
+        c.fillStyle = S.col; for (const s of [-1, 1]) { poly(c, [[x + s * d * 1.35, y - 3 * S.big], [x + s * d * 0.95, y], [x + s * d * 1.35, y + 3 * S.big]]); c.fill(); }
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S, k = 5 * big, cut = (a, b) => poly(c, [[a + k, y], [b + k, y], [b - k, y + h], [a - k, y + h]]);
+        c.fillStyle = S.rgba(S.bg, 0.92); cut(x, x + w); c.fill(); c.lineWidth = 1.2 * big; c.stroke();
+        c.fillStyle = S.col; cut(x, x + nw); c.fill();
+      },
+    },
+  }),
+  sky: {
+    // PALA: cloud in flat planes, each catching the light its own way
+    facets(c, S) {
+      for (const [x, y, r] of S.puffs) {
+        const n = 6, at = []; for (let i = 0; i < n; i++) { const a = (i + S.rnd() * 0.6) / n * Math.PI * 2, k = r * (0.75 + S.rnd() * 0.3); at.push([x + Math.cos(a) * k, y + Math.sin(a) * k]); }
+        at.forEach((p, i) => { const q = at[(i + 1) % n]; c.fillStyle = S.rgba(S.ui.ui, 0.04 + 0.15 * S.rnd()); c.beginPath(); c.moveTo(x, y); c.lineTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.closePath(); c.fill(); });
+      }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.4), 1.2);
+    },
+  },
   opening: ({ O, TAU, seg, out, over_, rgba, W, H, veil, full, lines, text, emblem, units, head, frame }) => ({
     // Kramenka's splash screen, then the ground raised out of the flat
     pala: {

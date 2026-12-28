@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('bdf', {
   name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
-  hit: 'frame',
+  hit: 'frame', mark: 'staff', sky: 'chart',
   blast: { how: 'plot', hot: '#ffc04a', core: '#fff4d0', edge: '#f0f5f2' },
   group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
   ground: 'picture',   // the ground it's shown on when a side's plan puts it on
@@ -73,6 +73,29 @@ Looks.add('bdf', {
       fireball(S, 0.8);
     },
   }),
+  mark: ({ edge }) => ({
+    // BDF: a flag on a staff, as on a staff map, and its target boxed with a tick each side
+    staff: {
+      hang: true,
+      corners(c, S) {
+        const { x, y } = S, r = S.d * 0.95;
+        edge(c, S, () => { c.rect(x - r, y - r, r * 2, r * 2); for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { c.moveTo(x + u * r, y + v * r); c.lineTo(x + u * r * 0.62, y + v * r * 0.62); } }, 1.8);
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S;
+        c.fillStyle = S.rgba(S.bg, 0.94); c.fillRect(x, y, w, h); c.fillStyle = S.col; c.fillRect(x, y, nw, h);
+        c.lineWidth = 1.2 * big; c.strokeRect(x, y, w, h);
+        if (w > nw) { c.globalAlpha *= 0.5; c.lineWidth = 0.8 * big; c.strokeRect(x + nw + 2 * big, y + 2 * big, w - nw - 4 * big, h - 4 * big); }
+      },
+    },
+  }),
+  sky: {
+    // BDF: as a weather chart has it: a scalloped line round the cloud
+    chart(c, S) {
+      S.round(c, 1, S.rgba(S.ui.ui, 0.06), S.rgba(S.ui.hi, 0.55), 1.6);
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.5), 1.1);
+    },
+  },
   opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, emblem, units, corners, tiles, mono, head }) => ({
     // logged on to the command net, the map's squares reporting in
     bdf: {

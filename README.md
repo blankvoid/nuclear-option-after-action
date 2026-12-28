@@ -147,6 +147,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `towns.js` | Finds the towns, where the roads are thick, and the water; names the towns that have a name |
 | `wire.js`, `lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
 | `blasts.js` | Finds nuclear blasts, and draws them each look's way |
+| `sky.js` | The weather over the map: cloud and rain, from the mission's file |
 | `ships.js` | How big each ship is drawn, and what the looks draw them with |
 | `ground.js` | The four kinds of vehicle, and what the looks draw them with |
 | `app.js` | The map, units, timeline and panels |

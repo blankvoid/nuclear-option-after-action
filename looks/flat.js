@@ -4,7 +4,7 @@
 'use strict';
 Looks.add('flat', {
   name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
-  hit: 'ticks',
+  hit: 'ticks', mark: 'diamond', sky: 'shade',
   blast: { how: 'ranged', hot: '#ff7a2a', core: '#fff3d6', edge: '#ffd27a' },
   // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map
   selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
@@ -60,6 +60,27 @@ Looks.add('flat', {
         fireball(S);
       },
     };
+  },
+  mark: ({ edge, poly }) => ({
+    // FLAT's: the corners of a diamond, and a plain counter
+    diamond: {
+      corners(c, S) {
+        const { x, y, d } = S, k = d * 0.42;
+        edge(c, S, () => { for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const ex = x + u * d, ey = y + v * d; c.moveTo(ex + (u ? -u * k : -k), ey + (v ? -v * k : -k)); c.lineTo(ex, ey); c.lineTo(ex + (u ? -u * k : k), ey + (v ? -v * k : k)); } });
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big, bg, col } = S;
+        c.fillStyle = bg; c.fillRect(x - 2 * big, y - 2 * big, w + 4 * big, h + 4 * big);
+        c.fillStyle = col; c.fillRect(x, y, nw, h); c.strokeRect(x, y, w, h);
+      },
+    },
+  }),
+  sky: {
+    // FLAT: a soft pale cast, as on a lit table
+    shade(c, S) {
+      for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.ui, 0.26)); g.addColorStop(1, S.rgba(S.ui.ui, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.4), 1);
+    },
   },
   opening: ({ O, TAU, seg, out, rgba, W, H, veil, full, text, units, head }) => ({
     // a radar sweep goes round once, uncovering the chart, contacts and all

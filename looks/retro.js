@@ -3,7 +3,7 @@
 'use strict';
 Looks.add('retro', {
   name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
-  hit: 'flag',
+  hit: 'flag', mark: 'blocks', sky: 'dither',
   blast: { how: 'blocks', hot: '#ffe25a', core: '#fff8b0', edge: '#ffd94a' },
   // after Ace Combat 04 and 5: a saturated blue chart under a crosshair, the units in
   // strong colours with a navy edge so they stand off the blue, the ground behind them
@@ -92,6 +92,29 @@ Looks.add('retro', {
       }
     },
   }),
+  mark: () => ({
+    // RETRO: in blocks, and a plate with a hard shadow, as a menu had
+    blocks: {
+      corners(c, S) {
+        const p = 3 * S.big, n = 4, sq = (i, j, o) => c.fillRect(Math.round(S.x + i * p - p / 2) - o, Math.round(S.y + j * p - p / 2) - o, p + o * 2, p + o * 2), a = c.globalAlpha;
+        const at = []; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) at.push([u * n, v * n], [u * (n - 1), v * n], [u * n, v * (n - 1)], [u * (n - 2), v * n], [u * n, v * (n - 2)]);
+        c.fillStyle = S.bg; c.globalAlpha = a * 0.8; for (const [i, j] of at) sq(i, j, 1.5 * S.big); c.globalAlpha = a; c.fillStyle = S.col; for (const [i, j] of at) sq(i, j, 0);
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big, bg, col } = S, b = 2 * big;
+        c.fillStyle = 'rgba(0, 0, 0, .55)'; c.fillRect(x + 3 * big, y + 3 * big, w, h);
+        c.fillStyle = col; c.fillRect(x, y, w, h); c.fillStyle = bg; if (w > nw) c.fillRect(x + nw, y + b, w - nw - b, h - b * 2);
+      },
+    },
+  }),
+  sky: {
+    // RETRO: a character's worth of cloud: every other block, and every block where it's thick
+    dither(c, S) {
+      const p = 9; c.fillStyle = S.rgba(S.ui.ui, 0.34);
+      for (let j = -13; j <= 13; j++) for (let i = -13; i <= 13; i++) { const k = S.deep(i * p, j * p); if (k > 0.45 || (k > 0 && (i + j) & 1)) c.fillRect(i * p, j * p, p - 1, p - 1); }
+      if (S.rain) { c.fillStyle = S.rgba(S.ui.hi, 0.5); for (let j = -10; j <= 13; j += 3) for (let i = -10; i <= 10; i += 2) if (S.deep(i * p, j * p - 14) > 0.2 && S.rnd() < 0.6) c.fillRect(i * p + 2, j * p, 2, p); }
+    },
+  },
   opening: ({ O, seg, out, W, H, veil, full, text, units, mono }) => ({
     // the tube warms up, a terminal types its start-up, the chart scans in, and
     // a plotter's crosshair puts each contact down

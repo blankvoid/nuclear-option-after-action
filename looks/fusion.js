@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('fusion', {
   name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
-  hit: 'cross',
+  hit: 'cross', mark: 'gates', sky: 'cold',
   blast: { how: 'heat', hot: '#ffb43c', core: '#ffffff', edge: '#9dffb8' },
   selected: '#fff04a',   // the unit you've picked: its icon, trail and label
   ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
@@ -85,6 +85,35 @@ Looks.add('fusion', {
       if (sweep < 1) { const l = []; for (let i = 0; i <= 48; i++) l.push(on(i / 48 * TAU, sweep)); S.stroke(S.line(l), S.core, 0.6 * S.going, 1.1); }
     },
   }),
+  mark: ({ edge }) => ({
+    // FUSION: a tracking gate, and its number and words in square brackets
+    gates: {
+      num: 'col', chip: 'none', chipLine: true,
+      corners(c, S) {
+        const { x, y } = S, r = S.d * 0.95, k = r * 0.5;
+        edge(c, S, () => {
+          for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(x + u * r, y + v * (r - k)); c.lineTo(x + u * r, y + v * r); c.lineTo(x + u * (r - k), y + v * r); }
+          for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { c.moveTo(x + u * r, y + v * r); c.lineTo(x + u * (r + k * 0.6), y + v * (r + k * 0.6)); }
+        }, 1.6);
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S, k = 4 * big;
+        c.fillStyle = S.rgba(S.bg, 0.82); c.fillRect(x, y, w, h);
+        c.lineWidth = 1.2 * big; c.beginPath();
+        for (const [a, s] of [[x, 1], [x + w, -1]]) { c.moveTo(a + s * k, y); c.lineTo(a, y); c.lineTo(a, y + h); c.lineTo(a + s * k, y + h); }
+        if (w > nw) { c.moveTo(x + nw, y + 4 * big); c.lineTo(x + nw, y + h - 4 * big); }
+        c.stroke();
+      },
+    },
+  }),
+  sky: {
+    // FUSION: cold cloud on a heat camera: dark, and speckled where it's thin
+    cold(c, S) {
+      for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, S.rgba(S.ui.bg, 0.45)); g.addColorStop(1, S.rgba(S.ui.bg, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < 1500; i++) { const x = (S.rnd() - 0.5) * 190, y = (S.rnd() - 0.5) * 190, k = S.deep(x, y); if (k > 0) { c.fillStyle = S.rgba(S.ui.ui, 0.2 + 0.45 * S.rnd() * (1 - k)); c.fillRect(x, y, 2, 2); } }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.35), 1);
+    },
+  },
   opening: ({ O, seg, out, hash, rgba, W, H, veil, full, text, units, corners, tiles, mono }) => {
     function noise() {
       const c = document.createElement('canvas'); c.width = c.height = 256;

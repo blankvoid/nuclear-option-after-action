@@ -21,11 +21,12 @@ test('a look given twice, or with a drawing of no known kind, is refused', () =>
 });
 
 test('every look has all its parts', () => {
-  const [shapes, hits, blasts, scenes] = ['air', 'hit', 'blast', 'opening'].map((kind) => Object.keys(Looks.drawings(kind, {})));
+  const [shapes, hits, blasts, scenes, marks, skies] = ['air', 'hit', 'blast', 'opening', 'mark', 'sky'].map((kind) => Object.keys(Looks.drawings(kind, {})));
   for (const [k, l] of all) {
     assert(shapes.includes(l.air), k + ': air ' + l.air); assert(hits.includes(l.hit), k + ': hit ' + l.hit);
     assert(blasts.includes(l.blast.how), k + ': blast ' + l.blast.how); assert(scenes.includes(k), k + ': an opening');
     assert(Ships.STYLES[l.ship] && Ground.STYLES[l.ship], k + ': ship ' + l.ship);
+    assert(marks.includes(l.mark), k + ': mark ' + l.mark); assert(skies.includes(l.sky), k + ': sky ' + l.sky);
     for (const s of ['blue', 'red', 'green', 'orange', 'violet', 'neutral']) assert.match(l.side[s], /^#[0-9a-f]{6}$/, k + ' ' + s);
     for (const s of ['bg', 'ui', 'hi', 'dim']) assert.match(l.ui[s], /^#[0-9a-f]{6}$/, k + ' ' + s);
     assert.match(l.label, /^\d+ [\d.]+px /, k + ': its label starts with a weight and a size');
@@ -124,5 +125,22 @@ test('every look has a closing, but CARCOSA, and none of them trips over a quiet
       assert.ok(full < go && go < ends[k].time, k); for (const s of sides) assert.ok(at(full).includes(s.name), k + ' waits with ' + s.name); assert.strictEqual(at(full), at(go), k);
       assert.ok(!said.some((x) => /VICTORY|DEFEAT|WINNER|\bWON\b/i.test(x)), k + ': nobody is said to have won');
     }
+  }
+});
+
+test("each look has its own objectives and its own clouds, and there's more cloud the worse the weather", () => {
+  for (const f of ['mark', 'sky']) assert.strictEqual(new Set(all.map(([, l]) => l[f])).size, all.length, f);
+  const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  const at = (x) => { const c = v.Sky.clouds(x); return [c.n, c.wet]; };
+  assert.deepStrictEqual(at(0), [0, 0]); assert.deepStrictEqual(at(undefined), [0, 0]); assert.deepStrictEqual(at(0.5)[1], 0);
+  for (let x = 0.1; x <= 1; x += 0.1) assert(at(x)[0] > at(x - 0.1)[0]);
+  assert.strictEqual(at(1)[0], at(1)[1]); assert.deepStrictEqual(at(3), at(1));
+});
+
+test("a look's own things are in its own file: the shared ones don't ask which look it is", () => {
+  const shared = fs.readdirSync(path.join(__dirname, '..')).filter((f) => /\.(js|css)$/.test(f) && f !== 'sign.js');   // (sign.js is CARCOSA's way in)
+  for (const f of shared) for (const [k] of all) {
+    const text = read(f); assert(!text.includes('data-look=' + k), f + ' styles ' + k);
+    if (k !== 'tactical') assert(!new RegExp("(look|LOOK)\\w*(\\.look)? ?[!=]==? ?'" + k + "'").test(text), f + ' asks for ' + k);   // (TACTICAL's the one you start with)
   }
 });

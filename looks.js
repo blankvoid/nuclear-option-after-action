@@ -11,7 +11,7 @@
   // Players are drawn in the side colours; AI units in a muted shade of them, faded
   // toward the background (ai: picks one by hand where that isn't right), so the few
   // players stand out from the hundreds of vehicles. selected: the picked unit's colour.
-  // hit: how a hit is marked (app.js).
+  // hit: how a hit is marked (app.js). mark: how an objective is (tools.js). sky: its clouds (sky.js)
   // air, ship: the shape of its aircraft (app.js) and its ships (ships.js), which its vehicles go with (ground.js)
   // blast: how a nuclear blast is drawn (blasts.js): hot and core its colours, edge its lines'
   // ui: the screen's colours; side: friendly, hostile and the rest; land and sea: colour
@@ -26,7 +26,7 @@
   // them, for the menu, M and the demo: the dark screens, then the light ones (paper and
   // daylight), each oldest first, then Nuclear Option's own (after: the look one goes after,
   // for one that isn't in the page: sign.js)
-  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], blast: [], dome: [], opening: [], closing: [] }, ASKED = {};
+  const LOOKS = {}, ORDER = [], DRAWINGS = { air: [], ship: [], vehicle: [], hit: [], mark: [], sky: [], blast: [], dome: [], opening: [], closing: [] }, ASKED = {};
   function add(key, look, drawings = {}) {
     if (LOOKS[key]) throw new Error('Two looks called ' + key);
     LOOKS[key] = look; ORDER.splice(look.after ? ORDER.indexOf(look.after) + 1 : ORDER.length, 0, key);

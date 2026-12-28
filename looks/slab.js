@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('slab', {
   name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
-  hit: 'callout',
+  hit: 'callout', mark: 'callouts', sky: 'strata',
   blast: { how: 'dome', hot: '#ff8a3c', core: '#fff1d8', edge: '#ffc48a' },
   selected: '#7dffb4',   // the unit you've picked: its icon, trail and label
   ribbon: 7,   // trails as ribbons across the wings, this many px from the track to a tip
@@ -75,6 +75,27 @@ Looks.add('slab', {
       fireball(S);
     },
   }),
+  mark: ({ edge }) => ({
+    // SLAB: an open ring, broken in three, and a line of writing on a rule with a hot end
+    callouts: {
+      num: 'col', words: 'hi', hang: true, chip: 'inset(0 0 0 0 round 50%)',
+      corners(c, S) { edge(c, S, () => { for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + 0.35 + i * Math.PI * 2 / 3; c.moveTo(S.x + Math.cos(a) * S.d, S.y + Math.sin(a) * S.d); c.arc(S.x, S.y, S.d, a, a + 1.4); } }); },
+      plate(c, S) {
+        const { x, y, w, h, nw, big, col } = S, g = c.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, S.rgba(S.bg, 0.92)); g.addColorStop(0.75, S.rgba(S.bg, 0.8)); g.addColorStop(1, S.rgba(S.bg, 0.35));
+        c.fillStyle = g; c.fillRect(x, y, w, h);
+        c.beginPath(); c.moveTo(x, y + h); c.lineTo(x + w, y + h); c.stroke();
+        c.fillStyle = S.rgba(col, 0.28); c.fillRect(x, y, nw, h); c.fillStyle = col; c.fillRect(x, y, 3 * big, h);
+      },
+    },
+  }),
+  sky: {
+    // SLAB: layers, one on another, as its ground is cut
+    strata(c, S) {
+      for (const [k, a] of [[1, 0.05], [0.72, 0.06], [0.44, 0.08]]) S.round(c, k, S.rgba(S.ui.ui, a), S.rgba(S.ui.ui, 0.5), 1.4);
+      if (S.rain) S.streaks(c, S.rgba(S.ui.ui, 0.5), 1);
+    },
+  },
   opening: ({ O, seg, out, rgba, W, H, veil, full, lines, text, units, head, frame }) => ({
     // the frame is drawn, then the contours from the ground up behind a rising plane
     slab: {

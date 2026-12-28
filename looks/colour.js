@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('colour', {
   name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', pitch: 50, bearing: 0, day: true,
-  hit: 'pin',
+  hit: 'pin', mark: 'pills', sky: 'soft',
   blast: { how: 'discs', hot: '#ff7a1a', core: '#e3203a', edge: '#ffc21a', word: '#c23a00' },
   // The one in daylight: the ground in its own colours under a pale sky, light glass
   // panels, and the units solid chips of colour edged in white, like a modern map's
@@ -84,6 +84,29 @@ Looks.add('colour', {
       g.save(); g.clip(all); g.fillStyle = sun; g.fillRect(sx - r, sy - r, r * 2, r * 2); g.restore();
     },
   }),
+  mark: ({ edge, pill }) => ({
+    // COLOUR: a clean ring, and a white pill with its number on a disc
+    pills: {
+      words: 'hi', chip: 'inset(0 0 0 0 round 50%)',
+      corners(c, S) {
+        const a = c.globalAlpha; c.beginPath(); c.arc(S.x, S.y, S.d, 0, Math.PI * 2);
+        c.fillStyle = S.col; c.globalAlpha = a * 0.13; c.fill(); c.globalAlpha = a;
+        c.strokeStyle = '#ffffff'; c.lineWidth = 5 * S.big; c.stroke(); c.strokeStyle = S.col; c.lineWidth = 2.5 * S.big; c.stroke();
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S;
+        c.save(); c.shadowColor = 'rgba(20, 40, 60, .35)'; c.shadowBlur = 6 * big; c.shadowOffsetY = 1.5 * big; c.fillStyle = '#ffffff'; pill(c, x, y, w, h); c.fill(); c.restore();
+        c.fillStyle = S.col; pill(c, x + 1.5 * big, y + 1.5 * big, nw - 3 * big, h - 3 * big); c.fill();
+      },
+    },
+  }),
+  sky: {
+    // COLOUR: white cloud, and its shadow on the ground
+    soft(c, S) {
+      for (const [col, ox, oy, a] of [['#20384c', 9, 12, 0.13], ['#ffffff', 0, 0, 0.3]]) for (const [x, y, r] of S.puffs) { const g = c.createRadialGradient(x + ox, y + oy, r * 0.2, x + ox, y + oy, r); g.addColorStop(0, S.rgba(S.rain && a > 0.2 ? '#c3ced8' : col, a)); g.addColorStop(1, S.rgba(col, 0)); c.fillStyle = g; c.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); }
+      if (S.rain) S.streaks(c, S.rgba('#33526c', 0.45), 1.1);
+    },
+  },
   opening: ({ O, TAU, clamp, seg, out, inOut, W, H, veil, full, lines, text, units, head }) => ({
     // a presentation's title page, whose picture of the map opens out to the screen
     colour: {

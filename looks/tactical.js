@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('tactical', {
   name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
-  hit: 'beam',
+  hit: 'beam', mark: 'hexes', sky: 'lattice',
   blast: { how: 'hex', hot: '#ff9a4d', core: '#fff6dc', edge: '#5fe0ff' },
   selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
   ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
@@ -95,6 +95,34 @@ Looks.add('tactical', {
       S.fill(lit, S.edge, 0.24 * a); S.stroke(lit, S.core, 0.7 * a, 1.1);
     },
   }),
+  mark: ({ edge, poly }) => ({
+    // TACTICAL: a hexagon of the table's lattice lit round it, and a cut plate of light
+    hexes: {
+      num: 'col', chip: 'polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)',
+      corners(c, S) {
+        const at = (i, r) => [S.x + Math.cos(i * Math.PI / 3) * r, S.y + Math.sin(i * Math.PI / 3) * r], r = S.d * 1.12;
+        edge(c, S, () => { for (let i = 0; i < 6; i += 2) { const a = at(i, r), b = at(i + 1, r); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); const m = at(i + 2, r); c.lineTo(b[0] + (m[0] - b[0]) * 0.25, b[1] + (m[1] - b[1]) * 0.25); } });
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big, col } = S, k = h / 2, words = w > nw;
+        c.fillStyle = S.rgba(S.bg, 0.86); poly(c, [[x, y + k], [x + k * 0.6, y], [x + w - k * 0.6, y], [x + w, y + k], [x + w - k * 0.6, y + h], [x + k * 0.6, y + h]]); c.fill();
+        c.fillStyle = S.rgba(col, 0.16); c.fill(); c.lineWidth = big; c.stroke();
+        c.fillStyle = S.rgba(col, 0.3); poly(c, [[x, y + k], [x + k * 0.6, y], [x + nw - k * 0.6, y], [x + nw, y + k], [x + nw - k * 0.6, y + h], [x + k * 0.6, y + h]]); c.fill(); if (words) c.stroke();
+      },
+    },
+  }),
+  sky: {
+    // TACTICAL: cells of the lattice, the more the thicker
+    lattice(c, S) {
+      const s = 12; c.lineWidth = 1.3; c.strokeStyle = S.rgba(S.ui.ui, 0.5);
+      for (let j = -12; j <= 12; j++) for (let i = -8; i <= 8; i++) {
+        const x = i * s * 1.732 + (j & 1 ? s * 0.866 : 0), y = j * s * 1.5, k = S.deep(x, y); if (k <= 0) continue;
+        c.beginPath(); for (let a = 0; a < 6; a++) c.lineTo(x + Math.sin(a * Math.PI / 3) * s * 0.88, y + Math.cos(a * Math.PI / 3) * s * 0.88); c.closePath();
+        c.fillStyle = S.rgba(S.ui.ui, 0.06 + 0.2 * k); c.fill(); c.stroke();
+      }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.45), 1);
+    },
+  },
   opening: ({ O, seg, out, over_, hash, rgba, W, H, veil, full, lines, ring, units }) => ({
     // a holo table: a wave of hexagons, then the ground swells up out of it, and
     // the units come down in beams of light

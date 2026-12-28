@@ -27,7 +27,7 @@ Looks.add('slab', {
 });
 ```
 
-The kinds are `air`, `ship`, `vehicle`, `hit`, `blast`, `dome`, `opening` and `closing`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
+The kinds are `air`, `ship`, `vehicle`, `hit`, `mark`, `sky`, `blast`, `dome`, `opening` and `closing`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
 
 A `closing` is what's shown when a replay has played to its end, over everything: `{ time, still, wait, over(g, t) }`, under the look's key. `wait: [a, b]` is where it stops with everything there to read, till a click; then it goes on from `b`, which must have the same picture, to `time`. A video doesn't wait. `O.S.info.result` has what each side lost. It gives the losses and doesn't say who won, because the recording doesn't. `aar.close()` in the console plays it, and `Opening.hold(4)` stops it 4 seconds in. **VIEW > A CLOSING SCENE AT THE END** turns them off.
 
@@ -55,6 +55,8 @@ The fields, and who draws what they name:
 | `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `app.js` |
 | `ship` | ships **and** vehicles: the same name for both | `ship`, `ships.js`; `vehicle`, `ground.js` |
 | `hit` | how a hit is marked | `hit`; `hitMarks()` in `app.js` |
+| `mark` | an objective: what's round each target, its plate, and its number in the briefing | `mark`; `MARKS` in `tools.js` |
+| `sky` | cloud and rain, where the mission has them | `sky`, `sky.js` |
 | `blast` | a nuclear blast: `how`, and its `hot`, `core` and `edge` colours (`word`: the yield's, if `hot` can't be read) | `blast`, `blasts.js`; `dome`, for the wave standing over the ground in tilted looks, which the blast asks for with `shell(S, name)` |
 | `group`, `faction`, `badge`, `kicker`, `ground` | for a look that belongs to one of the game's sides | |
 | `play` | Carcosa only: it changes as the recording plays (and `dark`, once the page behind everything has gone: `body.overdark`), and isn't quite the same once a recording has been watched to its end: it opens in the dark, with a bill (`localStorage['aar.carcosa.nights']`: remove it for a first night again) | the first part of `looks/carcosa.js` |
@@ -67,6 +69,8 @@ And one that goes by the look's own key: its **opening**, run by [opening.js](..
 - **Ships**: `body(a, b, deck)` gives the outline (`a` half the length, `b` half the width; `deck` is a carrier) and `draw()` draws it. The outline must stay inside that box. Carriers should read as carriers.
 - **Vehicles**: one function for all five kinds, from `PARTS`. Hundreds can be on the screen, so each is drawn once and stamped. Keep the parts that stick out in front: they're how the kinds are told apart.
 - **Hits**: add lines to `p` and return what else to draw. Handle `likely` (a kill worked out, not recorded): it has to look less certain.
+- **Objectives** (`mark`): `corners(c, S)` goes round a target at `S.x`, `S.y`, `S.d` out from it; the unit in the middle has to stay readable. `plate(c, S)` draws the box, `S.w` by `S.h`, the first `S.nw` of it the number's; the writing is put on after, in the colours `num` and `words` ask for. `edge` draws a line on a dark edge.
+- **Clouds** (`sky`): one function, drawn once and stamped, about 0, 0 and 100 px each way. `S.puffs` are its circles, `S.deep(x, y)` how far into it a place is, and `S.rain` whether to add `S.streaks`. The names on the ground are under it, so keep it thin.
 - **Blasts**: `S` has everything. `S.at(dx, dy)` puts metres from the burst on the ground, `S.R` is how far the wave has got, `S.left` and `S.going` fade it out. The rim must be at `S.R`. Lay shading on with `S.fill`, which thins itself when blasts overlap.
 - **Openings**: `time`, `units: [from, to]`, `unit()`, `ground(g, t)`, `over(g, t)`, 5 to 7.5 seconds. By the end all of the ground has to be showing (`full(g, 1)`). What's on now is `O.S` and the map `O.app`: ask each time, don't keep them. Nothing may flash quickly over much of the screen.
 

@@ -176,6 +176,7 @@
     r.setProperty('--squad', squadColour());
     r.setProperty('--scan', look.fx.scan); r.setProperty('--grain', look.fx.grain); r.setProperty('--vignette', look.fx.vignette);
     r.setProperty('--bloom', look.fx.bloom || 0);
+    const chip = Tools.markOf(look); r.setProperty('--chip', chip.chip || 'none'); document.body.classList.toggle('chipline', !!chip.chipLine); document.body.classList.toggle('chipround', !!chip.chipRound);   // (the objectives' numbers in the briefing)
     document.body.dataset.look = state.look;   // (for looks/carcosa.css)
     document.body.classList.toggle('ink', !!look.ink);
     document.body.classList.toggle('light', !!(look.ink || look.day));   // a light screen: no glow on the writing
@@ -754,6 +755,7 @@
       ctx.globalAlpha = 1; ctx.lineJoin = 'miter';
     }
     if (look.play) timed('play', () => Carcosa.under(Object.assign({}, env, { map: { size: terrainMap && terrainMap.size, pitch }, pilot: state.selected && state.selected.pilot }), rec));
+    if (state.weather && Tools.skyNow()) timed('sky', () => Sky.draw(env, Tools.skyNow().e, { size: terrainMap && terrainMap.size, since: rec.isPlan ? 0 : t - rec.start, pitch, fade: look.play ? 1 - Carcosa.fall(rec, t) : 1 }));
     timed('tools-under', () => Tools.draw(env, true));
     timed('plan-under', () => Plan.drawUnder(env));   // (a picked squadron's waypoints, in a plan)
     const drawn = Opening.marks();   // (a briefing opening: the drawings fade in at its end)
@@ -2574,7 +2576,8 @@
   // lost. Not if you'd only just gone there to look at something; CARCOSA has an end of its own
   let closed = null;   // the replay whose closing it is
   let watched = 0;   // seconds it's been playing since you last moved it
-  state.closing = store.get('closing', true);
+  state.closing = store.get('closing', true); state.weather = store.get('weather', true);
+  function toggleWeather() { state.weather = !state.weather; store.set('weather', state.weather); map.triggerRepaint(); }
   function toggleClosing() { state.closing = !state.closing; store.set('closing', state.closing); }
   function close(rec) {
     if (!state.closing || watched < 3 || rec.isPlan || look.play || window.EMBED || state.demo || state.touring || scrubbing || Opening.on() || !$('picker').hidden || !$('debrief').hidden) return;
@@ -2816,6 +2819,7 @@
     ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
     ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],
     ['exag', 'HEIGHTS', 'V', () => '×' + state.exag, cycleExag],
+    ['weather', 'WEATHER', '', () => state.weather, toggleWeather],
     ['closing', 'A CLOSING SCENE AT THE END', '', () => state.closing, toggleClosing],
     ['units', 'UNITS', 'U', () => (state.imperial ? 'FT · KT' : 'M · KM/H'), toggleUnits],
     '-',
@@ -3195,7 +3199,10 @@
       const GW = {}, every = contourStep ? ' · EVERY ' + contourStep + ' M' : '';
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
       if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
-      if (Tools.mission()) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
+      if (Tools.mission()) {
+        st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
+        const sky = Tools.skyNow(); if (sky) st.push((sky.start ? 'AT THE START: ' : '') + Tools.skyBits(sky.e).filter((b) => !/^CLOUD /.test(b)).join(' · '));   // (a recording doesn't say how it changed)
+      }
       else if (otherGame(state.rec)) st.push('RECORDED IN ' + otherGame(state.rec).toUpperCase() + ' · NO MAP FOR IT · GRID 10 KM');
       else if (terrainMap && !relief && !painted && !Game.hasSource()) st.push('NO GROUND YET: PRESS O AND CHOOSE YOUR GAME FOLDER');
       else if (!terrainMap && !Game.ready()) st.push('NO MAPS YET: PRESS O AND CHOOSE YOUR GAME FOLDER · GRID 10 KM');

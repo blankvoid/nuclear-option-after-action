@@ -900,6 +900,22 @@
   // drawn) a plate with its number and what to do. Targets that crowd share one bracket, and
   // those far from the plate have the number by them
   let plates = [];
+  // How a look draws them (its mark, in its file; FLAT's if it has none): corners(ctx, S) round
+  // a target at S.x, S.y, S.d out from it; and plate(ctx, S), the box S.x, S.y, S.w by S.h, the
+  // first S.nw of it the number's. num, words: the writing's colours ('col' the side's, 'hi'
+  // the screen's; if left out, the screen's own on the number and the side's for the words).
+  // hang: the plate flies from its line, like a flag, not over it. chip: the number's shape in
+  // the briefing (a clip-path), chipLine: drawn in line there, not solid (chipRound: as a ring)
+  const MARKS = Looks.drawings('mark', {
+    // a line on a dark edge, so it reads over anything
+    edge(c, S, path, w = 2.5) { const a = c.globalAlpha; c.beginPath(); path(); c.globalAlpha = a * 0.8; c.strokeStyle = S.bg; c.lineWidth = (w + 3) * S.big; c.stroke(); c.globalAlpha = a; c.strokeStyle = S.col; c.lineWidth = w * S.big; c.stroke(); },
+    poly(c, pts) { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.closePath(); },
+    pill(c, x, y, w, h) { const r = Math.min(w, h) / 2; c.beginPath(); c.arc(x + r, y + h / 2, r, Math.PI / 2, -Math.PI / 2); c.arc(x + w - r, y + h / 2, r, -Math.PI / 2, Math.PI / 2); c.closePath(); },
+    hash: (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); },
+  });
+  const markOf = (look) => MARKS[look.mark] || MARKS.diamond;
+  // the time and weather now: a plan's step's, else as the mission begins ({ e, start: it's only known for the start })
+  function skyNow() { const s = stepNow(), e = (s && s.sky) || (mission && mission.env); return e ? { e, start: !s } : null; }
   // Units the mission reveals to your side, at the step it does: marked as targets are, in the tools' colour
   function drawReveals(env) {
     const s = stepNow(), id = s && s.cur > 0 && s.ids[s.cur];
@@ -926,16 +942,9 @@
     seen.sort((a, b) => a.gone - b.gone);   // (those still there first)
     const marks = [];
     for (const q of seen) if (!marks.some((m) => Math.abs(m.x - q.x) < d && Math.abs(m.y - q.y) < d)) marks.push(q);
-    ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
-    for (const { x, y, p, gone } of marks) {   // the corners of a diamond, on a dark edge
-      const k = d * 0.42;
-      ctx.beginPath();
-      for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-        const ex = x + u * d, ey = y + v * d;
-        ctx.moveTo(ex + (u ? -u * k : -k), ey + (v ? -v * k : -k)); ctx.lineTo(ex, ey); ctx.lineTo(ex + (u ? -u * k : k), ey + (v ? -v * k : k));
-      }
-      ctx.globalAlpha = gone ? 0.25 : 0.8; ctx.strokeStyle = env.look.ui.bg; ctx.lineWidth = 5.5 * big; ctx.stroke();
-      ctx.globalAlpha = gone ? 0.4 : 1; ctx.strokeStyle = col; ctx.lineWidth = 2.5 * big; ctx.stroke();
+    for (const { x, y, p, gone } of marks) {
+      ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.globalAlpha = gone ? 0.4 : 1;
+      markOf(env.look).corners(ctx, { x, y, d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
       if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
     }
     ctx.globalAlpha = 1;
@@ -953,24 +962,22 @@
   // there's no room for the words, it's the number alone, as it is from far out
   function drawPlates(env) {
     if (!plates.length) return;
-    const { ctx, big } = env, high = 18 * big, pad = 6 * big, near = env.map.getZoom() >= 8.5, put = [];
+    const { ctx, big } = env, high = 18 * big, pad = 6 * big, near = env.map.getZoom() >= 8.5, put = [], how = markOf(env.look), ui = env.look.ui, ink = (k, col) => (k === 'col' ? col : k === 'hi' ? ui.hi : ui.bg);
     ctx.save();
     ctx.font = env.type || env.look.label; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const clash = (x, y, w) => put.some((r) => x < r.x + r.w + 3 && r.x < x + w + 3 && Math.abs(r.y - y) < high + 3);
     const plate = (q, x0, y0, words, tries) => {
       const nw = Math.max(high, ctx.measureText(q.n).width + pad * 1.6), text = words ? q.text + (q.count ? '  ' + q.count : '') : '', w = nw + (text ? ctx.measureText(text).width + pad * 2 : 0);
-      const x = x0 - w / 2;
+      const x = Math.max(4, Math.min(innerWidth - w - 4, how.hang ? x0 : x0 - w / 2));   // (all of it on the screen)
       let y = y0 - high - 6 * big, n = 0;
       while (n < tries && clash(x, y, w)) { y -= high + 4; n++; }
       if (clash(x, y, w)) return false;
       put.push({ x, y, w });
-      const alpha = q.met ? 0.5 : 1, bg = env.look.ui.bg;
-      ctx.globalAlpha = alpha; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
+      ctx.globalAlpha = q.met ? 0.5 : 1; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
       ctx.beginPath(); ctx.moveTo(x0, y + high); ctx.lineTo(x0, y0); ctx.stroke();
-      ctx.fillStyle = bg; ctx.fillRect(x - 2, y - 2, w + 4, high + 4);
-      ctx.fillStyle = q.col; ctx.fillRect(x, y, nw, high); ctx.strokeRect(x, y, w, high);
-      ctx.fillStyle = bg; ctx.textAlign = 'center'; ctx.fillText(q.n, x + nw / 2, y + high / 2 + 1);
-      if (text) { ctx.fillStyle = q.col; ctx.textAlign = 'left'; ctx.fillText(text, x + nw + pad, y + high / 2 + 1); }
+      how.plate(ctx, { x, y, w, h: high, nw, col: q.col, big, bg: ui.bg, ui, rgba: Wire.rgba, seed: +q.n + 2 || 1 });
+      ctx.fillStyle = ink(how.num, q.col); ctx.textAlign = 'center'; ctx.fillText(q.n, x + nw / 2, y + high / 2 + 1);
+      if (text) { ctx.fillStyle = ink(how.words || 'col', q.col); ctx.textAlign = 'left'; ctx.fillText(text, x + nw + pad, y + high / 2 + 1); }
       return true;
     };
     for (const q of plates) if (!(near && plate(q, q.x, q.y, true, 5))) plate(q, q.x, q.y, false, 3);
@@ -1338,5 +1345,5 @@
   }
 
   window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
-    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, objectives: () => objectives, mission: () => mission };
+    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();

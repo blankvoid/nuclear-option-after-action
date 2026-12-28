@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('casefile', {
   name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true, flat: true,
-  hit: 'pen',
+  hit: 'pen', mark: 'pencilled', sky: 'pencil',
   blast: { how: 'pencil', hot: '#c4261c', core: '#7a120c', edge: '#be1e18' },
   selected: '#b0108a',   // the unit you've picked: its icon, trail and label
   ui: { bg: '#d9d3c1', ui: '#3a2e22', hi: '#1c150e', dim: '#7a6a56', panel: 'rgba(236, 229, 210, .92)', font: '"Courier New", monospace', head: '"Courier New", monospace' },
@@ -97,6 +97,37 @@ Looks.add('casefile', {
       cross(S, 0.09, S.core, 0.9 * S.left, true);
     },
   }),
+  mark: ({ hash }) => ({
+    // CASEFILE: gone round twice in ink, and a typed strip pasted on, its number circled
+    pencilled: {
+      num: 'col', words: 'col', chipLine: true, chipRound: true,
+      corners(c, S) {
+        const o = hash(S.seed) * 6.3, a = c.globalAlpha;
+        for (const [w, st, k] of [[4.5, S.bg, 0.7], [1.7, S.col, 1]]) {
+          c.strokeStyle = st; c.lineWidth = w * S.big; c.globalAlpha = a * k; c.beginPath();
+          for (let i = 0; i <= 52; i++) { const q = i / 52, t = o + q * 12.2, r = S.d * (1 + 0.09 * Math.sin(t * 1.5 + o) + 0.1 * (q - 0.5)); c.lineTo(S.x + Math.cos(t) * r * 1.08, S.y + Math.sin(t) * r * 0.95); }
+          c.stroke();
+        }
+        c.globalAlpha = a;
+      },
+      plate(c, S) {
+        const { x, y, w, h, nw, big } = S;
+        c.save(); c.translate(x + w / 2, y + h / 2); c.rotate((hash(S.seed) - 0.5) * 0.035); c.translate(-x - w / 2, -y - h / 2);
+        c.fillStyle = 'rgba(40, 30, 16, .25)'; c.fillRect(x + 1.5 * big, y + 2 * big, w, h);
+        c.fillStyle = '#f3edda'; c.fillRect(x, y, w, h); c.strokeStyle = S.rgba(S.ui.ui, 0.45); c.lineWidth = 0.8 * big; c.strokeRect(x, y, w, h);
+        c.strokeStyle = S.col; c.lineWidth = 1.4 * big; c.beginPath(); c.ellipse(x + nw / 2, y + h / 2, nw * 0.42, h * 0.42, 0.3, 0.2, 6.9); c.stroke();
+        c.restore();
+      },
+    },
+  }),
+  sky: {
+    // CASEFILE: shaded in with the side of a pencil
+    pencil(c, S) {
+      c.strokeStyle = S.rgba(S.ui.ui, 0.28); c.lineWidth = 1;
+      for (let k = -190; k < 190; k += 7) { c.beginPath(); let on = false; for (let s = -100; s <= 100; s += 4) { const x = k + s * 0.5 + S.rnd(), y = s; if (S.deep(x, y) > 0) { if (on) c.lineTo(x, y); else c.moveTo(x, y); on = true; } else on = false; } c.stroke(); }
+      if (S.rain) S.streaks(c, S.rgba(S.ui.hi, 0.5), 1.1);
+    },
+  },
   opening: ({ O, TAU, seg, out, inOut, rgba, W, H, veil, full, lines, text, units }) => ({
     // drawn by hand: the shore, then the contours, in ink; units ringed; stamped
     casefile: {

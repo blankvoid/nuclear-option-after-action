@@ -342,7 +342,9 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #brief ol.obj li:hover { background: var(--wash-hi); }
 #brief ol.obj li.off { opacity: .5; }
 #brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
-#brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); }
+#brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); clip-path: var(--chip, none); }
+body.chipline #brief ol.obj i { clip-path: none; background: none !important; color: var(--ui-hi); border: 1px solid; line-height: 16px; box-sizing: border-box; }
+body.chipround #brief ol.obj i { border-radius: 50%; }
 #brief ol.obj b { font-weight: 600; color: var(--ui-hi); }
 #brief ol.obj .st { color: var(--ui-hi); text-align: right; }
 #brief ol.obj small { grid-column: 2 / 4; color: var(--dim); }
