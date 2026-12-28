@@ -21,7 +21,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 10;                // bump to rebuild everyone's cache when the recipe changes
+  const VERSION = 11;                // bump to rebuild everyone's cache when the recipe changes: what a mission gives, too
 
   // ---------- the browser's own storage ----------
   function idb() {

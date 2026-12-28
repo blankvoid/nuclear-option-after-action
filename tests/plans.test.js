@@ -142,7 +142,7 @@ test("a mission's modded aircraft stay aircraft, and units keep the names it gav
   await w.Plan.importFile({ name: 'Duel.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
   const kinds = () => w.recorded().map((o) => o.kind);
   assert.deepStrictEqual([...kinds()], ['air', 'air', 'air', 'ground']);
-  w.Plan.leave(true); await wait(20);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);   // (changed, so it's kept)
   const p = onFile(w, 'Duel');
   assert.deepStrictEqual(p.tokens.map((t) => t.label), ['Joust 1', '', '', 'Supply Convoy 8']);
   const v = page(); await wait(5);
@@ -208,7 +208,7 @@ test('bases change hands at the phase the mission hands them over, or its side t
   const w = page(); await wait(5); w.Game.addMission = () => m;
   await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.Plan.steps().holds)), {});
-  w.Plan.leave(true); await wait(20);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);   // (changed, so it's kept)
   const p = onFile(w, 'Radar Raid'), back = JSON.parse(JSON.stringify(await w.PlanLink.read(new URL(await w.PlanLink.pack(p)).hash)));
   assert.deepStrictEqual(p.steps.map((s) => s.holds), m.phases.map((x) => x.holds)); assert.deepStrictEqual(back.steps.map((s) => s.holds), p.steps.map((s) => s.holds));
 });
@@ -226,16 +226,62 @@ test('units revealed, and the time and weather changed, come at the phase the mi
   assert.deepStrictEqual(m.phases.map((p) => p.sky), [null, dusk, dusk]);
   const w = page(); await wait(5); w.Game.addMission = () => m;
   await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
-  w.Plan.leave(true); await wait(20);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);   // (changed, so it's kept)
   const p = onFile(w, 'Radar Raid'), back = JSON.parse(JSON.stringify(await w.PlanLink.read(new URL(await w.PlanLink.pack(p)).hash)));
   for (const q of [p, back]) { assert.deepStrictEqual(q.steps.map((s) => s.sky), [undefined, dusk, dusk]); assert.deepStrictEqual(q.tokens.map((t) => t.seen), [undefined, undefined, undefined, q.steps[1].id]); }
+});
+
+test('missions read before the newest parts were added still open as plans', async () => {
+  const m = readMission(scripted()), w = page(); await wait(5);
+  for (const p of m.phases) { delete p.seen; delete p.holds; delete p.sky; }
+  w.Game.addMission = () => m;
+  await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  assert.ok(w.Plan.active()); assert.deepStrictEqual(JSON.parse(JSON.stringify([w.Plan.steps().holds, w.Plan.steps().sky])), [{}, null]);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);   // (changed, so it's kept)
+  assert.equal(onFile(w, 'Radar Raid').steps.length, 3);
+});
+
+test("a mission that's only been opened isn't kept as a plan until something's changed", async () => {
+  const m = readMission(scripted()), w = page(); await wait(5);
+  w.Game.addMission = () => m; w.Game.missions = () => ({ 'radar raid': Object.assign(m, { name: 'Radar Raid' }) });
+  const open = async () => { await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5); };
+  const kept = () => [w.files.size, w.store.get('plans', []).length, [...w.kept.keys()].filter((k) => k.startsWith('aar.plan.')).length];
+  await open(); w.Plan.toStep(1, false); w.Plan.reliefReady(); await wait(450);   // (looked through, and its heights worked out)
+  w.Plan.leave(true); await wait(20); assert.deepStrictEqual(kept(), [0, 0, 0]);
+  await w.Plan.goBack(); await wait(5); assert.ok(w.Plan.active());   // (from a recording, back to it: still there)
+  await w.open(plan()); await wait(800); assert.deepStrictEqual([...w.files.keys()], ['Strike.plan.json']);   // (nor when another's opened)
+  await open(); w.draw({ kind: 'line', pts: [[0, 0], [1, 1]] }); w.Plan.leave(true); await wait(20);   // a drawing is a change
+  assert.equal(onFile(w, 'Radar Raid').lines.length, 1);
+  await open(); w.Plan.setFlag('radar', true); await wait(1200);   // and it saves by itself from then on
+  assert.deepStrictEqual(onFile(w, 'Radar Raid 2').steps.map((s) => !!s.show), [false, true, false]);
+  // the page closed on one of the game's missions opens on it again, still not kept
+  const v = page({ kept: new Map([['aar.lastPlan', JSON.stringify({ id: 'gone', step: 2, mission: 'Radar Raid' })]]) }); await wait(5);
+  v.Game.missions = w.Game.missions; assert.equal(await v.Plan.resume(), true); await wait(5);
+  assert.ok(v.Plan.active()); assert.equal(v.state.t > 0, true); v.fire('pagehide'); await wait(20); assert.equal(v.files.size, 0);
+  assert.deepStrictEqual([v.store.get('lastPlan').mission, v.store.get('lastPlan').step], ['Radar Raid', 2]);
+});
+
+test("what's kept of a mission doesn't change without a new VERSION", () => {
+  // Browsers keep the game's missions as they were read. If this fails, what mission() gives has
+  // changed: bump VERSION in game.js so they're read again, then put both here
+  const M = scripted(); M.airbases = [{ UniqueName: 'West', faction: '', Center: { x: 0, y: 0, z: 0 }, CaptureRange: 900, Disabled: true }];
+  const m = readMission(M), keys = (o) => Object.keys(o).sort().join(' ');
+  const version = +/const VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'))[1];
+  assert.deepStrictEqual([version, keys(m), keys(m.phases[0]), keys(m.phases[2]), keys(m.bases[0]), keys(m.objectives[1])], [
+    11,
+    'bases custom description env factions map messages mode name objectives phases routes side start',
+    'aims holds off on seen sky title',
+    'aims holds maybe off on seen sky title',
+    'at capturable faction id name off r',
+    'faction hidden id name spots type',
+  ]);
 });
 
 test("a mission's phases become a plan's steps, with units there from when they arrive", async () => {
   const m = readMission(scripted()), w = page(); await wait(5);
   w.Game.addMission = () => m;
   await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
-  w.Plan.leave(true); await wait(20);
+  w.Plan.setFlag('radar', true); w.Plan.leave(true); await wait(20);   // (changed, so it's kept)
   const p = onFile(w, 'Radar Raid');
   assert.deepStrictEqual(p.steps.map((s) => s.title), ['Destroy Radar', 'Stop Tanks', 'May also arrive']);
   assert.equal(p.side, 'Boscali');

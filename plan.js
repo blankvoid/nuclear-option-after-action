@@ -83,12 +83,19 @@
     const was = 'lines.' + titleFor(p) + '@' + p.created, v = app.store.get(was, null);
     if (Array.isArray(v) && !app.store.get(linesKey(p), null)) { app.store.set(linesKey(p), v); app.store.del(was); }
   }
+  // A mission that's only been opened isn't kept as a plan until you change something, which is
+  // whatever could be undone (see note). bare: this one's still as it came. again: how to open
+  // it afresh, as there's no copy to go back to
+  let bare = false, again = null, leftBare = null;   // (leftBare: one left for a recording, to go back to)
+  const keepLast = (step) => app.store.set('lastPlan', Object.assign({ id: plan.id, step }, bare && again));
   function save(now) {
     if (!plan) return;
     changed();
     clearTimeout(saveTimer);
     const go = () => {
       saveTimer = 0;
+      if (bare && pend) note();
+      if (bare) return;
       plan.modified = new Date().toISOString();
       app.store.set('plan.' + plan.id, plan);
       const list = index().filter((x) => x.id !== plan.id);
@@ -232,12 +239,15 @@
     }
     return mine;
   }
-  async function openSaved(id) { const p = await readSaved(id); if (p) await importPlan(p, p.title, true); }
+  async function openSaved(id) {
+    if (leftBare && leftBare.p.id === id) { await openPlan(leftBare.p, leftBare.again); return; }
+    const p = await readSaved(id); if (p) await importPlan(p, p.title, true);
+  }
   // A copy of a plan (the open one, or one from the list), its drawings with it, opened as
   // a plan of its own: to brief the other side, say. The open one's copy opens at its step
   async function duplicate(id) {
     const open = plan && plan.id === id;
-    if (open) { save(true); if (disk) await writeDisk(plan); }
+    if (open) { save(true); if (disk && !bare) await writeDisk(plan); }
     const p = open ? plan : await readSaved(id);
     if (!p) { app.say('COULDN\'T READ THAT PLAN'); return; }
     if (!open && !Array.isArray(p.lines)) oldLines(p);
@@ -277,6 +287,7 @@
     if (!plan || kept === null) return;
     const s = shot();
     if (s === kept) return;
+    if (bare) { bare = false; if (!saveTimer) save(); }   // (yours now)
     const a = document.activeElement, field = a && ['pl-title', 'pl-steptitle', 'pl-phase'].includes(a.id) ? a.id + cur() : '';
     if (!field || field !== typing) { past.push({ s: kept, before: pendAt, after: cur() }); if (past.length > UNDOS) past.shift(); }
     typing = field; ahead = []; kept = s;
@@ -712,8 +723,9 @@
     const first = new Map();
     m.phases.forEach((ph, i) => { for (const n of ph.on) { const tk = by.get(n); if (tk && i > 0 && !first.has(tk)) { first.set(tk, i); tk.from = p.steps[i].id; } } });
     m.phases.forEach((ph, i) => { for (const n of ph.off) { const tk = by.get(n); if (tk && !tk.until && i > (first.get(tk) || 0)) tk.until = p.steps[i - 1].id; } });
-    // (what's revealed as it begins was known from the start)
-    m.phases.forEach((ph, i) => { for (const n of ph.seen) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
+    // (what's revealed as it begins was known from the start. A website keeps the missions it read
+    // until it's given the folder again, so they may be from before there was seen, holds or sky)
+    m.phases.forEach((ph, i) => { for (const n of ph.seen || []) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
     const more = m.phases.some((ph) => ph.maybe);
     setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OWN PHASES' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
   }
@@ -865,14 +877,17 @@
     if (left && Game.ready()) { app.closeMenus(); $('picker').hidden = true; await openSaved(left); }
     if (!plan) open();   // (none, or gone since: the list)
   }
-  async function openPlan(p) {
+  // how: for a mission just opened, how to open it again (see bare)
+  async function openPlan(p, how) {
     if (plan) {   // the one open, kept before changing to another
       stepOf[plan.id] = Math.round(app.state.t / STEP);
       save(true); flush(); cancelAnimationFrame(glide); heading = -1; present(false);
     }
     kept = null;   // (nothing to undo until it's open)
-    app.store.set('lastPlan', { id: p.id, step: 0 }); history.replaceState(null, '', location.pathname);   // (the page opens here next time)
+    bare = !!how; again = how || null; leftBare = null;
+    history.replaceState(null, '', location.pathname);   // (the page opens here next time)
     plan = normalise(p); placing = false; lastSel = undefined;
+    keepLast(0);
     if (Array.isArray(p.lines)) { app.store.set(linesKey(p), p.lines); delete p.lines; }   // (an imported plan's drawings)
     else oldLines(p);
     save(true);
@@ -929,6 +944,7 @@
     if (!plan) return;
     left = drop ? null : plan.id; stepOf[plan.id] = cur();
     if (drop) { clearTimeout(saveTimer); clearTimeout(diskTimer); saveTimer = diskTimer = 0; } else { save(true); flush(); }
+    leftBare = bare && !drop ? { p: plan, again } : null; bare = false;
     cancelAnimationFrame(glide); heading = -1;
     present(false);
     plan = null; placing = false; settle(true);
@@ -1266,7 +1282,7 @@
       n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · ESC LETS GO' :
       !plan.tokens.length ? '' : 'CLICK A UNIT TO EDIT IT · DRAG ONE TO MOVE IT' + (plan.steps.length > 1 ? ' · SPACE PLAYS THE NEXT STEP' : '');
     $('pl-saved').classList.toggle('bad', diskBad);
-    $('pl-saved').textContent = diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
+    $('pl-saved').textContent = bare ? 'UNCHANGED' : diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }
 
   // ---------- the mouse ----------
@@ -2156,6 +2172,8 @@
     el.hidden = false; el.onclick = null;
     $('pp-close').onclick = () => { el.hidden = true; if (!app.state.rec && !app.loading()) app.showPicker(); };
   }
+  // a mission that was only looked at, at the step it was on
+  function reopen(l, p, how) { if (l && l.step > 0) stepOf[p.id] = l.step; return openPlan(p, how); }
   // The plan that was open when the page was last closed, at its step: false if there wasn't one
   async function resume() {
     const l = app.store.get('lastPlan', null);
@@ -2164,6 +2182,8 @@
     if (disk && !disk.files[l.id] && hadFile().has(l.id)) { app.store.set('lastPlan', null); open(); return true; }   // (its file's gone: the list, where it can be put back)
     if (l.step > 0) stepOf[l.id] = l.step;
     await openSaved(l.id);
+    if (!plan && l.mission) { const m = Game.missions()[l.mission.toLowerCase()]; if (m) await reopen(l, fromMission(m), { mission: l.mission }); }
+    if (!plan && l.custom) await openCustom(l.custom[0], l.custom[1], l);
     if (plan) return true;
     app.store.set('lastPlan', null); open(); return true;   // (gone since: the list, to choose another)
   }
@@ -2225,7 +2245,7 @@
       }
       if (b.dataset.demo) { openDemo(b.dataset.demo); return; }
       if (b.dataset.blank) { next.agl = 1500; openPlan(blank(b.dataset.blank)); return; }
-      if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m)); }
+      if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) openPlan(fromMission(m), { mission: m.name }); }
       if ('mpick' in b.dataset) { pickFolder(); return; }
       if (b.dataset.mallow) { Missions.allow(b.dataset.mallow).catch(() => false).then((ok) => { if (ok) customList(); else app.say('THE BROWSER SAID NO: CLICK TO BE ASKED AGAIN'); }); return; }
       if (b.dataset.mforget) { Missions.forget(b.dataset.mforget).then(customList); return; }
@@ -2327,20 +2347,21 @@
     const r = await post('api/mission/folder?id=' + encodeURIComponent(id), {});
     app.say(r.status === 200 ? 'ITS FOLDER IS OPEN: IT MAY BE BEHIND THIS WINDOW' : 'COULD NOT OPEN ITS FOLDER');
   }
-  async function openCustom(id, name) {
+  async function openCustom(id, name, l) {   // (l: it was open when the page closed, there)
     try {
-      if (id[0] === '~') { fromMissionJSON(await Missions.read(id), name); return; }   // (in a folder you chose)
+      const how = { custom: [id, name] };
+      if (id[0] === '~') { await fromMissionJSON(await Missions.read(id), name, how, l); return; }   // (in a folder you chose)
       const r = await fetch('api/mission?id=' + encodeURIComponent(id));
       if (!r.ok) throw new Error(r.status);
-      fromMissionJSON(await r.json(), name);
+      await fromMissionJSON(await r.json(), name, how, l);
     } catch (e) { app.say('COULD NOT READ THAT MISSION'); }
   }
   // A mission editor file: a plan from its units, and its objectives for the briefing
-  function fromMissionJSON(M, name) {
+  async function fromMissionJSON(M, name, how, l) {
     const m = Game.addMission(name, M);
     if (!m) { app.say('NOT A MISSION FILE: ' + name); return false; }
     if (plan) leave(true);
-    openPlan(fromMission(m));
+    await reopen(l, fromMission(m), how || {});   // (a file from anywhere: it can't be read again)
     return true;
   }
 
@@ -2475,7 +2496,7 @@
     const f = { name };
     if (p && p.JsonVersion !== undefined) {   // a mission from the game's editor, not a plan
       if (!Game.ready()) { app.say('MISSIONS NEED THE GAME\'S FILES: PRESS O, THEN CHOOSE GAME FOLDER…'); return; }
-      fromMissionJSON(p, f.name.replace(/\.json$/i, '')); return;
+      await fromMissionJSON(p, f.name.replace(/\.json$/i, '')); return;
     }
     if (!p || !Array.isArray(p.tokens) || !p.map) { app.say('NOT A PLAN FILE: ' + f.name); return; }
     if (!Game.ready()) { app.say('PLANS NEED THE GAME\'S FILES: PRESS O, THEN CHOOSE GAME FOLDER…'); return; }
@@ -2502,13 +2523,13 @@
     app = a;
     // a drawing changed (the tools keep them under the plan's lines key): its file too
     const set = app.store.set;
-    app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) { changed(); toDisk(); } };
+    app.store.set = (k, v) => { set(k, v); if (plan && k === linesKey(plan)) { if (bare) save(); else { changed(); toDisk(); } } };
     readDisk();
     addEventListener('storage', heard);
     addEventListener('hashchange', () => { if (location.hash.startsWith('#show=')) { location.reload(); return; } if (!app.loading()) fromLink(); });   // (a link pasted into a page that's already open)
     for (const k of app.store.names()) if (k.startsWith('lines.plan:') && !app.store.get('plan.' + k.slice(11), null)) app.store.del(k);   // (the drawings of plans long deleted)
     if (index().length > 1 && app.store.get('planGuided', null) === null) app.store.set('planGuided', true);   // (planned before: no need of the guide)
-    addEventListener('pagehide', () => { if (plan) flush(true); if (plan) app.store.set('lastPlan', { id: plan.id, step: cur() }); });
+    addEventListener('pagehide', () => { if (plan) flush(true); if (plan) keepLast(cur()); });
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
     if (PlanLink.has(location.hash)) {   // come by a plan link: the maps are read first, so say what's going on
