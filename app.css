@@ -337,12 +337,12 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #brief .cond { color: var(--dim); letter-spacing: .05em; }
 #brief .desc { white-space: pre-wrap; margin: 8px 0 0; }
 #brief ol.obj { list-style: none; margin: 0; padding: 0; }
-#brief ol.obj li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; padding: 3px 4px; cursor: pointer; }
+#brief ol.obj li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; padding: 3px 4px; cursor: pointer; }
 #brief ol.obj li:hover { background: var(--wash-hi); }
 #brief ol.obj li.off { opacity: .5; }
 #brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
-#brief ol.obj i { width: 8px; height: 8px; margin-top: 5px; transform: rotate(45deg); }
-#brief ol.obj b { font-weight: normal; color: var(--ui-hi); }
+#brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); }
+#brief ol.obj b { font-weight: 600; color: var(--ui-hi); }
 #brief ol.obj .st { color: var(--ui-hi); text-align: right; }
 #brief ol.obj small { grid-column: 2 / 4; color: var(--dim); }
 #brief .show { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: var(--dim); }

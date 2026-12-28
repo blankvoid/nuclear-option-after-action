@@ -702,9 +702,9 @@
     return p;
   }
   // The mission's phases (game.js works them out) as the plan's steps: what's new at each, the
-  // aims under way at it (st.aims, for the briefing), and units there from when they arrive
+  // aims under way at it (st.aims, for the briefing), who has the bases (st.holds), and units there from when they arrive
   function phased(p, m) {
-    p.steps = m.phases.map((ph, i) => ({ id: 's' + (i + 1), title: ph.title.slice(0, 48), aims: ph.aims }));
+    p.steps = m.phases.map((ph, i) => ({ id: 's' + (i + 1), title: ph.title.slice(0, 48), aims: ph.aims, holds: ph.holds }));
     const by = new Map();
     m.start.filter((u) => u.at && u.type).forEach((u, i) => { if (u.name) by.set(u.name, p.tokens[i]); });
     const first = new Map();
@@ -720,7 +720,7 @@
     for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.keys; }
     for (const L of Tools.lines()) { delete L.from; delete L.until; }
     Tools.saveLines();
-    delete first.aims; first.title = ''; delete first.phase;
+    delete first.aims; delete first.holds; first.title = ''; delete first.phase;
     plan.steps = [first];
     rebuild(); goStep(0, false);
   }
@@ -729,6 +729,11 @@
     for (let j = i; j >= 0; j--) if (plan.steps[j].aims) return plan.steps[j].aims;
     const s = plan.steps.find((x) => x.aims);
     return s ? s.aims : null;
+  }
+  // Who has the bases at a step, likewise: those not as the mission began (see phases in game.js)
+  function holdsAt(i = cur()) {
+    for (let j = i; j >= 0; j--) if (plan.steps[j].holds) return plan.steps[j].holds;
+    return {};
   }
   // Whose mission it is: the side the player flies (the campaign's), or the one its name
   // says (a co-op's "as PALA"); none for one flown on both sides, or a free flight
@@ -2341,7 +2346,7 @@
     if (plan.still) out.still = true;
     out.steps = plan.steps.map((s) => {
       const t = {};
-      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims']) if (s[k] !== undefined) t[k] = s[k];
+      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims', 'holds']) if (s[k] !== undefined) t[k] = s[k];
       if (t.aims) { if (aims) t.aims = t.aims.filter((id) => !FACTION[aims.get(id)] || aims.get(id) === who); else delete t.aims; }   // (not what the enemy is after)
       return t;
     });
@@ -2518,6 +2523,6 @@
   }
   window.Plan = { show, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
-    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(),
+    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {},
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };
 })();

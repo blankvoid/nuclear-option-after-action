@@ -10,7 +10,7 @@
  * An empty field in T means "same as before". Commas inside values are
  * written \, and a line ending in \ carries on onto the next one.
  *
- * Exposes window.ACMI = { load(bytes) -> Promise<recording>, parse(text), stateAt(obj, t) }.
+ * Exposes window.ACMI = { load(bytes) -> Promise<recording>, parse(text), stateAt(obj, t), sideAt(obj, t) }.
  */
 (function () {
   'use strict';
@@ -172,7 +172,7 @@
           st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], spitch: [], series: {},
           // everything worked out later, here from the start, so all objects keep one
           // shape and the draw loop's reads of them stay quick
-          name: '', side: '', disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
+          name: '', side: '', turns: null, disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
           shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _sx: 0, _sy: 0,
         };
         objects.set(id, o);
@@ -250,6 +250,7 @@
         return;
       }
       const o = obj(id);
+      let sided = false;
       for (let i = 1; i < fields.length; i++) {
         const fv = fields[i];
         const eq = fv.indexOf('=');
@@ -266,7 +267,14 @@
           }
           if (k.charCodeAt(0) === 76 && k.startsWith('LockedTarget') && k !== 'LockedTargetMode') lockOn(o, +k.slice(12) || 0, o.props[k]);
           if (k === 'Type') o.kind = kindOf(o.props.Type);
+          if (k === 'Color' || k === 'Coalition') sided = true;
         }
+      }
+      // An airbase that's taken, or anything else that changes hands: [[when, side], ...]
+      if (sided) {
+        const s = sideOf(o.props);
+        if (o.side && s !== o.side) (o.turns || (o.turns = [[-Infinity, o.side]])).push([t, s]);
+        o.side = s;
       }
     }
     // Everything something is locked on to: LockedTarget, LockedTarget1 and so on. The game
@@ -368,6 +376,14 @@
     if (/orange/.test(s)) return 'orange';
     if (/violet|purple/.test(s)) return 'violet';
     return 'neutral';   // Grey buildings, Yellow flares, #FFFF80 shells
+  }
+
+  // Whose it is at time t (o.side is whose it was last)
+  function sideAt(o, t) {
+    const l = o.turns;
+    if (!l) return o.side;
+    let i = l.length - 1; while (i > 0 && l[i][0] > t) i--;
+    return l[i][1];
   }
 
   function bearing(lon1, lat1, lon2, lat2) {
@@ -480,5 +496,5 @@
     return out;
   }
 
-  window.ACMI = { load, loadStream, parse, stateAt, trail, track, kindOf, valueAt, locksAt, metres };
+  window.ACMI = { load, loadStream, parse, stateAt, sideAt, trail, track, kindOf, valueAt, locksAt, metres };
 })();

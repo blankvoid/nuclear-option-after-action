@@ -192,6 +192,27 @@ test("a mission's phases follow its side's aims, and leave what only the enemy b
   assert.equal(readMission(loop).phases.length, 3);
 });
 
+test('bases change hands at the phase the mission hands them over, or its side takes them', async () => {
+  const M = scripted(), over = (Value) => ({ IsOverride: true, Value }), leave = { IsOverride: false, Value: false };
+  const b = (UniqueName, faction, more) => Object.assign({ UniqueName, DisplayName: UniqueName + ' Airbase', faction, Center: { x: 0, y: 0, z: 0 }, CaptureRange: 900, Capturable: true, Disabled: false }, more);
+  M.airbases = [b('West', 'None'), b('East', 'Primeva', { Disabled: true }), b('Rig', 'Primeva'), b('Never', 'None')];
+  M.outcomes.push({ Type: 'ModifyAirbase', UniqueName: 'give', airbase: 'West', faction: over('Boscali'), disabled: leave, capturable: leave }, { Type: 'ModifyAirbase', UniqueName: 'open', airbase: 'East', faction: over('Primeva'), disabled: over(false), capturable: over(false) },
+    { Type: 'ModifyAirbase', UniqueName: 'unused', airbase: 'Never', faction: over('Primeva'), disabled: leave, capturable: leave }, { Type: 'StartObjective', UniqueName: 'rig', objectivesToStart: ['Take Rig'] });
+  M.objectives[1].Outcomes.push('give', 'rig'); M.objectives[3].Outcomes.push('open');
+  M.objectives.push({ Type: 'CaptureAirbase', UniqueName: 'Take Rig', DisplayName: 'Take Rig', Faction: 'Boscali', Hidden: false, Outcomes: [], targetAirbases: ['Rig'] });
+  const m = readMission(M), last = m.phases[m.phases.length - 1].holds;
+  assert.deepStrictEqual(m.phases[0].holds, {}); assert.deepStrictEqual(m.phases[1].holds.West, { faction: 'Boscali' });
+  assert.deepStrictEqual(last, { West: { faction: 'Boscali' }, East: { off: false, capturable: false }, Rig: { faction: 'Boscali' } });
+  assert.deepStrictEqual(m.bases.map((x) => !!x.off), [false, true, false, false]);
+  // the plan's steps have it, a step added after has the last one's, and a link carries it
+  const w = page(); await wait(5); w.Game.addMission = () => m;
+  await w.Plan.importFile({ name: 'Radar Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.Plan.steps().holds)), {});
+  w.Plan.leave(true); await wait(20);
+  const p = onFile(w, 'Radar Raid'), back = JSON.parse(JSON.stringify(await w.PlanLink.read(new URL(await w.PlanLink.pack(p)).hash)));
+  assert.deepStrictEqual(p.steps.map((s) => s.holds), m.phases.map((x) => x.holds)); assert.deepStrictEqual(back.steps.map((s) => s.holds), p.steps.map((s) => s.holds));
+});
+
 test("a mission's phases become a plan's steps, with units there from when they arrive", async () => {
   const m = readMission(scripted()), w = page(); await wait(5);
   w.Game.addMission = () => m;

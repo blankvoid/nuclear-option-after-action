@@ -107,3 +107,19 @@ test('a boat that goes a second after the wave is still the bomber\'s, a jet is 
   const late = (type) => kill([dropper, bomb, { ...still(2000, arrives(2000) + 1.3), type }], 'a1', 200, wave).weapon;
   assert.strictEqual(late('boat').id, 'nuclearBomb1'); assert.strictEqual(late('jet'), null);
 });
+
+test('what changes hands has the side it was on at the time', () => {
+  const rec = w.ACMI.parse('FileType=text/acmi/tacview\nFileVersion=2.2\n#0\n' +
+    'b1,T=0|0|0,Type=Ground+Static+Building,Name=Helipad,Color=Grey\nb2,T=1|0|0,Type=Ground+Static+Building,Name=Helipad,Color=Orange,Coalition=PALA\n' +
+    '#50\nb1,Color=Violet\n#80\nb1,Color=Orange\nb2,Color=Orange\n#100\n');
+  const [a, b] = rec.objects, at = (t) => w.ACMI.sideAt(a, t);
+  assert.deepStrictEqual([0, 49, 50, 79, 80, 100].map(at), ['neutral', 'neutral', 'violet', 'violet', a.side, a.side]);
+  assert.strictEqual(b.turns, null); assert.strictEqual(w.ACMI.sideAt(b, 10), b.side);   // (said again, but not changed)
+});
+
+test('outside a plan, what the map shows goes by its own settings', () => {   // (it was off in every replay: no objectives, rings or radar)
+  const t = src('tools.js'), i = t.indexOf('  function at(k, d) {'), line = t.slice(i, t.indexOf('\n', i));
+  const at = (step) => vm.runInNewContext('const stepNow = () => step;' + line + '; at', { step });
+  assert.strictEqual(at(null)('radar', true), true); assert.strictEqual(at(null)('radar', false), false);
+  assert.strictEqual(at({ flag: () => undefined })('radar', true), true); assert.strictEqual(at({ flag: () => false })('radar', true), false);
+});

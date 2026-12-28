@@ -362,7 +362,8 @@
         return { cat: k, name: u.UniqueName || '', type: u.type || '', faction: u.faction || '', at: at(u.globalPosition),
           alt: Math.round(+u.globalPosition.y || 0), hdg: Math.round((Math.atan2(fx, fz) * 180 / Math.PI + 360) % 360), player: !!u.playerControlled };
       })),
-      bases: arr(M.airbases).filter((b) => b && b.Center && !b.Disabled).map((b) => ({ id: b.UniqueName, name: b.DisplayName || b.UniqueName, faction: b.faction || '', at: at(b.Center), r: b.CaptureRange || 0, capturable: !!b.Capturable })),
+      // (off: not in use until something in the mission opens it)
+      bases: arr(M.airbases).filter((b) => b && b.Center).map((b) => Object.assign({ id: b.UniqueName, name: b.DisplayName || b.UniqueName, faction: b.faction || '', at: at(b.Center), r: b.CaptureRange || 0, capturable: !!b.Capturable }, b.Disabled ? { off: true } : null)),
       objectives: [], messages: [], routes: [],
       // whose mission it is, where only one side can be joined
       side: (() => { const f = arr(M.factions), open = f.filter((x) => !x.preventJoin); return f.length > 1 && open.length === 1 ? open[0].factionName : ''; })(),
@@ -412,7 +413,9 @@
   // A mission is a chain: an objective met (or a timer run out) starts others, and brings
   // units on or takes them off. This plays the chain through as its side would have it,
   // each aim met in turn and none of the enemy's, and gives what's new at each stage:
-  // [{ title, aims: ids under way, on: units that arrive, off: units gone, maybe }].
+  // [{ title, aims: ids under way, on: units that arrive, off: units gone, maybe, holds }].
+  // holds: the bases not as they began, by id ({ faction, off, capturable }: what's changed),
+  // as the mission hands them over or its side takes them.
   // How long an aim takes isn't in the file, so AIM stands for it against the timers.
   // Units that only come if things go otherwise make a last one (maybe: true).
   const AIM = 480, SAME = 90;   // seconds: an aim met; and what's this close together is one phase
@@ -421,7 +424,8 @@
     const arr = (v) => (Array.isArray(v) ? v : []), said = (o) => arr(o.Data).filter((d) => d && d.StringValue).map((d) => d.StringValue);
     const list = (v) => arr(Array.isArray(M[v]) ? M[v] : M.objectives && M.objectives[v === 'objectives' ? 'Objectives' : 'Outcomes']).filter(Boolean);
     const objs = new Map(list('objectives').map((o) => { const x = older(o); return [x.UniqueName, x]; }));
-    const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || said(o), complete: /complete/i.test(o.options || '') }]));
+    const over = (v) => (v && v.IsOverride ? v.Value : undefined);   // (a setting an outcome may leave alone)
+    const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || said(o), complete: /complete/i.test(o.options || ''), airbase: o.airbase, set: { faction: over(o.faction), off: over(o.disabled), capturable: over(o.capturable) } }]));
     const units = new Map(m.start.map((u) => [u.name, u]));
     const does = (o) => arr(o.Outcomes).map((n) => outs.get(n)).filter(Boolean);
     const away = new Set();   // units not on the map yet
@@ -436,6 +440,19 @@
     // its targets are there to be met, and aren't our own (losing those isn't the aim)
     const ready = (o) => { const t = arr(o.targetUnits).filter((n) => units.has(n)); return !t.some((n) => away.has(n)) && !(side && t.length && t.every((n) => units.get(n).faction === side)); };
     let clock = 0, fresh = { aims: [], on: [], off: [], by: '' };
+    // a base handed over, opened or closed; what's not said, or is as it was, isn't a change
+    const holds = {};
+    let handed = [];   // bases with a new owner since the last phase
+    const hand = (id, set) => {
+      const b = m.bases.find((x) => x.id === id || x.name === id);
+      if (!b) return;
+      const was = Object.assign({ off: false }, b, holds[b.id]), now = {};
+      for (const k of ['faction', 'off', 'capturable']) if (set[k] !== undefined && set[k] !== was[k]) now[k] = set[k];
+      if (!Object.keys(now).length) return;
+      holds[b.id] = Object.assign({}, holds[b.id], now);
+      const is = Object.assign({}, was, now);
+      if (!is.off && (now.faction !== undefined || now.off === false)) handed.push(b.name);
+    };
     const begin = (id) => {
       const o = objs.get(id);
       if (!o || run.has(id) || done.has(id)) return;
@@ -448,6 +465,7 @@
       for (const x of does(o)) {
         if (x.type === 'SpawnUnit') { for (const n of x.who) if (away.delete(n)) { fresh.on.push(n); if (o.Type === 'WaitSeconds') fresh.by = fresh.by || o.DisplayName || ''; } }
         else if (x.type === 'RemoveUnit') { for (const n of x.who) if (units.has(n) && !away.has(n)) fresh.off.push(n); }
+        else if (x.type === 'ModifyAirbase') hand(x.airbase, x.set);
         else if (x.type === 'StartObjective') x.who.forEach(begin);
         else if (x.type === 'StopOrCompleteObjective') for (const n of x.who) if (run.has(n)) { if (x.complete) finish(n); else run.delete(n); }
       }
@@ -465,7 +483,7 @@
     const titleOf = (f) => {
       const a = [...new Set(f.aims.map(name))].filter(Boolean);
       if (a.length) return a[0] + (a.length > 1 ? ' +' + (a.length - 1) : '');
-      if (!f.on.length) return '';
+      if (!f.on.length) return f.handed && f.handed.length ? f.handed[0] + ' changes hands' : '';
       // (names are often the editor's shorthand, "TaraSpawnDelay": not for reading)
       const code = (v) => !v || /[a-z][A-Z]|_|^[a-z]/.test(v);
       const by = f.by.replace(/\b(spawn(ed|s)?|message|trigger|timer)\b:?/gi, '').replace(/^[\s:]+|[\s:]+$/g, '');
@@ -477,13 +495,15 @@
     let last = 0, cut = true;
     // what's new, as a phase of its own or part of the one just begun
     const note = () => {
-      const news = fresh.on.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
+      const news = fresh.on.length || handed.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
       if (out.length && fresh.aims.length && !news) out[out.length - 1].aims.push(...fresh.aims.map((o) => o.UniqueName).filter((n) => !out[out.length - 1].aims.includes(n)));
       for (const o of fresh.aims) told.add(name(o).toLowerCase());
       if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], by: '' }, aims: [] });
       else if (!news) { fresh.aims = []; return; }   // (units gone wait for the next)
       const p = out[out.length - 1], f = p.fresh;
       f.aims.push(...fresh.aims); f.on.push(...fresh.on); f.off.push(...fresh.off); f.by = f.by || fresh.by;
+      f.handed = (f.handed || []).concat(handed); handed = [];
+      p.holds = JSON.parse(JSON.stringify(holds));
       p.aims = [...run.keys()].filter((id) => !QUIET.has(objs.get(id).Type));
       fresh = { aims: [], on: [], off: [], by: '' }; last = clock; cut = false;
     };
@@ -505,15 +525,17 @@
         clock = met = Math.max(clock, at); cut = true;
         // what it was to destroy is gone (where it's all of them, and the plan is for one side)
         if (side && ours(aim) && aim.Type === 'DestroyUnits') { const t = arr(aim.targetUnits); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') fresh.off.push(...t.filter((n) => units.has(n) && units.get(n).faction !== side)); }
-        const over = ends(aim);
+        // ...or to take is ours, likewise
+        if (side && ours(aim) && aim.Type === 'CaptureAirbase') { const t = arr(aim.targetAirbases); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') for (const n of t) hand(n, { faction: side }); }
+        const last = ends(aim);
         finish(aim.UniqueName);
-        if (over) break;
+        if (last) break;
       }
       note();
     }
-    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off }));
+    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off, holds: p.holds }));
     const missed = [...objs.values()].filter((o) => ours(o) && !begun.has(o.UniqueName)).map((o) => o.UniqueName);
-    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true });
+    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true, holds: phs.length ? phs[phs.length - 1].holds : {} });
     return phs;
   }
 

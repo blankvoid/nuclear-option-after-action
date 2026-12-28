@@ -709,7 +709,7 @@
     if (!rec) { bloom(); return; }   // (so no glow is left behind)
     const t = state.t, bearing = map.getBearing(), pitch = map.getPitch() * Math.PI / 180;
     if (look.play && Carcosa.dress(look, Carcosa.depth(rec, t), Carcosa.fall(rec, t), Carcosa.gone(rec, t), !!(rec && rec.isPlan))) { styleScreen(); groundSig = ''; }   // (its paper changes as the recording plays)
-    sizeUp();
+    sizeUp(); sidesAt(rec, t);
     const placed = [], zoom = map.getZoom() - Math.log2(big), type = typeSize(look.label);
     // Everything goes through one 3D projection. On the raised wireframe, heights are
     // above the sea, like the ground's; on a flat picture or grid, above the ground.
@@ -1687,8 +1687,16 @@
     const friendly = rec.player ? rec.player.side : rec.forSide || null;
     rec.friendly = friendly;
     for (const o of rec.objects) {
-      o.disp = !friendly || o.side === 'neutral' || o.side === 'green' ? o.side : (o.side === friendly ? 'blue' : 'red');
+      o.disp = dispFor(o.side, friendly);
     }
+    rec.turned = rec.objects.filter((o) => o.turns);
+  }
+  const dispFor = (side, friendly) => (!friendly || side === 'neutral' || side === 'green' ? side : side === friendly ? 'blue' : 'red');
+  // What changes hands (an airbase, mostly) is its owner's of the moment
+  function sidesAt(rec, t) {
+    if (!rec.turned || rec.sidesT === t) return;
+    rec.sidesT = t;
+    for (const o of rec.turned) { const s = ACMI.sideAt(o, t); if (s !== o.side) { o.side = s; o.disp = dispFor(s, rec.friendly); } }
   }
 
   // The emblem of the side the replay is seen from, by the title: a player's recording,

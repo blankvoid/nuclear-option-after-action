@@ -201,7 +201,9 @@
     briefFor = mine;
     const rank = (o) => (o.hidden ? 4 : 0) + (o.faction === mine ? 0 : o.faction ? 2 : 1);
     objectives.sort((a, b) => rank(a) - rank(b));
-    bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, faction: b.faction, name: b.name, capturable: b.capturable }));
+    bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, id: b.id, faction: b.faction, name: b.name, capturable: b.capturable, off: !!b.off }));
+    // (a base's ring is its owner's colour: whoever has what changes hands inside it)
+    for (const b of bases) b.held = (rec.turned || []).find((o) => metres([o.slon[0], o.slat[0]], [b.lon, b.lat]) < b.r) || null;
     routes = mission.routes.map((r) => ({ faction: r.faction, type: r.type, kind: r.kind, pts: r.pts.map((p) => [p[0] / DEG, p[1] / DEG]) }));
   }
   // In a plan made of a mission's phases, each step has the aims under way at it: whether
@@ -243,6 +245,8 @@
   function factionColour(f) {
     return app.colorOf(dispOf(sideOfFaction(f)), true);   // the side's full colour: the mission's marks are few and should read
   }
+  // its number, in the briefing and on the map: the same at every step
+  const numberOf = (ob) => objectives.indexOf(ob) + 1;
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
     const when = whenOf(ob);
@@ -279,7 +283,7 @@
       '<div class="cond">' + bits.join(' · ') + '</div>' +
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
-      (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '"></i><b>' +
+      (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' +
         esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
         '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
@@ -354,7 +358,7 @@
   }
   function stamp(L) { const s = stepNow(); if (s && s.cur > 0) L.from = s.ids[s.cur]; return L; }
   // a setting, as the step on screen has it (outside a plan, or not set at any step: d)
-  function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v === undefined ? d : v; }
+  function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v == null ? d : v; }
   function stepChanged() { if (!$('brief').hidden) renderBrief(); mark(); }
 
   function pick(v) {
@@ -777,6 +781,7 @@
   function draw(env, under) {
     if (!rec) return;
     if (under) { drawMission(env); return; }
+    drawPlates(env);
     drawRanges(env);
     drawZones(env);
     drawLines(env);
@@ -850,40 +855,104 @@
     }
     if (at('bases', show.bases)) {
       ctx.setLineDash([8, 5]); ctx.lineWidth = 2;
-      for (const b of bases) {
-        ctx.strokeStyle = factionColour(b.faction); ctx.globalAlpha = b.capturable ? 0.75 : 0.4;
+      for (const base of bases) {
+        const b = baseNow(base);
+        if (b.off && !b.held) continue;
+        ctx.strokeStyle = b.held ? app.colorOf(b.held.disp || b.held.side, true) : factionColour(b.faction); ctx.globalAlpha = b.capturable ? 0.75 : 0.4;
         ring(env, b.lon, b.lat, b.r); ctx.stroke();
       }
       ctx.setLineDash([]);
     }
-    if (at('objectives', show.objectives)) {
-      const zoom = env.map.getZoom();
-      for (const ob of objectives) {
-        if ((ob.hidden || enemyOf(ob)) && !show.hidden) continue;
-        const col = factionColour(ob.faction);
-        let first = null;
-        const spots = ob.spots.filter((s) => underWay(s));
-        for (const s of spots) {
-          const st = s.o ? ACMI.stateAt(s.o, t) : null;
-          const gone = s.o && s.o.destroyedAt !== null && s.o.destroyedAt <= t;
-          const lon = st ? st.lon : s.lon, lat = st ? st.lat : s.lat;
-          const z = st && env.flying(s.o) ? env.unitZ(s.o, st) : gz(env, lon, lat);
-          const p = P(lon, lat, z);
-          if (!p[2]) continue;
-          if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.3; ctx.setLineDash([3, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
-          // a diamond bracket about the target, faint once it's gone
-          ctx.strokeStyle = col; ctx.globalAlpha = gone ? 0.3 : 0.95; ctx.lineWidth = 1.5;
-          const d = s.base ? 11 : 9;
-          ctx.beginPath(); ctx.moveTo(p[0], p[1] - d); ctx.lineTo(p[0] + d, p[1]); ctx.lineTo(p[0], p[1] + d); ctx.lineTo(p[0] - d, p[1]); ctx.closePath(); ctx.stroke();
-          if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
-          if (!first) first = p;
-        }
-        ctx.globalAlpha = 1;
-        if (first && spots.length <= 4 && zoom >= 9.5 && ob.name) {
-          label(env, say(ob), first[0], first[1] - 15, col);
-        }
-      }
+    plates = [];
+    if (at('bases', show.bases)) for (const b of bases) drawHandover(env, b);
+    if (at('objectives', show.objectives)) for (const ob of objectives) if (!(ob.hidden || enemyOf(ob)) || show.hidden) drawTargets(env, ob);
+    ctx.restore();
+  }
+
+  // A base as the plan's step has it: the mission may hand it over, open it or close it
+  const baseNow = (b, k = 'holds') => { const s = stepNow(), h = s && s[k] && s[k][b.id]; return h ? Object.assign({}, b, h) : b; };
+  // One that's just changed hands says so, at the step it does
+  function drawHandover(env, base) {
+    const b = baseNow(base), was = baseNow(base, 'held');
+    if (b.off || (b.faction === was.faction && !was.off)) return;
+    const side = FACTION_SIDE[b.faction], p = env.P(b.lon, b.lat, gz(env, b.lon, b.lat));
+    if (!p[2] || p[0] < 0 || p[1] < 0 || p[0] > innerWidth || p[1] > innerHeight) return;
+    plates.push({ n: '→', text: (b.name + (b.faction === was.faction ? ' · OPENS' : side ? ' · TO ' + (Emblems.short(Emblems.ofSide(side)) || b.faction) : ' · NOBODY\'S')).toUpperCase(), count: '', col: factionColour(b.faction), x: p[0], y: p[1] - 4 * env.big, met: false, others: [] });
+  }
+  // whose a base is now: whoever has what changes hands in it, else whose the mission made it
+  function ownerOf(s) { const b = bases.find((x) => x.name === s.base); return b ? (b.held ? b.held.side : sideOfFaction(b.faction)) : ''; }
+  // An objective: a bracket round each target, under the units, and (over them, once they're
+  // drawn) a plate with its number and what to do. Targets that crowd share one bracket, and
+  // those far from the plate have the number by them
+  let plates = [];
+  function drawTargets(env, ob) {
+    const { ctx, P, t, big } = env, col = factionColour(ob.faction), d = 13 * big, seen = [];
+    let units = 0, lost = 0;
+    const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';
+    const spots = ob.spots.filter((s) => underWay(s));
+    for (const s of spots) {
+      const st = s.o ? ACMI.stateAt(s.o, t) : null;
+      const gone = s.o ? s.o.destroyedAt !== null && s.o.destroyedAt <= t : !!mine && !!s.base && ownerOf(s) === mine;   // (lost, or a base that's taken)
+      if (s.o || mine) { units++; if (gone) lost++; }
+      const lon = st ? st.lon : s.lon, lat = st ? st.lat : s.lat;
+      const p = P(lon, lat, st && env.flying(s.o) ? env.unitZ(s.o, st) : gz(env, lon, lat));
+      if (!p[2]) continue;
+      if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.8 * big; ctx.setLineDash([6, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
+      if (p[0] < -d || p[1] < -d || p[0] > innerWidth + d || p[1] > innerHeight + d) continue;
+      seen.push({ x: p[0], y: p[1], p, gone });
     }
+    seen.sort((a, b) => a.gone - b.gone);   // (those still there first)
+    const marks = [];
+    for (const q of seen) if (!marks.some((m) => Math.abs(m.x - q.x) < d && Math.abs(m.y - q.y) < d)) marks.push(q);
+    ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+    for (const { x, y, p, gone } of marks) {   // the corners of a diamond, on a dark edge
+      const k = d * 0.42;
+      ctx.beginPath();
+      for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const ex = x + u * d, ey = y + v * d;
+        ctx.moveTo(ex + (u ? -u * k : -k), ey + (v ? -v * k : -k)); ctx.lineTo(ex, ey); ctx.lineTo(ex + (u ? -u * k : k), ey + (v ? -v * k : k));
+      }
+      ctx.globalAlpha = gone ? 0.25 : 0.8; ctx.strokeStyle = env.look.ui.bg; ctx.lineWidth = 5.5 * big; ctx.stroke();
+      ctx.globalAlpha = gone ? 0.4 : 1; ctx.strokeStyle = col; ctx.lineWidth = 2.5 * big; ctx.stroke();
+      if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
+    }
+    ctx.globalAlpha = 1;
+    if (!marks.length) return;
+    // the plate goes by the target nearest the middle of those left, the rest have numbers
+    const left = marks.filter((m) => !m.gone), of = left.length ? left : marks;
+    const mx = of.reduce((n, m) => n + m.x, 0) / of.length, my = of.reduce((n, m) => n + m.y, 0) / of.length;
+    const main = of.reduce((a, m) => (Math.hypot(m.x - mx, m.y - my) < Math.hypot(a.x - mx, a.y - my) ? m : a));
+    const by = [main], far = 90 * big;
+    for (const m of of) if (by.every((o) => Math.hypot(o.x - m.x, o.y - m.y) > far)) by.push(m);
+    const counted = (ob.type === 'DestroyUnits' || mine) && units && replay;
+    plates.push({ n: String(numberOf(ob)), text: say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]) });
+  }
+  // Each is moved up clear of the ones before it, with a line down to its target; where
+  // there's no room for the words, it's the number alone, as it is from far out
+  function drawPlates(env) {
+    if (!plates.length) return;
+    const { ctx, big } = env, high = 18 * big, pad = 6 * big, near = env.map.getZoom() >= 8.5, put = [];
+    ctx.save();
+    ctx.font = env.type || env.look.label; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const clash = (x, y, w) => put.some((r) => x < r.x + r.w + 3 && r.x < x + w + 3 && Math.abs(r.y - y) < high + 3);
+    const plate = (q, x0, y0, words, tries) => {
+      const nw = Math.max(high, ctx.measureText(q.n).width + pad * 1.6), text = words ? q.text + (q.count ? '  ' + q.count : '') : '', w = nw + (text ? ctx.measureText(text).width + pad * 2 : 0);
+      const x = x0 - w / 2;
+      let y = y0 - high - 6 * big, n = 0;
+      while (n < tries && clash(x, y, w)) { y -= high + 4; n++; }
+      if (clash(x, y, w)) return false;
+      put.push({ x, y, w });
+      const alpha = q.met ? 0.5 : 1, bg = env.look.ui.bg;
+      ctx.globalAlpha = alpha; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
+      ctx.beginPath(); ctx.moveTo(x0, y + high); ctx.lineTo(x0, y0); ctx.stroke();
+      ctx.fillStyle = bg; ctx.fillRect(x - 2, y - 2, w + 4, high + 4);
+      ctx.fillStyle = q.col; ctx.fillRect(x, y, nw, high); ctx.strokeRect(x, y, w, high);
+      ctx.fillStyle = bg; ctx.textAlign = 'center'; ctx.fillText(q.n, x + nw / 2, y + high / 2 + 1);
+      if (text) { ctx.fillStyle = q.col; ctx.textAlign = 'left'; ctx.fillText(text, x + nw + pad, y + high / 2 + 1); }
+      return true;
+    };
+    for (const q of plates) if (!(near && plate(q, q.x, q.y, true, 5))) plate(q, q.x, q.y, false, 3);
+    for (const q of plates) for (const [x, y] of q.others) plate(q, x, y, false, 0);
     ctx.restore();
   }
 

@@ -30,6 +30,7 @@
   // steps of about a metre, so most numbers are small, and small ones take one byte.
   // Steps and units go by their order: their ids aren't in it.
   // Change the order and NOW has to change too, or links people already have go wrong.
+  // Something new can go after the end: links from before it stop short of it, and pages from before it don't look.
   const NOW = '2.', FINE = 1e5, SIDES = ['Grey', 'Violet', 'Orange'], CATS = ['aircraft', 'vehicle', 'ship'], COLS = ['violet', 'orange'], KINDS = ['axis', 'zone'];
   function writer() {
     const nums = [], words = []; let x = 0, y = 0;
@@ -44,7 +45,7 @@
   function reader(nums, words) {
     let i = 0, j = 0, x = 0, y = 0;
     const num = () => { let v = 0, k = 1, b; do { if (i >= nums.length) throw new Error('cut short'); b = nums[i++]; v += (b & 127) * k; k *= 128; } while (b > 127); return v % 2 ? -(v + 1) / 2 : v / 2; };
-    return { num, lon: () => (x += num()) / FINE, lat: () => (y += num()) / FINE, from: (a, b) => { x = Math.round(a * FINE); y = Math.round(b * FINE); },
+    return { num, more: () => i < nums.length, lon: () => (x += num()) / FINE, lat: () => (y += num()) / FINE, from: (a, b) => { x = Math.round(a * FINE); y = Math.round(b * FINE); },
       word: () => { if (j >= words.length) throw new Error('cut short'); return words[j++]; }, times: (n, f) => { const l = []; for (let k = 0; k < n; k++) l.push(f(k)); return l; } };
   }
   function write(p) {   // (p has been through clean)
@@ -81,6 +82,11 @@
       num(L.pts.length); for (const q of L.pts) { lon(q[0]); lat(q[1]); }
       num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
     }
+    // (since 28 December 2026: who has the bases at each step, where a mission hands any over)
+    if (p.steps.some((s) => s.holds)) for (const s of p.steps) {
+      const held = Object.entries(s.holds || {}); num(s.holds ? held.length + 1 : 0);
+      for (const [b, h] of held) { word(b); num(h.faction === undefined ? 0 : 1); if (h.faction !== undefined) word(h.faction); for (const k of ['off', 'capturable']) num(h[k] === undefined ? 0 : h[k] ? 2 : 1); }
+    }
     return w;
   }
   function unwrite(nums, words) {   // (what comes out still goes through clean)
@@ -111,6 +117,10 @@
       if (num()) L.w = L.pts.map(() => num() / 100);
       return L;
     });
+    if (r.more()) for (const s of p.steps) {
+      const n = num(), flag = () => [undefined, false, true][num()];
+      if (n) s.holds = Object.fromEntries(times(n - 1, () => [word(), { faction: num() ? word() : undefined, off: flag(), capturable: flag() }]));
+    }
     return p;
   }
 
@@ -153,6 +163,11 @@
       if (show.length) t.show = Object.fromEntries(show);
       if (Array.isArray(v.c) && v.c.length === 2 && v.c.every(place) && ['z', 'p', 'b', 'w', 'h'].every((k) => num(v[k]))) t.view = { c: v.c, z: v.z, p: v.p, b: v.b, w: v.w, h: v.h };
       if (Array.isArray(s.aims)) t.aims = list(s.aims, 200).map((a) => text(a, 120)).filter(Boolean);
+      if (s.holds) t.holds = Object.fromEntries(Object.entries(obj(s.holds)).slice(0, 200).filter(([b]) => text(b, 120) && b !== '__proto__').map(([b, h]) => {
+        const q = {}; h = obj(h); if (typeof h.faction === 'string') q.faction = text(h.faction, 40);
+        for (const k of ['off', 'capturable']) if (typeof h[k] === 'boolean') q[k] = h[k];
+        return [text(b, 120), q];
+      }));
       return t;
     });
     if (!steps.length) steps.push({ id: 's1', title: '' });
