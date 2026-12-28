@@ -1772,14 +1772,11 @@
     const sides = SIDE_ORDER.filter((s) => units.some((o) => o.side === s));
     if (rec.player) sides.sort((a, b) => (b === rec.player.side) - (a === rec.player.side));   // yours first
     rows = []; groups = [];
-    // a header that folds the whole list away; each side's heading folds that side
+    // a header that folds the whole list away (see FOLDS); each side's heading folds that side
     const top = document.createElement('div'); top.className = 'rtop';
     top.innerHTML = '<span></span><small>R HIDES</small>';
-    top.firstChild.textContent = (rosterFolded ? '▸ ' : '▾ ') + 'UNITS · ' + units.length;
-    top.title = rosterFolded ? 'Show the unit list' : 'Fold the unit list';
-    top.onclick = () => { rosterFolded = !rosterFolded; el.classList.toggle('folded', rosterFolded); top.firstChild.textContent = (rosterFolded ? '▸ ' : '▾ ') + 'UNITS · ' + units.length; top.title = rosterFolded ? 'Show the unit list' : 'Fold the unit list'; };
+    top.firstChild.textContent = 'UNITS · ' + units.length;
     if (units.length) el.appendChild(top);   // an empty list stays hidden (#roster:empty)
-    el.classList.toggle('folded', rosterFolded);
     for (const side of sides) {
       const us = units.filter((o) => o.side === side);
       const pilots = [...new Set(us.filter((o) => o.pilot).map((o) => o.pilot))].sort((a, b) => (b === rec.you) - (a === rec.you) || a.name.localeCompare(b.name));
@@ -1829,7 +1826,7 @@
     markSquad();
   }
   let rows = [], groups = [], rosterKey = '';
-  let rosterFolded = false; const foldedSides = new Set();   // kept across rebuilds (a plan rebuilds on every edit)
+  const foldedSides = new Set();   // kept across rebuilds (a plan rebuilds on every edit)
   const LOST_AFTER = 30;   // seconds an AI loss stays on the list
   function kindWord(o) { return { air: 'AIR', heli: 'HELO', sea: 'SEA', ground: 'GND', other: '' }[o.kind] || ''; }
   // the aircraft a pilot is in at t: the last one they'd spawned in by then
@@ -2606,7 +2603,12 @@
     if (rec.player) sides.sort((a, b) => (b.side === rec.player.side) - (a.side === rec.player.side));
     return { title: String(rec.title || 'REPLAY').toUpperCase().slice(0, 40), map: String((terrainMap && terrainMap.name) || '').toUpperCase(), long: fmtT(rec.end - rec.start), sides: sides.slice(0, 3), alive };
   }
-  function tick(now) {
+  // One that goes wrong is told in the console, once, and the next goes on: the loop stopping
+  // would leave the screen as it was, drawn only when the map moves
+  let wrong = '';
+  function safely(f) { try { return f(); } catch (e) { const s = String((e && e.stack) || e); if (s !== wrong) { wrong = s; console.error('A frame went wrong:', e); } } }
+  function tick(now) { safely(() => beat(now)); requestAnimationFrame(tick); }
+  function beat(now) {
     const before = lastNow, dt = Math.min(1, (now - lastNow) / 1000);   // keeps real time on a slow frame, without leaping after a hidden tab
     lastNow = now;
     const rec = state.rec;
@@ -2655,7 +2657,7 @@
     // the next frame. Either way the drawing waits for MapLibre's (see 'render' below):
     // here, only with the camera where the map last drew it, and the map not drawing (it
     // hasn't since the last frame: a button held still, say)
-    if (camKey() === mapCam && !(map.isMoving() && mapDrewAt >= before) && !still(now)) { drawnAt = now; drawnRec = rec; drawnLift = lift(); drawOverlays(); }
+    if (camKey() === mapCam && !(map.isMoving() && mapDrewAt >= before) && !still(now)) { drawnAt = now; drawnRec = rec; drawnLift = lift(); safely(drawOverlays); }   // (the panels still have their turn)
     filmFrame(now);
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
@@ -2669,7 +2671,6 @@
       const ck = Math.floor(state.t * 4);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
     }
-    requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
 
@@ -2917,6 +2918,24 @@
   // the marks: once they're in, the list, the title and the card show them
   Emblems.load();
   Emblems.ready(() => { markKicker(); if (state.rec) { buildRoster(); headMark(); lastCard = -1; } });
+  // Panels fold down to their heading, at a click on it, and stay so between visits.
+  // (The card's drawn again as it plays, so a press on it is enough: a click may never come)
+  const FOLDS = { roster: '.rtop', squads: '.sqtop', ckey: 'b', card: '.n', brief: 'h2', planpanel: '#pl-fold' };
+  const folded = new Set([].concat(store.get('folded', [])));
+  function fold(id, on) {
+    if (on) folded.add(id); else folded.delete(id);
+    store.set('folded', [...folded]); $(id).classList.toggle('folded', on);
+    if (id === 'planpanel') Plan.folded(on);
+    if (id === 'squads') { squadsKey = ''; updateSquads(); }   // (the unit list has the room it leaves)
+  }
+  function readyFolds() {
+    for (const [id, head] of Object.entries(FOLDS)) {
+      const el = $(id); el.classList.add('folds'); el.classList.toggle('folded', folded.has(id));
+      el.addEventListener(id === 'card' ? 'mousedown' : 'click', (e) => { if (!e.button && e.target.closest(head)) fold(id, !folded.has(id)); });
+      el.addEventListener('mouseover', (e) => { const h = e.target.closest(head); if (h) h.title = folded.has(id) ? 'Show the rest' : 'Fold this away'; });
+    }
+  }
+
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, select, selectBox, toggleGroup, unitAt,
@@ -2985,6 +3004,7 @@
   $('planfrom').onclick = () => { $('picker').hidden = true; Plan.open(); };
   $('recfind').oninput = sift;
   $('recfind').onkeydown = (e) => { if (e.key === 'Escape') $('picker').hidden = true; };
+  readyFolds();
   $('tourbtn').onclick = () => Tour.start();
   // the demo: a made-up fight (tools/make_demo.py), so there's something to look at
   $('demobtn').onclick = async () => {

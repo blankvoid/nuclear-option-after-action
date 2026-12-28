@@ -964,7 +964,7 @@
     const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
     // two boxes: the plan's (its name, steps and phases), and under it the unit's
     el.innerHTML = '<div class="panel box" id="pl-plan">' +
-      '<div class="row"><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
+      '<div class="row"><button id="pl-fold" aria-label="Fold the plan\'s panel, or show it all"></button><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
       '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
       '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
@@ -1051,6 +1051,8 @@
     lastSel = undefined; lastStep = -1; sync(); mark(); markUndo();
   }
   function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) ? o.planTok : null; }
+  // The panel folded to one line, or shown again (app.js): placing goes with + PLACE
+  function folded(on) { if (on && placing) { placing = false; mark(); } $('pl-fold').blur(); }
   // the picked unit, or a picked group's: [] with nothing picked
   function pickedAll() {
     const tk = picked();
@@ -2551,7 +2553,7 @@
     document.body.appendChild(keys);
     listen();
   }
-  window.Plan = { show, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

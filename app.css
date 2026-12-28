@@ -88,8 +88,16 @@ body.bare #gridref { display: none; }
 #roster .rtop { display: flex; justify-content: space-between; padding: 4px 12px; cursor: pointer; font: 600 12px var(--head); letter-spacing: .16em; color: var(--ui-hi); }
 #roster .rtop small { font: 10px var(--font); letter-spacing: .1em; color: var(--dim); }
 #roster .rtop:hover { background: var(--wash); }
-#roster.folded { padding-bottom: 4px; }
-#roster.folded > :not(.rtop) { display: none; }
+/* a panel folded down to its heading (app.js, FOLDS) */
+#roster.folded, #squads.folded { padding-bottom: 4px; }
+#roster.folded > :not(.rtop), #squads.folded > :not(.sqtop), #ckey.folded > :not(b), #card.folded > :not(.n), #brief.folded > :not(h2) { display: none; }
+#roster .rtop span::before, #squads .sqtop::before, #ckey b::before, #card .n::before, #brief h2::before, #pl-fold::before { content: '▾ '; }
+.folds.folded :is(.rtop span, .sqtop, .n, h2, #pl-fold)::before, #ckey.folded b::before { content: '▸ '; }
+#squads .sqtop, #ckey b, #card .n, #brief h2 { cursor: pointer; }
+#squads .sqtop:hover { background: var(--wash); }
+#ckey b { pointer-events: auto; }
+#card.folded { min-width: 0; padding-block: 4px; }
+#brief.folded { width: auto; max-width: 380px; padding-block: 6px; } #brief.folded h2 { margin: 0; }
 #roster h3 { cursor: pointer; }
 #roster h3::before { content: '▾ '; }
 #roster h3.shut::before { content: '▸ '; }
@@ -145,7 +153,7 @@ body.bare #gridref { display: none; }
 #card .lives button.lost { text-decoration: line-through; }
 
 #feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
-#ckey:not([hidden]) ~ #feed { bottom: 166px; }   /* (over the heights key, in the flat looks) */
+#ckey:not([hidden]):not(.folded) ~ #feed { bottom: 166px; } #ckey.folded:not([hidden]) ~ #feed { bottom: 102px; }   /* (over the heights key, in the flat looks) */
 #feed li { padding: 2px 8px; margin-top: 3px; background: var(--panel); border-left: 2px solid var(--ui); }
 #feed li.kill { border-color: var(--red); }
 #feed li.ally-kill { border-color: var(--blue); }
@@ -456,6 +464,12 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none; }
 #pl-unit:not(.placing):not(.has1):not(.hasn) .ed, #pl-unit.hasn .solo, #pl-unit:not(.has1):not(.hasn) .one, #pl-unit:not(.hasany) .any { display: none; }
 #planpanel [hidden] { display: none; }
+/* folded: one line, with its name, the steps and PRESENT */
+#planpanel #pl-fold { padding: 4px 6px; border-color: transparent; background: none; }
+#planpanel.folded { min-width: 0; }
+#planpanel.folded #pl-plan { flex-direction: row; align-items: center; }
+#planpanel.folded #pl-plan .row { flex-wrap: nowrap; } #planpanel.folded #pl-plan .row:first-child { flex: 1; min-width: 0; } #planpanel.folded #pl-title { min-width: 60px; }
+#planpanel.folded :is(#pl-unit, .row.xtra, .row.many, .gap, #pl-saved:not(.bad), #pl-for, #pl-more, #pl-exit, #pl-addstep, #pl-delstep, #pl-undo, #pl-redo) { display: none; }
 #planpanel #pl-guide b { font: 600 13px var(--head); letter-spacing: .12em; color: var(--ui-hi); }
 #planpanel #pl-guide { position: fixed; left: 76px; bottom: 84px; width: 270px; box-sizing: border-box; }
 body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
