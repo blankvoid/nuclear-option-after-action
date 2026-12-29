@@ -190,6 +190,21 @@ Looks.add('pala', {
       text(g, 'KRAMENKA TACTICAL SUITE 4', w - 24 * s, y + h / 2 + 14 * s, { font: '600 ' + 11 * s + 'px ' + ui.head, col: ui.ui, align: 'right', space: 2, a: 0.7 * a * b });
     },
   }),
+  ending: ({ seg, out, rgba, W, H, line, emblem, ENDED }) => ({
+    // PALA: Kramenka's two wedges, the height of the screen, and what the briefing cost
+    pala(g, t, P) {
+      const w = W(), h = H(), { s, ui } = P, a = P.a, k = out(seg(t, 0, 0.7)), hot = '#ff8a1e', cut = 150 * s, on = Math.max(150 * s, w * 0.24), side = (x0, x1) => { g.beginPath(); g.moveTo(x0 + cut / 2, 0); g.lineTo(x1 + cut / 2, 0); g.lineTo(x1 - cut / 2, h); g.lineTo(x0 - cut / 2, h); g.closePath(); };
+      g.fillStyle = rgba('#0c0804', 0.97 * a * seg(t, 0.4, 0.7)); g.fillRect(0, 0, w, h);
+      side(w - (w - on - 14 * s) * k, w + cut); const d = g.createLinearGradient(0, 0, w, h); d.addColorStop(0, rgba('#2a1a0c', 0.97 * a)); d.addColorStop(1, rgba('#0c0804', 0.97 * a)); g.fillStyle = d; g.fill();
+      side(-cut, on * k); const o = g.createLinearGradient(0, 0, 0, h); o.addColorStop(0, rgba('#ffa64a', a)); o.addColorStop(0.5, rgba(hot, a)); o.addColorStop(1, rgba('#c45c06', a)); g.fillStyle = o; g.fill();
+      emblem(g, 'kramenka', on * 0.46, h * 0.42, Math.min(130 * s, on * 0.6), '#1a0f04', 1, a * seg(t, 0.4, 0.8));
+      const x = on + 100 * s, room = w - x - 40 * s, tx = (v, y, from, px, col, wt = 600, space = 2) => { const b = out(seg(t, from, from + 0.45)); line(g, v, x + 40 * s * (1 - b), y, { px: px * s, w: wt, face: ui.head, col, a: a * b, space: space * s, room }); };
+      const top = h * 0.42 - (P.phases.length * 17 + 30) * s;
+      tx(ENDED, top, 0.4, 62, '#ffffff', 700, 4); tx(P.title + (P.map ? '  \u00b7  ' + P.map : ''), top + 46 * s, 0.55, 20, hot, 600, 3);
+      P.phases.forEach((p, i) => { const y = top + (96 + i * 34) * s, b = a * out(seg(t, 0.8 + i * 0.12, 1.2 + i * 0.12)); g.fillStyle = rgba(hot, b); g.beginPath(); g.moveTo(x + 4 * s, y - 9 * s); g.lineTo(x + 14 * s, y - 9 * s); g.lineTo(x + 9 * s, y + 9 * s); g.lineTo(x - s, y + 9 * s); g.closePath(); g.fill(); line(g, p + (P.more && i === P.phases.length - 1 ? '  +' + P.more : ''), x + 28 * s, y, { px: 21 * s, face: ui.head, col: ui.ui, a: b, space: 2 * s, room: room - 28 * s }); });
+      tx('THANK YOU FOR BRIEFING WITH KRAMENKA.', h - Math.max(96 * s, 98), 2.2, 18, hot, 700, 1); tx('THIS PRESENTATION USED ' + P.steps + ' OF YOUR 500 LICENSED STEPS.', h - Math.max(70 * s, 74), 2.4, 13, ui.ui);
+    },
+  }),
   closing: ({ O, seg, out, rgba, W, H, text, emblem, head, size, LOST }) => ({
     // PALA's report is Kramenka's, and it has something to sell
     pala: {

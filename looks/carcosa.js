@@ -1098,6 +1098,23 @@ Looks.add('carcosa', {
       words(g, P, W() / 2, { space: 3, small: ui.ui, room: w - 80 * s, a: out(seg(t, 0.2, 0.9)), say: (n) => 'ACT ' + (ACTS[n - 1] || n) });
     },
   }),
+  ending: ({ seg, out, rgba, W, H, line, ENDED }) => ({
+    // CARCOSA: the curtain comes down, and the bill is posted on it
+    carcosa(g, t, P) {
+      const w = W(), h = H(), { s, ui } = P, F = ui.head, ink = '#1a1208', ACTS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], n = P.phases.length;
+      g.globalAlpha = P.a; g.fillStyle = rgba(ink, 0.75 * P.a * seg(t, 0.2, 1.4)); g.fillRect(0, 0, w, h);
+      if (P.a < 1) { g.translate(0, -(1 - P.a) * h); g.globalAlpha = 1; }   // (and goes up again)
+      const pose = (inner) => { const e = seg(t, inner ? 0.35 : 0, inner ? 1.7 : 1.35), on = 1 - (1 - e) ** 3, sway = 0.012 * Math.sin(t * 5) * Math.exp(-t * 0.9); return { turn: (inner ? 0.24 : 0.15) * (1 - on) + (t < 5.5 ? sway : 0), out: (1 - on) * w * 0.62 }; };
+      Carcosa.drapes(g, w, h, pose);
+      const k = out(seg(t, 1.6, 2.2)); if (k <= 0) return '#f1ebd6';
+      const bw = Math.min(w * 0.88, 640 * s), bh = (270 + n * 32) * s, x = w / 2; g.translate(x, h * 0.46 - 50 * s * (1 - k)); g.rotate(-0.008 - 0.03 * (1 - k)); g.globalAlpha = k;
+      g.fillStyle = 'rgba(26, 18, 8, .45)'; g.fillRect(-bw / 2 + 7, -bh / 2 + 9, bw, bh); g.fillStyle = '#f1ebd6'; g.fillRect(-bw / 2, -bh / 2, bw, bh); g.strokeStyle = ink; for (const [d, l] of [[9, 3], [16, 1]]) { g.lineWidth = l * s; g.strokeRect(-bw / 2 + d * s, -bh / 2 + d * s, bw - 2 * d * s, bh - 2 * d * s); }
+      const put = (v, y, px, wt, from, col = ink, space = 1) => line(g, v, 0, -bh / 2 + y * s, { px: px * s, w: wt, face: F, col, align: 'center', a: k * seg(t, from, from + 0.4), space: space * s, room: bw - 70 * s });
+      put('HERE THE CURTAIN FALLS UPON', 50, 14, 400, 1.9, ui.ui, 3); put(P.title, 78, 22, 700, 2, ink, 2); put(ENDED, 130, 50, 700, 2.1, ink, 3);
+      P.phases.forEach((p, i) => put('ACT ' + ACTS[i] + '   ' + p + (P.more && i === n - 1 ? '  &c.' : ''), 184 + i * 32, 18, 400, 2.4 + i * 0.12, ui.ui, 2)); put('The audience is asked to remain seated.', 270 + n * 32 - 46, 17, 'italic 400', 3.6, '#8a1c14', 0);
+      return '#f1ebd6';
+    },
+  }),
   opening: ({ O, seg, out, inOut, hash, rgba, W, H, full, units }) => {
   const curtain = (g, t) => {   // down until 2.2 seconds, and gone by about 5.2
     // the cords come on from the wings, go taut, and tilt the inner pieces and then the outer

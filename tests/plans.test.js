@@ -46,7 +46,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   vm.createContext(w);
   for (const f of ['store.js', 'replays.js', 'missions.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
-  w.Opening = { on: () => false, start() {}, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
+  w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start() {}, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
   const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
   const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
@@ -447,6 +447,19 @@ test('presenting, a press while units are moving finishes that step, and the nex
   run(3000); assert.strictEqual(at(), 4);
   press({ key: 'ArrowLeft' }); assert.strictEqual(at(), 3);
   press(); run(700); press({ key: 'ArrowLeft' }); assert.strictEqual(at(), 3); run(3000); assert.strictEqual(at(), 3);   // back out of one
+});
+
+test('going on from the last step says the briefing is over, and it stays till it is gone back from or ended', async () => {
+  const w = page(); await wait(5);
+  const press = (key = 'ArrowRight', o) => w.Plan.key(Object.assign({ key, preventDefault() {} }, o)), at = () => w.state.t / 60 + 1, over = () => w.Opening.over;
+  await w.open(plan({ title: 'Raid', steps: [{ id: 's1', title: '', phase: 'In' }, { id: 's2', title: '', phase: 'Out' }] })); await wait(5);
+  w.Plan.toStep(1, false); w.Plan.onward(); assert.equal(over(), null, 'not while planning');
+  w.Plan.present(); w.Plan.toStep(1, false); assert.equal(over(), null);
+  press(); assert.equal(over().title, 'Raid'); assert.deepEqual([...over().phases], ['In', 'Out']); assert.equal(at(), 2);
+  press(); press(' '); press('ArrowRight', { shiftKey: true }); assert.ok(over() && w.Plan.presenting());   // (a click too many)
+  press('ArrowLeft'); assert.equal(over(), null); assert.equal(at(), 2, 'back to the last step, not the one before');
+  press(); press('Home'); assert.equal(over(), null); assert.equal(at(), 1);
+  w.Plan.toStep(1, false); press(); press('Escape'); assert.equal(over(), null); assert.ok(!w.Plan.presenting());
 });
 
 test("a step's caption comes in once, not again on arriving", async () => {

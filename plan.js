@@ -387,7 +387,7 @@
   }
   function navigate(b) {
     b.blur();
-    if (b.id === 'pn-back') goStep(aim() - 1, false);
+    if (b.id === 'pn-back') backward();
     else if (b.id === 'pn-on') onward();
     else if (b.id === 'pn-notes') { notesOff = !notesOff; notes(); }
     else if (b.id === 'pn-full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { b.textContent = 'PRESS F11'; }); }   // (the browser wouldn't: its own key does it)
@@ -530,7 +530,8 @@
   const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth, said, fell) {   // said: its phase's title has been up; fell: what's destroyed on the way has been seen to go
     if (!plan) return;
-    if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(); document.body.classList.remove('titled'); }
+    const over = unfinish();   // (the end's fading: let it)
+    if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(over); document.body.classList.remove('titled'); }
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
@@ -601,8 +602,20 @@
   // On, when presenting. As slides go: a press while the units are still moving takes them
   // quickly to where they were going, so no step is ever passed by, and the next one goes
   // on. Pressed again even as they hurry, it's there at once and on to the next
+  // The last step's been, and the look says so in its own way (opening.js): till it's stepped back from, or ended
+  function finish() {
+    if (back) goBack(500);
+    const phases = plan.steps.filter((st) => st.phase).map((st) => st.phase), map = Game.mapFor && Game.mapFor(plan.map);
+    document.body.classList.add('ended'); $('plkeys').hidden = true;
+    Opening.ending({ title: plan.title, map: map && map.name, steps: plan.steps.length, phases, by: plan.side || '', hint: filming || window.EMBED ? '' : '\u2190 BACK TO THE LAST STEP \u00b7 ESC ENDS' });
+    counter();
+  }
+  function unfinish() { if (!Opening.ended()) return false; document.body.classList.remove('ended'); Opening.untitle(true); counter(); return true; }
+  const backward = () => { if (!unfinish()) goStep(aim() - 1, false); };
   function onward() {
-    if (heading >= 0) { if (hurry()) return; land(); }
+    if (Opening.ended()) return;   // (it's over: BACK, or END)
+    if (heading >= 0) { if (hurry()) return; land(); if (cur() === plan.steps.length - 1) return; }   // (there: the end's another press)
+    if (presenting && cur() === plan.steps.length - 1) { finish(); return; }
     goStep(cur() + 1, true);
   }
   // How long a glide to the next step takes. Planning, a quick one (you're setting it
@@ -2006,6 +2019,7 @@
       goStep(i + 1, true);
       while (presenting && heading >= 0 && !cut()) await wait(50);
     }
+    if (!mine && presenting && !cut()) { finish(); const until = performance.now() + 6500; while (presenting && performance.now() < until && !cut()) await wait(50); }
     present(false);
   }
   let lastEnv = null;   // (how units are drawn: for a paste)
@@ -2261,7 +2275,7 @@
       openUp();
     } else {
       if (Opening.titled() && stepAt(app.state.t) !== heading) heading = -1;   // (left while a title was up)
-      Opening.untitle(); document.body.classList.remove('titled');
+      Opening.untitle(); document.body.classList.remove('titled', 'ended');
       Opening.stop(); app.map.doubleClickZoom.enable();
       $('plkeys').hidden = true; clearTimeout(endTimer);
       if (back) goBack(500); else stopCam();
@@ -2287,10 +2301,11 @@
     const el = $('plcount');
     if (!el) return;
     el.hidden = !presenting;
+    if ($('pn-on')) $('pn-on').disabled = Opening.ended();
     if (!presenting) return;
     const i = cur(), n = plan.steps.length, runs = [];   // (each phase's steps, together)
     plan.steps.forEach((st, j) => { if (st.phase || !j) runs.push([]); runs[runs.length - 1].push(j); });
-    el.innerHTML = '<span>' + (i + 1 === n ? 'END · ' : '') + 'STEP ' + (i + 1) + ' / ' + n + '</span><i>' +
+    el.innerHTML = '<span>' + (i + 1 === n ? 'LAST · ' : '') + 'STEP ' + (i + 1) + ' / ' + n + '</span><i>' +
       runs.map((r) => '<u' + (r.includes(i) ? ' class="on"' : '') + '>' + r.map((j) => '<b class="' + (j < i ? 'done' : j === i ? 'now' : '') + '"></b>').join('') + '</u>').join('') + '</i>';
   }
   function key(e) {
@@ -2302,8 +2317,8 @@
       const k = e.key;
       if (Opening.on() && k !== 'Escape') { if (!/^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k)) { Opening.stop(); e.preventDefault(); } return true; }   // (on to the first step)
       if (k === 'Escape') present(false);
-      else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') { if (e.shiftKey) goStep(aim() + 1, false); else if (!e.repeat) onward(); }   // (held down a moment too long, it's still one press)
-      else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') goStep(aim() - 1, false);
+      else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') { if (e.shiftKey && aim() < plan.steps.length - 1) goStep(aim() + 1, false); else if (!e.repeat) onward(); }   // (held down a moment too long, it's still one press)
+      else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') backward();
       else if (k === 'Home') goStep(0, false);
       else if (k === 'o' || k === 'O') openUp();
       else if (k === 'End') goStep(plan.steps.length - 1, false);
@@ -2802,7 +2817,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

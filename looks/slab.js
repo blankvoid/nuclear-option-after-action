@@ -156,6 +156,25 @@ Looks.add('slab', {
       words(g, P, x + 16 * s * (1 - k), { align: 'left', space: 6, small: '#ff8a3c', room: w - 2 * x, a: k });
     },
   }),
+  ending: ({ seg, out, rgba, W, H, line, label, ENDED }) => ({
+    // SLAB: a block of ground for each phase, each stood up higher than the last, and a flag on the top one
+    slab(g, t, P) {
+      const w = W(), h = H(), { s, ui, look } = P, a = P.a * seg(t, 0, 0.6), names = P.phases.length ? P.phases : ['COMPLETE'], n = names.length, hot = look.selected || ui.hi;
+      g.globalAlpha = a; g.fillStyle = rgba(ui.bg, 0.95); g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+      line(g, ENDED, w / 2, h * 0.16, { px: 66 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.2, 0.7), space: 7 * s, room: w * 0.88 }); line(g, P.title, w / 2, h * 0.16 + 50 * s, { px: 21 * s, face: ui.head, col: ui.ui, align: 'center', a: a * seg(t, 0.5, 1), space: 4 * s, room: w * 0.8 });
+      const step = Math.min(w * 0.92 / n, 210 * s), r = Math.min(step * 0.44, 84 * s), e = r * 0.43, y = h * 0.76 - e, most = h * 0.3, poly = (c, ...q) => { g.fillStyle = c; g.beginPath(); for (const [u, v] of q) g.lineTo(u, v); g.closePath(); g.fill(); };
+      g.globalAlpha = a; names.forEach((p, i) => {
+        const x = w / 2 + (i - (n - 1) / 2) * step, k = out(seg(t, 0.5 + i * 0.2, 1.7 + i * 0.2)), z = y - (10 * s + most * (i + 1) / n * k), top = i === n - 1;
+        const heat = g.createRadialGradient(x, y + e, 0, x, y + e, r * 1.5); heat.addColorStop(0, rgba('#ff7a3c', 0.28 * k)); heat.addColorStop(1, rgba('#ff7a3c', 0)); g.save(); g.translate(0, (y + e) * 0.6); g.scale(1, 0.4); g.fillStyle = heat; g.fillRect(x - r * 2, y + e - r * 2, r * 4, r * 4); g.restore();
+        poly('#14181b', [x - r, z], [x, z + e], [x, y + e], [x - r, y]); poly('#22282c', [x + r, z], [x, z + e], [x, y + e], [x + r, y]);
+        g.strokeStyle = rgba('#b4c4d0', 0.13); g.lineWidth = 1; g.beginPath(); for (let c = y - 14 * s; c > z + 3; c -= 14 * s) { g.moveTo(x - r, c); g.lineTo(x, c + e); g.lineTo(x + r, c); } g.stroke();   // (its contours)
+        poly(top ? rgba(hot, 0.3) : '#2e363b', [x - r, z], [x, z - e], [x + r, z], [x, z + e]); g.strokeStyle = top ? hot : ui.ui; g.lineWidth = 1.5; g.beginPath(); for (const q of [[x - r, z], [x, z - e], [x + r, z], [x, z + e], [x - r, z]]) g.lineTo(...q); g.stroke();
+        if (top) { const f = out(seg(t, 1.6 + i * 0.2, 2.1 + i * 0.2)), m = 70 * s * f; if (f > 0) { g.strokeStyle = ui.hi; g.lineWidth = 2.2 * s; g.beginPath(); g.moveTo(x, z); g.lineTo(x, z - m); g.stroke(); poly(hot, [x, z - m], [x + 44 * s * f, z - m + 12 * s], [x, z - m + 25 * s * f]); } }
+        else line(g, String(i + 1), x, z, { px: r * 0.6, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * k, room: r });
+        label(g, p + (P.more && top ? ' +' + P.more : ''), x, y + e + 26 * s, { px: 18 * s, face: ui.head, col: top ? ui.hi : ui.ui, align: 'center', a: a * k, space: 2 * s, room: step - 10 * s });
+      });
+    },
+  }),
   closing: ({ O, seg, out, over_, rgba, W, H, text, head, size, losses }) => ({
     // each side's losses, stood up out of the ground as a block of it: the higher, the more
     slab: {

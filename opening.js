@@ -22,7 +22,7 @@
  *
  * window.Opening = { init(app), start(info), stop(), on(), live(), waiting(), step(now), ground(g), over(), hides(o), marks(), canvas(),
  *                    arrivals(plan, live, t, now, drawings), arrive(g), reveal(g, drawing, pts), arriving(),
- *                    title(info, then), titled(), hurry(), untitle(), drawTitle() }
+ *                    title(info, then), titled(), hurry(), untitle(), drawTitle(), ending(info), ended() }
  */
 (function () {
   'use strict';
@@ -201,12 +201,48 @@
     T = { P: Object.assign({}, info, { name: up(info.name), was: info.was && { n: info.was.n, name: up(info.was.name) } }), how: calm ? 'plain' : '', t0: performance.now(), then, left: 0 };
     cv.hidden = false;
   }
-  function untitle() { if (!T) return; T = null; if (!S) { cv.hidden = true; cv.width = cv.height = 1; app.redraw(); } }
+  // ---------- the end of a briefing ----------
+  // Going on from the last step says it's over, and stays till it's gone back from or ended.
+  // Each look's own (its ending:, by the look's key): (g, t, P), t in seconds, all there by
+  // SETTLED, with P: { title, map, steps, phases: their names, more: how many didn't fit, by: the
+  // faction it's for, or '', s: its size, a: how strongly it's there, ui, look }. It returns the
+  // colour for the line under it, if that isn't the look's own
+  const SETTLED = 6, ENDED = 'END OF BRIEFING';
+  // a line made smaller until it fits: o as for text(), and { px, w: weight, face, room }
+  function line(g, v, x, y, o) {
+    const font = (px) => (o.w || 600) + ' ' + px + 'px ' + o.face; let px = o.px;
+    g.save(); g.font = font(px); if ('letterSpacing' in g) g.letterSpacing = (o.space || 0) + 'px'; const wide = g.measureText(v).width; g.restore();
+    if (wide > o.room) px *= o.room / wide;
+    return text(g, v, x, y, Object.assign({}, o, { font: font(px), space: (o.space || 0) * px / o.px }));
+  }
+  // one under a mark, on up to three lines, broken between words, before it's made smaller
+  function label(g, v, x, y, o) {
+    g.save(); g.font = (o.w || 600) + ' ' + o.px + 'px ' + o.face; if ('letterSpacing' in g) g.letterSpacing = (o.space || 0) + 'px';
+    const rows = ['']; for (const word of v.split(' ')) { const n = rows.length - 1, to = rows[n] ? rows[n] + ' ' + word : word; if (rows[n] && n < 2 && g.measureText(to).width > o.room) rows.push(word); else rows[n] = to; }
+    g.restore(); rows.forEach((r, i) => line(g, r, x, y + i * o.px * 1.15, o));
+  }
+  const ENDINGS = Looks.drawings('ending', { TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, line, label, emblem, corners, mono, head, ENDED });
+  ENDINGS.plain = (g, t, P) => {
+    const a = P.a * seg(t, 0, 0.5), { s, ui } = P, x = W() / 2, y = H() * 0.45;
+    g.fillStyle = rgba(ui.bg, 0.94 * a); g.fillRect(0, 0, W(), H());
+    line(g, ENDED, x, y, { px: 60 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a, space: 6 * s, room: W() * 0.86 });
+    line(g, P.title, x, y + 52 * s, { px: 22 * s, face: ui.head, col: ui.ui, align: 'center', a, space: 3 * s, room: W() * 0.8 });
+  };
+  function ending(info) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, up = (v) => String(v || '').toUpperCase(), all = (info.phases || []).map(up);
+    T = { P: Object.assign({}, info, { title: up(info.title) || 'BRIEFING', map: up(info.map), phases: all.slice(0, 7), more: Math.max(0, all.length - 7) }), end: true, how: calm ? 'plain' : '', t0: performance.now(), left: 0 };
+    cv.hidden = false;
+  }
+  const ended = () => !!T && !!T.end && !T.left;
+  function untitle(slowly) {
+    if (T && T.end && slowly) { T.left = T.left || performance.now(); return; }   // (an ending fades, the map coming back under it)
+    if (!T) return; T = null; if (!S) { cv.hidden = true; cv.width = cv.height = 1; app.redraw(); }
+  }
   // read, or hurried on: it goes, and what it was for begins
-  function hurry() { if (!T || T.left) return false; T.left = performance.now(); T.then(); return true; }
+  function hurry() { if (!T || T.end || T.left) return false; T.left = performance.now(); T.then(); return true; }
   function stepTitle(now) {
     if (!T || S) return;
-    if (!T.left && now - T.t0 >= TITLE.stay * 1000) hurry();
+    if (!T.end && !T.left && now - T.t0 >= TITLE.stay * 1000) hurry();
     if (T && T.left && now - T.left >= TITLE.go * 1000) untitle();
   }
   function drawTitle() {
@@ -216,6 +252,11 @@
     g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
     Object.assign(T.P, { y: H() * 0.42, h: 182 * s, s, k: out(seg(t, 0, TITLE.come)), a: T.left ? 1 - seg((now - T.left) / 1000, 0, TITLE.go) : 1, ui: look.ui, look });
     if (T.P.a <= 0) return;
+    if (T.end) {
+      g2.save(); const hint = (ENDINGS[T.how || app.state.look] || ENDINGS.plain)(g2, t, T.P); g2.restore();
+      if (T.P.hint) text(g2, T.P.hint, W() / 2, H() - 18, { font: '400 11px ' + look.ui.font, col: hint || look.ui.ui, align: 'center', space: 2, a: 0.75 * T.P.a * seg(t, 1.5, 2.2) });
+      return;
+    }
     g2.save(); (PHASES[T.how || app.state.look] || PHASES.plain)(g2, t, T.P); g2.restore();
   }
 
@@ -362,6 +403,6 @@
     addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
     addEventListener('resize', () => { if (!waiting()) stop(); });
   }
-  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T, hurry, untitle, drawTitle,
+  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T && !(ended() && performance.now() - T.t0 > (SETTLED + 0.5) * 1000), ending, ended, hurry, untitle, drawTitle,
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

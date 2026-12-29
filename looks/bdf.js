@@ -140,6 +140,21 @@ Looks.add('bdf', {
       words(g, P, x + 150 * s, { align: 'left', space: 5, room: w - x - 170 * s });
     },
   }),
+  ending: ({ seg, out, rgba, W, H, text, line, emblem, mono, ENDED }) => ({
+    // BDF: the order's last page: what was in it, a line ruled off, and somebody to sign for it
+    bdf(g, t, P) {
+      const w = W(), h = H(), { s, ui, look } = P, a = P.a * seg(t, 0, 0.5), n = P.phases.length, pw = Math.min(w * 0.92, 760 * s), ph = (300 + n * 30) * s, x = (w - pw) / 2, y = (h - ph) / 2 - 10 * s, col = look.selected;
+      g.fillStyle = rgba(ui.bg, 0.93 * a); g.fillRect(0, 0, w, h); g.strokeStyle = rgba(ui.ui, 0.5 * a); g.lineWidth = 1; g.strokeRect(x, y, pw, ph); g.fillStyle = rgba(col, a); g.fillRect(x, y - 2, 120 * s * out(seg(t, 0.1, 0.6)), 4);
+      emblem(g, 'boscali', x + 62 * s, y + 58 * s, 66 * s, ui.hi, seg(t, 0.2, 1.1), a);
+      line(g, ENDED, x + 116 * s, y + 46 * s, { px: 48 * s, w: 700, face: ui.head, col: ui.hi, a: a * seg(t, 0.3, 0.7), space: 5 * s, room: pw - 140 * s });
+      line(g, 'BOSCALI DEFENSE FORCE // ORDER COMPLETE AS READ', x + 118 * s, y + 82 * s, { px: 15 * s, w: 400, face: ui.font, col: ui.ui, a: a * seg(t, 0.5, 0.9), space: s, room: pw - 140 * s });
+      const row = (v, i, c) => { const from = 0.9 + i * 0.16; line(g, v, x + 30 * s, y + (146 + i * 30) * s, { px: 18 * s, w: 400, face: ui.font, col: c, a: a * seg(t, from, from + 0.15), space: s, room: pw - 60 * s }); };
+      g.fillStyle = rgba(ui.ui, 0.4 * a); g.fillRect(x + 24 * s, y + 116 * s, (pw - 48 * s) * out(seg(t, 0.6, 1)), 1);
+      row('SUBJECT     ' + P.title, 0, ui.hi); P.phases.forEach((p, i) => row('PHASE ' + String(i + 1).padEnd(6) + p + (P.more && i === n - 1 ? '  (+' + P.more + ' MORE)' : ''), i + 1, ui.ui));
+      const end = y + (146 + (n + 1) * 30) * s, b = a * seg(t, 2.4, 2.8); g.fillStyle = rgba(ui.ui, 0.4 * b); g.fillRect(x + 24 * s, end, pw - 48 * s, 1);
+      text(g, 'ACKNOWLEDGE', x + 30 * s, y + ph - 40 * s, { font: mono(18 * s), col, a: b, space: 3 * s }); g.strokeStyle = rgba(ui.ui, 0.7 * b); g.beginPath(); g.moveTo(x + 190 * s, y + ph - 30 * s); g.lineTo(x + pw - 30 * s, y + ph - 30 * s); g.stroke();
+    },
+  }),
   closing: ({ O, seg, rgba, W, H, text, emblem, mono, head, size, table }) => ({
     // the BDF's own return: the figures, a line of remarks, and filed
     bdf: {

@@ -27,7 +27,9 @@ Looks.add('slab', {
 });
 ```
 
-The kinds are `air`, `ship`, `vehicle`, `hit`, `mark`, `sky`, `blast`, `dome`, `opening` and `closing`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
+The kinds are `air`, `ship`, `vehicle`, `hit`, `mark`, `sky`, `blast`, `dome`, `opening`, `closing`, `phase` and `ending`. A drawing is a plain table, or a function that's handed the tools of the shared file that draws that kind and gives the table back. Take the tools you need by name; they're listed where that file calls `Looks.drawings(...)`. Things only one look uses go in its own file, as RETRO's sprites do.
+
+An `ending` is what's shown at the end of a briefing, under the look's key: `(g, t, P)`, all there within 6 seconds, saying `ENDED` large, with `P.title` and `P.phases` (up to seven; `P.more` didn't fit). Everything in it fades by `P.a`. It can return the colour for the line of help under it.
 
 A `closing` is what's shown when a replay has played to its end, over everything: `{ time, still, wait, over(g, t) }`, under the look's key. `wait: [a, b]` is where it stops with everything there to read, till a click; then it goes on from `b`, which must have the same picture, to `time`. A video doesn't wait. `O.S.info.result` has what each side lost. It gives the losses and doesn't say who won, because the recording doesn't. `aar.close()` in the console plays it, and `Opening.hold(4)` stops it 4 seconds in. **VIEW > A CLOSING SCENE AT THE END** turns them off.
 

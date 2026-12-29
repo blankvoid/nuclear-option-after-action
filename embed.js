@@ -76,7 +76,7 @@
     p.steps.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + ' / ' + p.steps.length + (s.title || s.phase ? ' · ' + (s.title || s.phase).toUpperCase() : ''); $('em-step').appendChild(o); });
     $('em-open').href = full;
     const go = (i, smooth) => { stop(); Plan.toStep(i, smooth); moved(); };
-    $('em-prev').onclick = () => go(Plan.at() - 1, false);
+    $('em-prev').onclick = () => go(Plan.at() - (Plan.ended() ? 0 : 1), false);   // (from the end, back to the last)
     $('em-next').onclick = () => { stop(); Plan.onward(); moved(); };
     $('em-step').onchange = (e) => { go(+e.target.value, false); e.target.blur(); };
     $('em-view').onclick = () => { stop(); Plan.lookBack(); };
@@ -98,16 +98,18 @@
     while (on()) {
       while (on() && Plan.moving()) await wait(50);
       const i = Plan.at();
-      if (!on() || i >= p.steps.length - 1) break;
+      if (!on()) break;
       await wait(STILL + PER_LETTER * (p.steps[i].title || '').length);
-      if (on()) { Plan.toStep(i + 1, true); moved(); }
+      if (!on()) break;
+      if (i >= p.steps.length - 1) { Plan.onward(); moved(); break; }
+      Plan.toStep(i + 1, true); moved();
     }
     if (on()) stop();
   }
   // the step on screen changed, by a button, a key or itself
   function moved() {
     const s = $('em-step'); if (!s || !app) return;
-    const i = Plan.at(); s.value = i; $('em-prev').disabled = i <= 0; $('em-next').disabled = i >= s.options.length - 1;
+    const i = Plan.at(); s.value = i; $('em-prev').disabled = i <= 0; $('em-next').disabled = Plan.ended();
   }
   // What a unit is, with the pointer on it
   function hover() {

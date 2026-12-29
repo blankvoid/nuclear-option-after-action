@@ -236,6 +236,9 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #plcount u.on { border-color: var(--sel); }
 #plcount u.on b { opacity: 1; }
 body.titled #plcaption { visibility: hidden; }
+body.ended :is(#head, #squads, #plcount, #plcaption, #ckey, #plnotes) { opacity: 0; }   /* (the end of a briefing: only that) */
+body.ended.tilted::before { opacity: 0; }
+#plnav button:disabled { opacity: .35; cursor: default; background: transparent; }
 #plcount i b.done { background: var(--ui); opacity: .9; }
 #plcount i b.now { background: var(--sel); opacity: 1; }
 #plkeys { position: absolute; left: 50%; bottom: 18px; white-space: nowrap; transform: translateX(-50%); z-index: 6; padding: 5px 12px; font: 12px var(--font); letter-spacing: .14em; color: var(--ui); background: var(--panel); border: 1px solid var(--line); pointer-events: none; transition: opacity 1s; }

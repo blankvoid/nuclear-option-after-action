@@ -212,6 +212,19 @@ Looks.add('retro', {
       words(g, Object.assign({}, P, { y: y + 8 * s }), x + 34 * s, { align: 'left', space: 3, room: w - 68 * s, as: (v) => { const c = v.slice(0, Math.max(0, n)), on = n > 0 && n < v.length; n -= v.length; return c + (on ? '\u2588' : ''); } });
     },
   }),
+  ending: ({ seg, out, W, H, text, line, ENDED }) => ({
+    // RETRO: the tape runs out: a full screen of the machine's own blue, and it's ready for another
+    retro(g, t, P) {
+      const w = W(), h = H(), { s, ui } = P, a = P.a, k = seg(t, 0, 0.5), down = Math.floor(k * h / 24 + 1) * 24, bw = Math.min(w * 0.9, 860 * s), n0 = P.phases.length, bh = (300 + n0 * 32) * s, x = (w - bw) / 2, y = (h - bh) / 2 - 8 * s;
+      g.fillStyle = 'rgba(4, 21, 122, ' + 0.97 * a + ')'; g.fillRect(0, 0, w, Math.min(h, down)); if (k < 1) { g.fillStyle = 'rgba(232, 242, 255, ' + 0.5 * a + ')'; g.fillRect(0, down - 3, w, 3); return; }
+      g.fillStyle = 'rgba(0, 4, 40, ' + 0.6 * a + ')'; g.fillRect(x + 10, y + 10, bw, bh); g.fillStyle = 'rgba(4, 18, 90, ' + a + ')'; g.fillRect(x, y, bw, bh); g.strokeStyle = 'rgba(232, 242, 255, ' + 0.8 * a + ')'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
+      g.fillStyle = 'rgba(232, 242, 255, ' + 0.8 * a + ')'; g.fillRect(x, y, bw, 22 * s); text(g, 'CHART 01 // END OF TAPE', x + 10 * s, y + 12 * s, { font: '400 ' + 14 * s + 'px ' + ui.font, col: ui.bg, a, space: 1 });
+      let n = Math.floor(Math.max(0, t - 0.6) * Math.max(75, (P.title.length + P.phases.join('').length + n0 * 12 + 20) / 3.6)); const rows = [], type = (v, z, px, col) => { const on = n > 0 && n < v.length; if (n > 0) { g.save(); g.font = '400 ' + px * s + 'px ' + ui.font; if ('letterSpacing' in g) g.letterSpacing = 3 * s + 'px'; const f = Math.min(1, (bw - 72 * s) / g.measureText(v + '\u2588').width); g.restore(); text(g, v.slice(0, n) + (on ? '\u2588' : ''), x + 36 * s, y + z * s, { font: '400 ' + px * s * f + 'px ' + ui.font, col, a, space: 3 * s * f, glow: 4 }); } n -= v.length + 3; };
+      type(ENDED, 82, 60, '#ffffff'); type(P.title, 136, 22, ui.ui);
+      P.phases.forEach((p, i) => { const z = 186 + i * 32, go = n > 0; type('PHASE ' + (i + 1) + '  ' + p + (P.more && i === n0 - 1 ? ' +' + P.more : ''), z, 20, '#e8f2ff'); if (go && n > -3) text(g, 'OK', x + bw - 36 * s, y + z * s, { font: '400 ' + 20 * s + 'px ' + ui.font, col: P.look.selected, align: 'right', a, space: 2 * s }); });
+      if (n > 0) text(g, 'READY.' + (t > 6 || Math.floor(t * 2) % 2 ? '\u2588' : ''), x + 36 * s, y + bh - 44 * s, { font: '400 ' + 20 * s + 'px ' + ui.font, col: P.look.selected, a, space: 3 * s });
+    },
+  }),
   closing: ({ O, seg, out, W, H, text, mono, size, table }) => ({
     // the result comes up a line at a time, and then somebody switches the set off
     retro: {

@@ -178,6 +178,19 @@ Looks.add('colour', {
       words(g, Object.assign({}, P, { y }), x + 158 * s, { align: 'left', space: 2, small: col, room: w - 190 * s, a: out(seg(t, 0.15, 0.55)) });
     },
   }),
+  ending: ({ TAU, seg, out, inOut, W, H, line, label, ENDED }) => ({
+    // COLOUR: the sun comes up on the day it's all for (a replay's closing has it go down)
+    colour(g, t, P) {
+      const w = W(), h = H(), { s, ui } = P, a = P.a * inOut(seg(t, 0, 0.9)), k = out(seg(t, 0.2, 5.5)), low = h * 0.62, mix = (p, q) => 'rgb(' + p.map((v, i) => Math.round(v + (q[i] - v) * k)).join() + ')', y = low + 70 * s - 150 * s * k, r = 54 * s;
+      g.globalAlpha = a; const sky = g.createLinearGradient(0, 0, 0, low); sky.addColorStop(0, mix([12, 22, 58], [38, 104, 190])); sky.addColorStop(0.6, mix([40, 48, 104], [104, 164, 222])); sky.addColorStop(1, mix([150, 88, 110], [255, 206, 140])); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+      g.save(); g.beginPath(); g.rect(0, 0, w, low); g.clip(); const glow = g.createRadialGradient(w / 2, y, r * 0.6, w / 2, y, r * 6); glow.addColorStop(0, 'rgba(255, 226, 160, .7)'); glow.addColorStop(1, 'rgba(255, 200, 120, 0)'); g.fillStyle = glow; g.fillRect(0, 0, w, low); g.fillStyle = '#fff0c4'; g.beginPath(); g.arc(w / 2, y, r, 0, TAU); g.fill(); g.restore();
+      for (const [f, up, dark, lit] of [[1.7, 46, [44, 40, 78], [92, 122, 158]], [3.1, 18, [24, 26, 54], [46, 74, 106]]]) { g.fillStyle = mix(dark, lit); g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 60; i++) { const q = i / 60; g.lineTo(q * w, low + (30 - up) * s - (Math.sin(q * 6.3 * f + f) + 0.6 * Math.sin(q * 15 * f)) * up * 0.4 * s); } g.lineTo(w, h); g.closePath(); g.fill(); }
+      g.globalAlpha = 1; const put = (v, z, from, px, wt, f = 1, space = 2) => line(g, v, w / 2, z, { px: px * s, w: wt, face: ui.head, col: '#ffffff', align: 'center', a: P.a * f * seg(t, from, from + 0.6), space: space * s, room: w * 0.88 });
+      put(ENDED, h * 0.2, 0.4, 66, 700, 1, 4); put(P.title, h * 0.2 + 52 * s, 0.7, 23, 600, 0.95);
+      const n = P.phases.length; if (n) { const wide = Math.min(w * 0.88, n * 210 * s), step = wide / n, z = low + (h - low) * 0.32; P.phases.forEach((p, i) => { const x = w / 2 + (i - (n - 1) / 2) * step, b = P.a * out(seg(t, 1.2 + i * 0.16, 1.7 + i * 0.16)); g.globalAlpha = b; g.fillStyle = '#1f6bff'; g.beginPath(); g.arc(x, z, 17 * s, 0, TAU); g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = 3 * s; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - 7 * s, z); g.lineTo(x - 2 * s, z + 6 * s); g.lineTo(x + 8 * s, z - 6 * s); g.stroke(); g.globalAlpha = 1; label(g, p + (P.more && i === n - 1 ? ' +' + P.more : ''), x, z + 38 * s, { px: 17 * s, w: 600, face: ui.head, col: '#ffffff', align: 'center', a: b, space: s, room: step - 14 * s }); }); }
+      return '#ffffff';
+    },
+  }),
   closing: ({ O, TAU, seg, out, inOut, W, H, text, head, size, losses }) => ({
     // the day ends: the sun goes down over the map, with the figures against the sky
     colour: {

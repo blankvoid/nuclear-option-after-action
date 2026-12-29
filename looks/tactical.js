@@ -208,6 +208,20 @@ Looks.add('tactical', {
       words(g, P, W() / 2, { space: 9, glow: 14, small: '#ff3f9e', room: w - 80 * s, a: seg(t, 0.2, 0.55) });
     },
   }),
+  ending: ({ TAU, seg, out, inOut, rgba, W, H, line, label, ENDED }) => ({
+    // TACTICAL: the table's light draws in to one hexagon, and a cell is lit for every phase
+    tactical(g, t, P) {
+      const w = W(), h = H(), { s, ui, look } = P, a = P.a, far = Math.hypot(w, h) / 2 * 1.2, home = Math.min(h * 0.43, w * 0.46), k = inOut(seg(t, 0, 1.1)), r = far + (home - far) * k, x = w / 2, y = h * 0.47, cy = '#5fe0ff', hot = '#ff3f9e', hex = (u, v, q, turn = 0) => { const p = new Path2D(); for (let i = 0; i < 6; i++) p.lineTo(u + q * Math.cos(i * TAU / 6 + turn), v + q * Math.sin(i * TAU / 6 + turn)); p.closePath(); return p; };
+      g.fillStyle = rgba(ui.bg, 0.95 * a * seg(t, 0, 0.8)); g.fillRect(0, 0, w, h);
+      const lit = g.createRadialGradient(x, y, 0, x, y, r); lit.addColorStop(0, rgba(cy, 0.16 * a * k)); lit.addColorStop(1, rgba(cy, 0.02 * a * k)); g.fillStyle = lit; g.fill(hex(x, y, r));
+      for (const [f, b, l] of [[1, 0.16, 10], [1, 0.95, 1.8], [0.955, 0.35, 1]]) { g.strokeStyle = rgba(cy, b * a); g.lineWidth = l; g.stroke(hex(x, y, r * f)); }
+      const turn = out(seg(t, 0.6, 2.4)); g.strokeStyle = rgba(hot, 0.85 * a * turn); g.lineWidth = 4 * s; for (const i of [0, 2, 4]) { const c = (i + 2 - 2 * turn) * TAU / 6, d = c + 0.32, q = r * 1.045; g.beginPath(); g.moveTo(x + q * Math.cos(c), y + q * Math.sin(c)); g.lineTo(x + q * (Math.cos(c) + (Math.cos(c + TAU / 6) - Math.cos(c)) * 0.22), y + q * (Math.sin(c) + (Math.sin(c + TAU / 6) - Math.sin(c)) * 0.22)); g.stroke(); }
+      const shade = g.createLinearGradient(0, 0, w, 0); for (const [p, b] of [[0, 0], [0.2, 0.8], [0.8, 0.8], [1, 0]]) shade.addColorStop(p, rgba(ui.bg, b * a * k)); g.fillStyle = shade; g.fillRect(0, y - 84 * s, w, 110 * s);
+      line(g, ENDED, x, y - 38 * s, { px: 70 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.7, 1.2), space: 10 * s, glow: 16, room: w * 0.88 }); line(g, P.title, x, y + 10 * s, { px: 22 * s, face: ui.head, col: hot, align: 'center', a: a * seg(t, 1, 1.4), space: 4 * s, glow: 6, room: Math.min(w * 0.8, home * 1.8) });
+      const n = P.phases.length; if (!n) return; const row = n > 4 ? Math.ceil(n / 2) : n, step = Math.min(home * 1.55 / row, 150 * s), c = 18 * s;   // (past four, in two rows)
+      P.phases.forEach((p, i) => { const low = i >= row, u = x + (low ? i - row - (n - row - 1) / 2 : i - (row - 1) / 2) * step, z = y + (n > 4 ? 60 : 78) * s + (low ? 88 * s : 0), b = a * seg(t, 1.4 + i * 0.18, 1.7 + i * 0.18); g.fillStyle = rgba(cy, 0.3 * b); g.fill(hex(u, z, c)); g.strokeStyle = rgba(cy, 0.95 * b); g.lineWidth = 1.5; g.stroke(hex(u, z, c)); line(g, String(i + 1), u, z + s, { px: 17 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: b, room: c * 1.4 }); label(g, p + (P.more && i === n - 1 ? ' +' + P.more : ''), u, z + c + 16 * s, { px: 15 * s, face: ui.head, col: ui.ui, align: 'center', a: b, space: s, room: step - 8 * s }); });
+    },
+  }),
   closing: ({ O, TAU, seg, out, inOut, rgba, W, H, text, head, size, losses }) => ({
     // the table powers down from its edges in, and those still there are the last lights on it
     tactical: {

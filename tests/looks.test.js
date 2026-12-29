@@ -146,6 +146,25 @@ test('every look has a closing, but CARCOSA, and none of them trips over a quiet
   }
 });
 
+test('every look has an end of a briefing of its own, that says so, with every phase, whatever the plan', () => {
+  const said = [], fine = (o, k, v) => assert.ok(!(typeof v === 'number' && !Number.isFinite(v)) && !/NaN|undefined/.test(String(v)), k + ' ' + v), grad = { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && !/NaN|undefined/.test(c), c); } };
+  const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { fine(o, k, v); o[k] = v; return true; } });
+  const clamp = (x) => Math.max(0, Math.min(1, x)), say = (c, s, x, y, o) => { fine(o, s, x + y); if (o.a > 0) said.push(s); return 10; };
+  const pens = { TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 900, H: () => 600,
+    text: say, line: say, label: say, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', ENDED: 'END OF BRIEFING' };
+  const had = [w.Path2D, w.Carcosa]; w.Path2D = class { moveTo() {} lineTo() {} closePath() {} }; w.Carcosa = Object.assign({}, had[1], { drapes() { return []; } });
+  try {
+    const ends = Looks.drawings('ending', pens);
+    for (const [k, l] of all) {
+      assert.ok(ends[k], k + ': an ending');
+      for (const phases of [[], ['ONLY'], ['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7']]) for (const a of [1, 0.4]) {
+        for (let t = 0; t <= 6; t += 0.1) { said.length = 0; ends[k](g, t, { title: 'NIGHT RAID', map: '', steps: 3, phases, more: 0, by: '', s: 1, a, ui: l.ui, look: l }); }
+        const it = said.join('|'); for (const x of ['END OF BRIEFING', 'NIGHT RAID', ...phases]) assert.ok(it.includes(x), k + ' says ' + x);
+      }
+    }
+  } finally { [w.Path2D, w.Carcosa] = had; }
+});
+
 test("each look has its own objectives and its own clouds, and there's more cloud the worse the weather", () => {
   for (const f of ['mark', 'sky']) assert.strictEqual(new Set(all.map(([, l]) => l[f])).size, all.length, f);
   const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('sky.js'), v);

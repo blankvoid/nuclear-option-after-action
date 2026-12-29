@@ -196,6 +196,23 @@ Looks.add('casefile', {
       text(g, 'PHASE ' + P.was.n + ' CLOSED', 0, 1, { font: '700 18px ' + ui.head, col: red, align: 'center', a: ink });
     },
   }),
+  ending: ({ seg, out, inOut, rgba, W, H, text, line, ENDED }) => ({
+    // CASEFILE: the folder's shut, a label typed for it, and stamped as read out
+    casefile(g, t, P) {
+      const w = W(), h = H(), { s, look, ui } = P, k = inOut(seg(t, 0, 0.8)), c = Math.sin(k * Math.PI / 2), up = Math.cos(k * Math.PI / 2), edge = Math.max(1, w * c), b = 0.12 * h * up, red = look.side.red, face = '"Courier New", monospace', n0 = P.phases.length;
+      g.globalAlpha = P.a; g.fillStyle = 'rgba(30, 20, 8, ' + 0.35 * k * P.a + ')'; g.fillRect(edge, 0, w - edge, h);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(edge, -b); g.lineTo(edge, h + b); g.lineTo(0, h); g.closePath();   // (the cover, hinged down the left)
+      const card = g.createLinearGradient(0, 0, edge, 0); card.addColorStop(0, '#b39766'); card.addColorStop(0.03, '#cdb484'); card.addColorStop(1, '#d6bf92'); g.fillStyle = card; g.fill(); g.fillStyle = 'rgba(40, 24, 4, ' + 0.3 * up + ')'; g.fill();
+      g.scale(c, 1); g.strokeStyle = 'rgba(90, 64, 24, .35)'; g.lineWidth = 1; g.beginPath(); for (const x of [26, 32]) { g.moveTo(x * s, 0); g.lineTo(x * s, h); } g.stroke();
+      const lw = Math.min(w * 0.86, 760 * s), lh = (210 + n0 * 28) * s; g.translate(w / 2, h * 0.44); g.save(); g.rotate(-0.012);
+      g.fillStyle = 'rgba(60, 40, 10, .28)'; g.fillRect(-lw / 2 + 3, -lh / 2 + 4, lw, lh); g.fillStyle = '#ece5d2'; g.fillRect(-lw / 2, -lh / 2, lw, lh); g.strokeStyle = rgba(red, 0.6); g.lineWidth = 1.5; g.strokeRect(-lw / 2 + 8, -lh / 2 + 8, lw - 16, lh - 16);
+      let n = Math.floor(Math.max(0, t - 0.9) * Math.max(110, (P.title.length + P.phases.join('').length + n0 * 11 + 24) / 2)); const type = (v, y, px, wt) => { if (n > 0) { g.save(); g.font = wt + ' ' + px * s + 'px ' + face; const f = Math.min(1, (lw - 100 * s) / g.measureText(v).width); g.restore(); text(g, v.slice(0, n), -lw / 2 + 34 * s, y, { font: wt + ' ' + px * s * f + 'px ' + face, col: ui.hi, a: 0.92 * P.a }); } n -= v.length + 2; };
+      type(ENDED, -lh / 2 + 56 * s, 50, 700); type('FILE: ' + P.title, -lh / 2 + 104 * s, 20, 700); P.phases.forEach((p, i) => type('PART ' + (i + 1) + '  ' + p + (P.more && i === n0 - 1 ? '  (+' + P.more + ')' : ''), -lh / 2 + (142 + i * 28) * s, 18, 400));
+      g.restore(); const m = seg(t, 3, 3.18);
+      if (m > 0) { const big = (1 + 1.1 * (1 - m * m)) * s, ink = 0.8 * m * P.a; g.translate(lw / 2 - 170 * s, lh / 2 + 34 * s); g.rotate(-0.14); g.scale(big, big); g.globalAlpha = ink; g.strokeStyle = red; g.lineWidth = 5; g.strokeRect(-150, -40, 300, 80); g.lineWidth = 1.5; g.strokeRect(-143, -33, 286, 66); text(g, 'READ OUT', 0, -5, { font: '700 42px ' + face, col: red, align: 'center', a: ink, space: 2 }); text(g, 'ANY QUESTIONS IN WRITING', 0, 22, { font: '700 12px ' + face, col: red, align: 'center', a: ink, space: 2 }); }
+      return '#5a4526';
+    },
+  }),
   closing: ({ O, seg, out, inOut, rgba, W, H, text, size, table }) => ({
     // the folder's shut, with the losses typed on its label, and stamped; then it's opened again
     casefile: {
