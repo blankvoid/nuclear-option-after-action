@@ -573,7 +573,8 @@
     g.restore(); return { trace, down, size };
   }
   // Each width drawn once for a screen's size, and cut in two. The lower piece goes on up behind the
-  // upper, so that there's card behind the cut however far it's opened. pose(inner, way): how each is
+  // upper, so that there's card behind the cut however far it's opened; an inner one no further than the upper
+  // hides, as the outer width is behind them both. pose(inner, way): how each is
   // held, { tie (0 hanging, to 1 drawn open), rock (radians), out (px it's been pulled) }: drawn open,
   // the upper swings out at its foot, and the lower hangs from the same corner, its foot swung back in.
   // Returns, for each side, where the cord's tied to the inner one, and the outline of all of it
@@ -581,6 +582,7 @@
   let cards = null;
   function drapes(g, W, H, pose) {
     const k = g.getTransform().a || 1, of = [W, H, k].join(), half = W / 2, up = H * 0.35, PAD = 34, spans = [[-60, half * 0.57 + 60], [half * 0.48, half * 0.52 + 7]];   // (from, wide: they overlap a little)
+    const most = Math.min(0.6, Math.asin(Math.min(0.565, OPEN * W / (H * (CUT + 0.14))))), letDown = (a) => (0.93 - CUT) * H * (1 / Math.cos(a) - 1);   // how far an upper piece turns; and how much a lower one's let down, for its hem to be on the floor still
     const sheet = (wide, y0, y1) => { const c = document.createElement('canvas'); c.width = Math.ceil((wide + 2 * PAD) * k); c.height = Math.ceil((y1 - y0) * k); const q = c.getContext('2d'); q.setTransform(k, 0, 0, k, PAD * k, -y0 * k); return [c, q]; };
     if (!cards || cards.of !== of) {
       cards = { of, all: [0, 1].flatMap((inner) => [1, -1].map((way, i) => {
@@ -592,30 +594,30 @@
         a.fillStyle = 'rgba(36,24,12,0.34)'; a.fill(trace([...cut.map(([x, y]) => [x + 13 * size * way, y - 2]), ...cut.map(([x, y]) => [x + 13 * size * way, y + 13 * size]).reverse()]));   // (its shadow, on the piece under it)
         for (const [c, l] of [[INK, 11], [CARD, 8.6]]) { a.strokeStyle = c; a.lineWidth = l * size; a.stroke(edge); }
         a.save(); a.clip(trace([...line, ...ends(-up)])); a.drawImage(whole, -PAD, -up, whole.width / k, whole.height / k); a.restore();
-        const [foot, b] = sheet(wide, low, H); b.drawImage(whole, -PAD, -up, whole.width / k, whole.height / k);
+        const [foot, b] = sheet(wide, low, H); b.save();
+        if (inner) {   // up to where the upper's cut is, drawn right open: in from its outer corner, and that's an edge too
+          const X = (d) => (way > 0 ? wide - d : d), a2 = most * 1.95 + 0.06, y = H * CUT, drop = letDown(most * 0.95), tip = [X(wide * Math.cos(a2)), y - drop - wide * Math.sin(a2)], side = trace([[X(wide), y + 4], tip]);
+          for (const [c, l] of [[INK, 11], [CARD, 8.6]]) { b.strokeStyle = c; b.lineWidth = l * size; b.stroke(side); }
+          b.clip(trace([[X(wide + PAD), H], [X(wide + PAD), y + 4], [X(wide), y + 4], tip, [X(0), y - drop], [X(-PAD), y - drop], [X(-PAD), H]]));
+        }
+        b.drawImage(whole, -PAD, -up, whole.width / k, whole.height / k); b.restore();
         const box = (y0, y1) => { const p = trace([...down(() => 1, y0, y1), ...down(() => 0, y0, y1).reverse()]); p.closePath(); return p; };
-        return { inner, way, wide, x: way > 0 ? spans[inner][0] : W - spans[inner][0] - wide, top: { c: top, y: -up, edge: box(-up, H * CUT) }, foot: { c: foot, y: low, edge: box(low, H * 0.94) } };
+        return { inner, way, wide, x: way > 0 ? spans[inner][0] : W - spans[inner][0] - wide, top: { c: top, y: -up, edge: box(-up, H * CUT) }, foot: { c: foot, y: low, edge: box(inner ? H * CUT : low, H * 0.94) } };
       })) };
     }
-    const sides = { 1: { edge: new Path2D(), way: 1 }, [-1]: { edge: new Path2D(), way: -1 } }, wide = Math.min(0.6, Math.asin(Math.min(0.565, OPEN * W / (H * (CUT + 0.14))))), DEGS = 180 / Math.PI;
+    const sides = { 1: { edge: new Path2D(), way: 1 }, [-1]: { edge: new Path2D(), way: -1 } }, DEGS = 180 / Math.PI;
     const put = cards.all.map((q) => {
-      const { tie, rock, out } = pose(q.inner, q.way), turn = wide * tie * (q.inner ? 1 : 0.9) + rock, back = wide * tie * 0.95 - rock * 1.6, px = q.x + q.wide / 2, py = -H * 0.14, x = q.way > 0 ? q.x + q.wide : q.x, y = H * CUT;
+      const { tie, rock, out } = pose(q.inner, q.way), turn = most * tie * (q.inner ? 1 : 0.9) + rock, back = most * tie * 0.95 - rock * 1.6, px = q.x + q.wide / 2, py = -H * 0.14, x = q.way > 0 ? q.x + q.wide : q.x, y = H * CUT;
       const top = new DOMMatrix().translateSelf(px - q.way * (out + 0.06 * W * tie), py).rotateSelf(q.way * turn * DEGS).translateSelf(-px, -py), at = top.transformPoint({ x, y });
-      const foot = new DOMMatrix().translateSelf(at.x, at.y).rotateSelf(-q.way * back * DEGS).translateSelf(-x, -y + (0.93 - CUT) * H * (1 / Math.cos(back) - 1));   // (let down a little, so its hem's still on the floor)
+      const foot = new DOMMatrix().translateSelf(at.x, at.y).rotateSelf(-q.way * back * DEGS).translateSelf(-x, -y + letDown(back));
       if (q.inner) Object.assign(sides[q.way], { x: at.x, y: at.y });
       return { q, top, foot };
     });
-    const lay = (p, which, below) => {
-      const c = p.q[which], m = p[which]; g.save(); g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-      if (below) { g.beginPath(); g.rect(p.q.x - PAD, H * (CUT - 0.035), p.q.wide + 2 * PAD, H); g.clip(); }
-      g.drawImage(c.c, p.q.x - PAD, c.y, c.c.width / k, c.c.height / k); g.restore();
-      if (!below) sides[p.q.way].edge.addPath(c.edge, m.translate(p.q.x, 0));
-    };
-    const [outer, inner] = [0, 1].map((n) => put.filter((p) => p.q.inner === n));
-    for (const p of [...outer, ...inner]) lay(p, 'foot');
-    for (const p of outer) lay(p, 'top');
-    for (const p of inner) lay(p, 'foot', true);   // (again, over the end of the outer one's cut)
-    for (const p of inner) lay(p, 'top');
+    // the inner width is in front of the outer, both pieces of it, and each upper piece in front of its lower
+    for (const p of put) for (const which of ['foot', 'top']) {   // (the outer ones come first in it)
+      const c = p.q[which], m = p[which]; g.save(); g.transform(m.a, m.b, m.c, m.d, m.e, m.f); g.drawImage(c.c, p.q.x - PAD, c.y, c.c.width / k, c.c.height / k); g.restore();
+      sides[p.q.way].edge.addPath(c.edge, m.translate(p.q.x, 0));
+    }
     return [sides[1], sides[-1]];
   }
   // One side's cord: from the wall, round the cloth at x, y, and the tassel it ends in, printed and
