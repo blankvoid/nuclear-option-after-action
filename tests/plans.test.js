@@ -541,3 +541,13 @@ test('the next unit placed is what was last chosen, and NEXT UNIT leaves the one
   w.element('pl-place').onclick(); choose('jet'); w.app.select(null); w.element('pl-place').onclick(); put();   // (changed with placing off: still the last chosen)
   assert.deepStrictEqual(there(), ['tank', 'tank', 'jet', 'jet']);
 });
+
+test('an aircraft of no set type is an aircraft, and goes by its callsign alone', async () => {
+  const w = page(); await wait(5);
+  const tk = (id, type, label) => ({ id, type, side: 'Violet', label, lon: 0, lat: 0, agl: 1000, hdg: 0 });
+  await w.open(plan({ tokens: [tk('a', 'plan.air', 'VIPER 1'), tk('b', 'plan.heli', 'DUSTOFF'), tk('c', 'plan.air', ''), tk('d', 'jet', 'BRAVO 1')] })); await wait(5);
+  assert.deepStrictEqual(Array.from(w.recorded(), (o) => o.kind), ['air', 'heli', 'air', 'air']);
+  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace(/\r\n/g, '\n'), cut = (from, to) => { const i = app.indexOf(from); assert.ok(i >= 0, from); return app.slice(i, app.indexOf(to, i) + to.length); };
+  const label = vm.runInNewContext('const ARMS = {}, Game = { names: () => ({ jet: { name: "Jet" } }) };' + cut('  const NUKE = ', '\n') + cut('  const UNKNOWN_NAME', '\n  }\n') + cut('  function label(o) {', '\n  }\n') + 'label');
+  assert.deepStrictEqual(Array.from(w.recorded(), label), ['VIPER 1', 'DUSTOFF', 'AIRCRAFT', 'Jet · BRAVO 1']);
+});

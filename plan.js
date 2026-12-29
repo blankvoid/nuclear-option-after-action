@@ -29,8 +29,11 @@
   const next = { side: 'Violet', type: '', agl: 1500, hdg: 0 };
 
   // ---------- the game's units, for the type list ----------
-  // and, for a plan only, an unknown contact: something there, not yet known what
+  // and, for a plan only, an aircraft of no set type, as players fly what they like (on the
+  // map it's just its callsign), and an unknown contact: something there, not yet known what
   const UNKNOWN = {
+    'plan.air': { key: 'plan.air', name: 'Any aircraft', cat: 'aircraft', group: 'any' },
+    'plan.heli': { key: 'plan.heli', name: 'Any helicopter', cat: 'heli', group: 'any' },
     'unknown.air': { key: 'unknown.air', name: 'Unknown aircraft', cat: 'aircraft', group: 'unknown' },
     'unknown.ground': { key: 'unknown.ground', name: 'Unknown vehicle', cat: 'vehicle', group: 'unknown' },
     'unknown.sea': { key: 'unknown.sea', name: 'Unknown ship', cat: 'ship', group: 'unknown' },
@@ -1160,7 +1163,7 @@
     el.hidden = false;
     const opts = types();
     // aircraft by the hangar they need: small (a shelter), medium, large
-    const groups = [['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS'], ['building', 'BUILDINGS'], ['nuke', 'NUCLEAR']];
+    const groups = [['any', 'ANY TYPE: PLAYERS CHOOSE'], ['unknown', 'UNKNOWN'], ['air1', 'SMALL AIRCRAFT'], ['air2', 'MEDIUM AIRCRAFT'], ['air3', 'LARGE AIRCRAFT'], ['heli', 'HELICOPTERS'], ['vehicle', 'VEHICLES'], ['ship', 'SHIPS'], ['building', 'BUILDINGS'], ['nuke', 'NUCLEAR']];
     const groupOf = (o) => o.group || (o.cat === 'aircraft' ? 'air' + app.sizeClass(o.name) : o.cat);
     // two boxes: the plan's (its name, steps and phases), and under it the unit's
     el.innerHTML = '<div class="panel box" id="pl-plan">' +

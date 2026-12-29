@@ -91,7 +91,9 @@
   const NUKE = /^plan\.nuke/;   // a plan's nuclear strike
   const iconOf = (o) => (o.planTok && o.kind === 'building' ? (NUKE.test(o.name) ? 'plan-nuke' : 'plan-building') : o.kind);
   const UNKNOWN_NAME = { 'unknown.air': 'UNKNOWN AIRCRAFT', 'unknown.ground': 'UNKNOWN VEHICLE', 'unknown.sea': 'UNKNOWN SHIP' };   // a plan's unknown contacts (plan.js)
+  const ANY_NAME = { 'plan.air': 'AIRCRAFT', 'plan.heli': 'HELICOPTER' };   // and those of no set type: called this only without a callsign
   function shownName(o) {
+    if (ANY_NAME[o.name]) return ANY_NAME[o.name];
     if (UNKNOWN_NAME[o.name]) return UNKNOWN_NAME[o.name];
     if (NUKE.test(o.name)) return 'Nuclear strike';
     if (o.name === 'plan.building') return 'Building';   // a plan's building of no type in particular
@@ -989,13 +991,14 @@
       // Labels for aircraft and ships; ground units only close up, where there's room
       // (in a plan, aircraft too: they sit parked in rows at their bases). A missile or bomb
       // only when it's picked, with what kind it is
-      const labelled = o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false;
+      const far = !!o.planTok && zoom < 10.5, called = !!ANY_NAME[o.name] && !!o.props.CallSign;   // (one of no set type is its callsign: shown from any distance, its height only close to)
+      const labelled = called || (o.planTok ? zoom >= (o.kind === 'ground' ? 11.5 : 10.5) : o.kind === 'air' || o.kind === 'heli' || o.kind === 'sea' ? true : o.kind === 'ground' ? zoom >= 11.5 : false);
       if (state.labels && (labelled || picked || grouped)) {
         const kind = armKind(o), high = fmtAlt(s.alt);
         // (a ground unit with no room close by goes without, until you zoom in or pick it: a
         // parked convoy is a heap of names otherwise)
         const note = look.play && flying ? Carcosa.aside(rec, o, t, SPEEDS[state.speedIdx]) : '';
-        nameIt(o, picked || grouped, x, y, col, label(o), !flying ? '' : (kind ? kind + ' · ' + high : high) + (note && '  ' + note), picked || grouped ? 0 : o.kind === 'ground' ? 2 : rec.isPlan ? 4 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
+        nameIt(o, picked || grouped, x, y, col, label(o), !flying || called && far && !picked && !grouped ? '' : (kind ? kind + ' · ' + high : high) + (note && '  ' + note), picked || grouped ? 0 : o.kind === 'ground' ? 2 : rec.isPlan ? 4 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
       }
       // (a ship: how far from its middle its bow is, and how far out marks go to clear it)
       shown.push(hull ? { o, x, y, bow: [Math.sin(rot) * hull.l / 2 * big, -Math.cos(rot) * hull.l / 2 * big], half } : { o, x, y });
@@ -1468,7 +1471,7 @@
     const p = o.props;
     const n = o.kind === 'para' ? 'PILOT' : shownName(o) || String(o.name).replace(/_/g, ' ');
     if (p.Pilot && p.Pilot !== o.name) return n + ' · ' + p.Pilot;
-    if (p.CallSign) return n + ' · ' + p.CallSign;
+    if (p.CallSign) return ANY_NAME[o.name] ? p.CallSign : n + ' · ' + p.CallSign;
     return n;
   }
 
@@ -2273,7 +2276,7 @@
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
     const boom = (state.rec.blasts || []).find((b) => b.unit === o);   // (a plan's nuclear strike)
-    const rows = [['TYPE', boom ? Blasts.yieldName(boom.kt) + ' · REACHES ' + fmtReach(boom.reach) : armKind(o) ? armKind(o) + ' · ' + o.name : shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
+    const rows = [['TYPE', boom ? Blasts.yieldName(boom.kt) + ' · REACHES ' + fmtReach(boom.reach) : armKind(o) ? armKind(o) + ' · ' + o.name : ANY_NAME[o.name] ? 'ANY ' + ANY_NAME[o.name] : UNKNOWN_NAME[o.name] ? UNKNOWN_NAME[o.name] : shownName(o) ? o.name + ' · ' + (o.props.Type || o.kind) : (o.props.Type || o.kind)], ['PILOT', o.props.Pilot], ['GROUP', o.props.Group]];
     if (kramenka(o)) rows.push(['MAKER', 'KRAMENKA · UNDER LICENCE']);
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
