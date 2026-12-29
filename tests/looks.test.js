@@ -339,3 +339,12 @@ test("TACTICAL's mark on a hit lies flat on the table", () => {
     const one = reach({ lie: 0.57 }); assert(one[1] < one[0] * 0.75, 'flat: ' + one);
   } finally { w.Path2D = was; }
 });
+
+test('every emblem is drawn, as plain paths on the same square (nothing else in the file is read)', () => {
+  const keys = read('emblems.js').match(/KEYS = \[(.*?)\]/)[1].match(/\w+/g);
+  assert(['boscali', 'primeva', 'kramenka'].every((k) => keys.includes(k)));
+  for (const k of keys) {
+    const svg = read('emblems/' + k + '.svg');
+    assert.match(svg, /viewBox="0 0 120 120"/, k); assert.match(svg, /<path d="M/i, k); assert.doesNotMatch(svg, /transform|<(g|polygon|rect|circle|use)\b/, k);
+  }
+});

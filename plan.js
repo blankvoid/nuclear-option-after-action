@@ -1882,7 +1882,7 @@
   const typesOf = (tks) => { const n = new Map(); for (const t of tks) { const k = typeOf(t.type).name; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, c]) => c + ' × ' + k).join(', '); };
   const PW = 720, PH = 470;   // the map on the page
   // A side's pages in a shade of its own look, dark enough to read on white paper:
-  // Boscali's grey-green, Kramenka's orange. [the ink, a tint of it to go behind text]
+  // Boscali's grey-green, PALA's orange. [the ink, a tint of it to go behind text]
   const PAPER = { Violet: ['#2c5e4c', '#e8f0ec'], Orange: ['#a84f08', '#fbefe0'] };
   // The ground all the pages share: everything in the plan, and a margin round it
   function pageMap(lines) {
