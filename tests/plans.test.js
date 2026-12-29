@@ -52,7 +52,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
     { get: (t, k) => (k in t ? t[k] : () => null) });
   w.Plan.init(app);
-  return Object.assign(w, { state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
+  return Object.assign(w, { app, state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
     open: (p) => w.Plan.importFile({ name: 'x.plan.json', text: async () => JSON.stringify(p) }),
     recorded: () => state.rec.objects, title: () => state.rec.title, draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
     fire: (n) => { for (const f of on[n] || []) f({}); } });
@@ -526,4 +526,18 @@ test("the first phase has its title too, once the opening's over, unless it's th
   open(); press('End'); assert.strictEqual(w.Opening.up, null); assert.strictEqual(at(), 2); press('Escape');
   await w.open(plan({ id: 'one', steps: [{ id: 's1', title: '', phase: 'All of it' }, { id: 's2', title: '' }] })); await wait(5);
   open(); assert.strictEqual(w.Opening.up, null);
+});
+
+test('the next unit placed is what was last chosen, and NEXT UNIT leaves the one before as it is', async () => {
+  const w = page(); await wait(5);
+  w.Game.names = () => ({ jet: { name: 'Jet', kind: 'aircraft' }, tank: { name: 'Tank', kind: 'vehicle' }, boat: { name: 'Boat', kind: 'ship' } });
+  Object.assign(w.app, { unproject: () => ({ lng: 1, lat: 1 }), select: (o) => { w.state.selected = o; }, seek() {}, sizeClass: () => 1 });
+  await w.open(plan({ tokens: [] })); await wait(5);
+  const put = () => w.Plan.click({ clientX: 5, clientY: 5 }, null), choose = (type) => { w.element('pl-type').value = type; w.element('pl-type').onchange(); }, there = () => Array.from(w.recorded(), (o) => o.planTok.type);
+  w.element('pl-place').onclick(); put(); choose('tank'); put();
+  assert.deepStrictEqual(there(), ['tank', 'tank']);
+  w.element('pl-fresh').onclick(); choose('boat'); put();
+  assert.deepStrictEqual(there(), ['tank', 'tank', 'boat']);
+  w.element('pl-place').onclick(); choose('jet'); w.app.select(null); w.element('pl-place').onclick(); put();   // (changed with placing off: still the last chosen)
+  assert.deepStrictEqual(there(), ['tank', 'tank', 'jet', 'jet']);
 });

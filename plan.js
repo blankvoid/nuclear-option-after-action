@@ -1178,12 +1178,12 @@
       '<button id="pl-mission"></button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
-      '<button id="pl-place" title="Click the map to place a unit (Esc, or this again, stops)">+ PLACE</button><button id="pl-notesbtn" title="Notes for this step, shown beside the map as you present it">NOTES</button>' +
-      '<span class="gap" id="pl-tip"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
+      '<button id="pl-notesbtn" title="Notes for this step, shown beside the map as you present it">NOTES</button>' +
+      '<span class="gap"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
       '<div class="row many"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
       '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div>' +
       '<div class="row" id="pl-notesrow" hidden><textarea id="pl-notes" maxlength="' + NOTES + '" rows="3" placeholder="NOTES FOR THIS STEP: WHAT TO SAY, OR WHAT TO REMEMBER. SHOWN BESIDE THE MAP WHEN PRESENTED, AND TO WHOEVER YOU SHARE THE PLAN WITH"></textarea></div></div>' +
-      '<div class="panel box" id="pl-unit"><div class="row">' +
+      '<div class="panel box" id="pl-unit"><div class="row"><button id="pl-place" title="Choose a side and a type, then click the map: a unit for each click (Esc, or this again, stops)"></button><span class="hint" id="pl-hint"></span><button id="pl-fresh" title="Leave the one just placed as it is: what you choose is then only for the next">NEXT UNIT</button></div><div class="row fields">' +
       '<span class="sides ed">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" class="ed" title="The unit\'s type (a group: all of them)"><option value="" hidden>MIXED TYPES</option>' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
         opts.filter((o) => groupOf(o) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
@@ -1195,8 +1195,7 @@
       '<div class="row xtra any"><label id="pl-seeby">SEEN BY <select id="pl-see" title="Who sees the picked unit, group or drawing when the plan is presented: everyone, one side\'s briefing, or only you while planning">' + SEES.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('') + '</select></label>' +
       '<button id="pl-card" title="The picked squadron\'s (or unit\'s) flight card: its waypoints, distances, headings and times">FLIGHT CARD</button>' +
       '<button id="pl-last" class="many" title="The picked unit, or line, arrow or zone, is gone after this step: it left, or no longer matters (click again to keep it)">LAST STEP</button>' +
-      '<button id="pl-dead" class="many one" title="The picked unit or group is destroyed after this step, and seen to be on the way to the next (click again to undo it)">DESTROYED</button></div>' +
-      '<div class="hint" id="pl-hint"></div></div>' +
+      '<button id="pl-dead" class="many one" title="The picked unit or group is destroyed after this step, and seen to be on the way to the next (click again to undo it)">DESTROYED</button></div></div>' +
       '<div class="panel box" id="pl-guide" hidden></div>';
     el.classList.toggle('more', !!app.store.get('planMore', false)); $('pl-more').classList.toggle('on', el.classList.contains('more'));
     $('pl-more').onclick = () => { $('pl-more').blur(); const on = el.classList.toggle('more'); $('pl-more').classList.toggle('on', on); app.store.set('planMore', on); };
@@ -1211,8 +1210,9 @@
     $('pl-place').onclick = () => {   // placing puts away a drawing tool, so the next click places
       placing = !placing;
       if (placing && Tools.tool()) Tools.stop();
-      mark();
+      sync(true);
     };
+    $('pl-fresh').onclick = () => { $('pl-fresh').blur(); app.select(null); sync(true); };
     el.querySelector('.sides').onclick = (e) => { const b = e.target.closest('button'); if (b) edit({ side: b.dataset.side }); };
     $('pl-type').onchange = () => edit({ type: $('pl-type').value });
     $('pl-agl').onchange = () => {   // a height, or (+600, -200) how much higher or lower
@@ -1262,7 +1262,7 @@
     lastSel = undefined; lastStep = -1; sync(); mark(); markUndo();
   }
   function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) ? o.planTok : null; }
-  // The panel folded to one line, or shown again (app.js): placing goes with + PLACE
+  // The panel folded to one line, or shown again (app.js): placing goes with its button
   function folded(on) { if (on && placing) { placing = false; mark(); } $('pl-fold').blur(); }
   // the picked unit, or a picked group's: [] with nothing picked
   function pickedAll() {
@@ -1275,7 +1275,10 @@
     const toks = pickedAll();
     if (ch.type && !flies(ch.type)) ch.agl = 0;
     if (ktOf(ch.type)) for (const tk of toks) { if (!cur() || ktOf(tk.type)) continue; const at = poseAt(tk, cur()); Object.assign(tk, at, { from: plan.steps[cur()].id }); delete tk.keys; delete tk.msl; }   // (a unit made one: here, now)
-    if (!toks.length) { Object.assign(next, ch); if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500; sync(true); return; }
+    if (!toks.length) Object.assign(next, ch);
+    else for (const k of ['side', 'type']) if (ch[k]) next[k] = ch[k];   // (the last side and type chosen are the next one's, whatever they were chosen for)
+    if (ch.type && flies(ch.type) && !next.agl) next.agl = 1500;
+    if (!toks.length) { sync(true); return; }
     // where it stands is the step's; what it is, all of them
     const pose = {}, rest = {};
     for (const [k, v] of Object.entries(ch)) (POSE.includes(k) ? pose : rest)[k] = v;
@@ -1434,7 +1437,10 @@
     // a group: what they share, blank where they differ
     const same = (f) => (g.every((t) => f(t) === f(g[0])) ? f(g[0]) : '');
     const aglOf = (t) => Math.round(t.msl != null && i <= fromIdx(t) ? t.msl : (poseAt(t, i) || t).agl || 0), fly = g.filter((t) => lofty(t.type));
-    const at = tk && poseAt(tk, i), v = g.length ? { side: same((t) => t.side), type: same((t) => t.type) } : tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
+    const at = tk && poseAt(tk, i);
+    // Placing, the next click puts down what the box shows: another of the one picked
+    if (placing && tk) { Object.assign(next, { side: tk.side, type: tk.type, hdg: (at || tk).hdg || 0 }); if (lofty(tk.type) && tk.msl == null) next.agl = (at || tk).agl || 0; }
+    const v = g.length ? { side: same((t) => t.side), type: same((t) => t.type) } : tk ? Object.assign({}, tk, at || {}) : next, el = $('planpanel');
     // the side buttons in the colours the units are drawn in: blue yours, red theirs
     const rs = app.state.rec, f = rs && rs.friendly;
     for (const b of el.querySelectorAll('.sides button')) {
@@ -1471,7 +1477,7 @@
     const n = pickedAll().length, ds = Tools.picked(), d = ds.length;
     const what = d ? ds.map((L) => (L.kind || 'line') + (L.name || '')).join() : '';
     if (what !== drawnSig) { drawnSig = what; mark(); }   // (a drawing picked or let go: the line under the buttons)
-    for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasany', !!(n || d)], ['idle', !placing && !n && !d]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
+    for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasany', !!(n || d)]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
   }
   // A first plan, a line at a time: each ticked off as it's done. Up until it's shared
   // once, or shut; SHOW ME HOW in the help brings it back
@@ -1485,7 +1491,7 @@
     const did = [plan.tokens.length > 0, plan.steps.some(mine), plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), app.store.get('planShown', false), false].slice(skip), at = did.indexOf(false), sig = did.join() + placing;
     if (sig === guideSig) return;
     guideSig = sig; el.hidden = false;
-    const how = [placing ? 'Choose a side and a unit above, then click the map. + PLACE again when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: a click moves on, and END is in the buttons that come up as you move the mouse', 'Press MORE, then EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK (best for small briefings) or SAVE THE FILE' : 'SAVE THE FILE')].slice(skip);
+    const how = [placing ? 'Choose a side and a unit above, then click the map. DONE when you have enough' : 'Press + PLACE UNIT, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: a click moves on, and END is in the buttons that come up as you move the mouse', 'Press MORE, then EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK (best for small briefings) or SAVE THE FILE' : 'SAVE THE FILE')].slice(skip);
     el.innerHTML = '<div class="row"><b>YOUR FIRST PLAN</b><span class="gap"></span><button id="pl-noguide" title="Shut this (? then PLAN brings it back)">×</button></div><ol>' +
       ['Place a unit', 'Add a step', 'Move it', 'Show it', 'Share it'].slice(skip).map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
     $('pl-noguide').onclick = () => { app.store.set('planGuided', true); guide(); };
@@ -1507,14 +1513,14 @@
   function mark() {
     if (!plan || !$('pl-place')) return;
     shape(); guide();
-    $('pl-place').classList.toggle('on', placing);
+    $('pl-place').classList.toggle('on', placing); $('pl-place').textContent = placing ? 'DONE' : '+ PLACE UNIT';
     const tk = picked(), n = tk ? 1 : pickedAll().length;
-    $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · + PLACE AGAIN TO STOP' :
+    $('pl-hint').textContent = placing ? (n ? 'CLICK FOR ANOTHER ' : 'CLICK THE MAP TO PLACE ') + (typeOf(next.type).name || 'A UNIT').toUpperCase() + (n ? ' · CHANGES GO TO THIS ONE TOO' : '') :
       tk && ktOf(tk.type) ? strikeOf(tk) + (fromIdx(tk) ? ' · GOES OFF ON THE WAY INTO STEP ' + (fromIdx(tk) + 1) : ' · HAS JUST GONE OFF AS THE PLAN OPENS') + ' · HGT IS HOW HIGH IT BURSTS · DRAG IT TO MOVE · DELETE REMOVES IT' :
       tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · CLICK THE MAP TO LET GO' :
       !n && Tools.picked().length ? (Tools.picked().length > 1 ? Tools.picked().length + ' DRAWINGS PICKED' : Tools.nameOf(Tools.picked()[0]) + ' PICKED') + ' · ITS COLOURS ARE BESIDE IT · CLICK THE MAP TO LET GO' :
-      n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · CLICK THE MAP TO LET GO' : '';
-    $('pl-tip').textContent = plan.tokens.length ? 'CLICK A UNIT TO EDIT IT · DRAG IT TO MOVE IT' : '';
+      n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · CLICK THE MAP TO LET GO' :
+      plan.tokens.length ? 'CLICK A UNIT TO EDIT IT · DRAG IT TO MOVE IT' : 'AIRCRAFT, VEHICLES, SHIPS, BUILDINGS AND STRIKES';
     $('pl-saved').classList.toggle('bad', diskBad);
     $('pl-saved').textContent = bare ? 'UNCHANGED' : diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }
