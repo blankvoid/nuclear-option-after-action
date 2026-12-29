@@ -189,7 +189,7 @@
       env: Object.fromEntries(SKY.filter((k) => num(env[k])).map((k) => [k, env[k]])),
     };
     put(out, { description: typeof v.description === 'string' ? v.description.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').slice(0, 6000) : '', side: one(v.side, ['Boscali', 'Primeva']) });
-    return out.objectives.length || out.description ? out : undefined;
+    return out.objectives.length || out.description || Object.keys(out.env).length ? out : undefined;
   }
   function clean(p) {
     p = obj(p);

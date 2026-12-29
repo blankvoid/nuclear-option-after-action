@@ -1062,6 +1062,7 @@
     plan = prev;
     // briefed for a side: seen from it, as a player's recording is (theirs red, yours blue)
     rec.linesKey = linesKey(p);   // (the tools keep its drawings there)
+    rec.title = p.title || rec.title;   // (its own name, whichever mission it's for)
     rec.forSide = FACTION[p.side] ? FACTION[p.side].toLowerCase() : null;
     rec.steps = p.steps.map((st, i) => { const ph = phaseAt(i, p); return { t: i * STEP, title: st.title, phase: st.phase ? ph : null }; });
     return rec;
@@ -1171,7 +1172,8 @@
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-seeview" title="Take the camera to this step\'s view, as it will be when presented" hidden>SEE VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
       '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
       '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button>' +
-      '<button id="pl-one" title="Put the whole mission on one step, everything there from the start" hidden>ONE STEP</button></div>' +
+      '<button id="pl-one" title="Put the whole mission on one step, everything there from the start" hidden>ONE STEP</button>' +
+      '<button id="pl-mission"></button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
       '<button id="pl-place" title="Click the map to place a unit (Esc, or this again, stops)">+ PLACE</button><button id="pl-notesbtn" title="Notes for this step, shown beside the map as you present it">NOTES</button>' +
@@ -1201,6 +1203,7 @@
     $('pl-title').oninput = () => { plan.title = $('pl-title').value; save(); };
     $('pl-export').onclick = exportPlan;
     $('pl-dup').onclick = () => { $('pl-dup').blur(); duplicate(plan.id); };
+    $('pl-mission').onclick = () => { $('pl-mission').blur(); chooseMission(); };
     $('pl-one').onclick = () => { $('pl-one').blur(); oneStep(); };
     $('pl-exit').onclick = () => leave();
     $('pl-place').onclick = () => {   // placing puts away a drawing tool, so the next click places
@@ -1401,6 +1404,8 @@
     if (see.disabled !== !seers.length) see.disabled = !seers.length;
     const sv = seers.length ? (seers.every((q) => (q.see || '') === (seers[0].see || '')) ? seers[0].see || '' : null) : '';
     if (document.activeElement !== see && (sv === null ? see.selectedIndex !== -1 : see.value !== sv)) { if (sv === null) see.selectedIndex = -1; else see.value = sv; }
+    const ms = plan.mission; $('pl-mission').textContent = ms ? 'MISSION: ' + (ms.length > 24 ? ms.slice(0, 23) + '\u2026' : ms).toUpperCase() : 'USE A MISSION';
+    $('pl-mission').title = ms ? 'Its weather, time, objectives and airbases are ' + ms + '\'s. Click to change it, or go without' : 'Brief this plan for a mission on its map, one of the game\'s or your own: it takes on the mission\'s weather, time, objectives and airbases. Your units, steps and drawings stay as they are';
     $('pl-one').hidden = plan.steps.length < 2 || !plan.steps.some((x) => x.aims);
     $('pl-still').classList.toggle('on', !plan.still);
     $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = $('pl-seeview').hidden = !plan.steps[i].view;
@@ -2585,6 +2590,9 @@
     const ask = async () => { try { const r = window.HOSTED ? {} : await fetch('api/missions'); if (r.ok) { list = (await r.json()).missions || []; server = true; } } catch (e) { /* no server */ } };
     const [mine] = await Promise.all([Missions.list().catch(() => []), ask()]);
     if (!el || !el.isConnected || me !== looking) return;
+    // (for a plan already drawn, only those on its map; one whose map isn't known is asked when it's chosen)
+    const map = el.dataset.map, here = (m) => !map || m.map === undefined || mapKey(m.map) === map;
+    if (map) { list = list.filter(here); for (const f of mine) if (f.missions) f.missions = f.missions.filter(here); }
     const but = (m, folder) => '<button data-custom="' + esc(m.id) + '" data-name="' + esc(m.name) + '">' + esc(m.name) + (server && m.map !== undefined ? '<small>' + esc(mapTitle(m.map)) + '</small>' : '') + '</button>' + (folder ? '<button class="co" data-folder="' + esc(m.id) + '" title="Open the folder this mission is in" aria-label="Open the folder of ' + esc(m.name) + '">FOLDER</button>' : '');
     const forget = (f) => ' <button class="co" data-mforget="' + esc(f.id) + '" title="Take this folder off the list: nothing in it is touched" aria-label="Forget the folder ' + esc(f.name) + '">FORGET</button>';
     // yours come before the game's, once there are some
@@ -2626,6 +2634,58 @@
     } catch (e) { app.say('COULD NOT READ THAT MISSION'); }
   }
   // A mission editor file: a plan from its units, and its objectives for the briefing
+  // ---------- a mission for a plan that has one already drawn ----------
+  // Its weather, time, objectives and airbases, and nothing else of it: the plan's own units, steps
+  // and drawings stay. One of yours is read again by its name each time the page opens the plan (customBriefing in
+  // app.js), so what you've changed in it since shows; from a file of its own (file), it can't be, so its briefing's kept
+  function useMission(m, file) {
+    if (m && mapKey(m.map) !== mapKey(plan.map)) { app.say('THAT MISSION IS ON ANOTHER MAP: ' + String((Game.maps()[mapKey(m.map)] || {}).name || m.map).toUpperCase()); return false; }
+    const name = m ? m.name : '';
+    if (name !== plan.mission) for (const s of plan.steps) { delete s.aims; delete s.holds; delete s.sky; }   // (the last mission's)
+    plan.mission = name; delete plan.brief;
+    if (file) { const b = briefFor('*'); if (b) plan.brief = b; }
+    $('planpick').hidden = true; rebuild(); sync(true);
+    app.say(m ? 'NOW FOR ' + name.toUpperCase() + ': ITS WEATHER, TIME, OBJECTIVES AND AIRBASES' : 'NO MISSION NOW: YOUR UNITS, STEPS AND DRAWINGS ARE AS THEY WERE');
+    return true;
+  }
+  async function readCustom(id) {
+    if (id[0] === '~') { try { return await Missions.read(id); } catch (e) { await Missions.list(); return Missions.read(id); } }   // (in a folder you chose)
+    const r = await fetch('api/mission?id=' + encodeURIComponent(id)); if (!r.ok) throw new Error(r.status); return r.json();
+  }
+  async function useCustom(id, name) {
+    const p = plan;
+    try { const M = await readCustom(id); if (plan !== p) return; const m = Game.addMission(name, M); if (m) useMission(m); else app.say('NOT A MISSION FILE: ' + name); } catch (e) { app.say('COULD NOT READ THAT MISSION'); }
+  }
+  // The list, of missions on the plan's map only
+  function chooseMission() {
+    const el = $('planpick'); app.onlyOpen('planpick'); $('picker').hidden = true;
+    const own = (Game.maps()[mapKey(plan.map)] || {}).name || plan.map, list = Object.values(Game.missions()).filter((m) => !m.custom && mapKey(m.map) === mapKey(plan.map));
+    el.querySelector('.inner').innerHTML = '<h2>A MISSION FOR THIS PLAN</h2><p class="hint">The plan takes on its weather, time, objectives and airbases. Your units, steps, phases and drawings stay as they are. Only missions on ' + esc(own) + ' are here.</p>' +
+      '<input id="pp-find" type="search" placeholder="FIND A MISSION" aria-label="Find a mission">' +
+      '<h2 class="sub" id="pp-game">FROM THE GAME</h2>' + (list.length ? missionGroup(esc, own, list) : '<p class="hint">' + (Game.small() ? 'Choose your Nuclear Option folder, from PLAN, to have the game\'s own missions here.' : 'The game has none on this map.') + '</p>') +
+      '<div id="pp-customs"><h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom" data-map="' + esc(mapKey(plan.map)) + '"><b>LOOKING\u2026</b></div><div class="row" id="pp-folders"></div></div>' +
+      '<div class="row" id="pp-end"><label class="btn" title="A mission file from the game\'s mission editor">OPEN A MISSION FILE\u2026<input id="pp-file" type="file" accept=".json" hidden></label>' + (plan.mission ? '<button class="btn" id="pp-none" title="The plan keeps its units, steps and drawings">NO MISSION</button>' : '') + '<button class="btn" id="pp-close">CLOSE</button></div>';
+    el.hidden = false; $('pp-find').oninput = findIn;
+    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; if (e.key !== 'Enter' || !$('pp-find').value.trim()) return; const hits = [...el.querySelectorAll(FOUND)].filter((x) => !x.hidden); if (hits.length === 1) hits[0].click(); else app.say(hits.length ? hits.length + ' FOUND: CLICK THE ONE YOU WANT' : 'NOTHING OF THAT NAME'); };
+    if (window.matchMedia && matchMedia('(pointer: fine)').matches) $('pp-find').focus({ preventScroll: true });
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-mission],[data-custom],[data-folder],[data-mpick],[data-mallow],[data-mforget],#pp-none,#pp-close');
+      if (!b) { if (e.target === el) el.hidden = true; return; }
+      if (b.id === 'pp-close') el.hidden = true; else if (b.id === 'pp-none') useMission(null);
+      else if (b.dataset.mission) { const m = Game.missions()[b.dataset.mission.toLowerCase()]; if (m) useMission(m); }
+      else if (b.dataset.custom) useCustom(b.dataset.custom, b.dataset.name);
+      else if ('mpick' in b.dataset) pickFolder();
+      else if (b.dataset.mallow) Missions.allow(b.dataset.mallow).catch(() => false).then((ok) => { if (ok) customList(); else app.say('THE BROWSER SAID NO: CLICK TO BE ASKED AGAIN'); });
+      else if (b.dataset.mforget) Missions.forget(b.dataset.mforget).then(customList);
+      else if (b.dataset.folder) showFolder(b.dataset.folder);
+    };
+    $('pp-file').onchange = async (e) => {
+      const f = e.target.files[0], p = plan; e.target.value = ''; if (!f) return; const name = f.name.replace(/\.json$/i, ''); let m = null;
+      try { m = Game.addMission(name, JSON.parse(await f.text())); } catch (x) { /* said below */ }
+      if (plan !== p) return; if (m) useMission(m, true); else app.say('NOT A MISSION FILE: ' + f.name);
+    };
+    customList();
+  }
   async function fromMissionJSON(M, name, how, l) {
     const m = Game.addMission(name, M);
     if (!m) { app.say('NOT A MISSION FILE: ' + name); return false; }
@@ -2854,7 +2914,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

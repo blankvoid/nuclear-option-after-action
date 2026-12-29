@@ -54,7 +54,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Plan.init(app);
   return Object.assign(w, { state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
     open: (p) => w.Plan.importFile({ name: 'x.plan.json', text: async () => JSON.stringify(p) }),
-    recorded: () => state.rec.objects, draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
+    recorded: () => state.rec.objects, title: () => state.rec.title, draw: (L) => { lines.push(L); w.Tools.saveLines(); }, lines: () => lines,
     fire: (n) => { for (const f of on[n] || []) f({}); } });
 }
 const plan = (o = {}) => Object.assign({ id: 'p1', title: 'Strike', map: 'terrain1', created: '2026-12-22T00:00:00Z', steps: [{ id: 's1', title: '' }, { id: 's2', title: '' }],
@@ -498,4 +498,19 @@ test('what a plan comes to: its targets by kind, only what its side is shown, an
   assert.equal(f.CLOUD, '30% \u2192 90%'); assert.equal(f['LOCAL TIME'], '06:00 \u2192 07:30'); assert.equal(f.WIND, '270\u00b0 8 M/S'); assert.ok(w.Plan.facts().length <= 8);
   await w.open(plan({ side: '', tokens: [tk('a', 'Orange', 'unknown.sea'), tk('b', 'Violet', 'unknown.air')] })); await wait(5);
   const both = Object.fromEntries(w.Plan.facts()); assert.equal(both.BDF, '1 AIR'); assert.equal(both.PALA, '1 SEA'); assert.ok(!('CLOUD' in both), 'no forecast without a mission');
+});
+
+test("a plan already drawn can be briefed for a mission: its weather and aims come, the plan's own work stays", async () => {
+  const w = page(); await wait(5); w.Sky = w.Sky || { level: () => 'Overcast' }; w.Tools.skyTurn = () => '';
+  const M = { alpha: { name: 'Alpha', map: 'terrain1', env: { time: 6, weather: 0.65, wind: 0 }, objectives: [], start: [], factions: [] }, away: { name: 'Away', map: 'other', env: {}, objectives: [], start: [] } };
+  w.Game.missions = () => M; w.Game.maps = () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' }, other: { key: 'Other', name: 'ELSEWHERE' } });
+  await w.open(plan({ title: 'Mine', steps: [{ id: 's1', title: 'In', phase: 'One', aims: ['old'], sky: { time: 1 } }, { id: 's2', title: 'Out' }], tokens: [{ id: 'a', type: 'jet', side: 'Violet', lon: 0, lat: 0, agl: 100, hdg: 0, keys: { s2: { lon: 0.1, lat: 0 } } }] })); await wait(5);
+  const now = () => { w.Plan.leave(true); }, was = JSON.stringify(w.Plan.copyFor('').tokens);
+  assert.equal(w.Plan.useMission('away'), false, 'not one on another map'); assert.equal(w.Plan.copyFor('').mission, '');
+  assert.equal(w.Plan.useMission('alpha'), true); await wait(5);
+  let p = w.Plan.copyFor(''); assert.equal(p.mission, 'Alpha'); assert.equal(p.title, 'Mine'); assert.equal(w.title(), 'Mine', 'the heading is the plan\'s own'); assert.equal(JSON.stringify(p.tokens), was);
+  assert.deepEqual([...p.steps].map((s) => [s.title, s.phase, s.aims, s.sky]), [['In', 'One', undefined, undefined], ['Out', undefined, undefined, undefined]], "another mission's aims and weather go");
+  w.element('pl-undo').onclick(); await wait(5); assert.equal(w.Plan.copyFor('').mission, '', 'and it can be undone');
+  w.element('pl-redo').onclick(); await wait(5); assert.equal(w.Plan.copyFor('').mission, 'Alpha');
+  w.Plan.useMission(''); await wait(5); p = w.Plan.copyFor(''); assert.equal(p.mission, ''); assert.equal(JSON.stringify(p.tokens), was); now();
 });
