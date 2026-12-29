@@ -529,10 +529,12 @@
   // ---------- the curtain ----------
   // From a toy theatre: printed on card in flat red and brass, each with one darker tone for
   // its shade, the folds put in by hand in ink, and cut out with scissors, so that the card
-  // shows at its edges. Four stiff pieces, two a side, which tilt and are pulled off by cords
+  // shows at its edges. Four stiff widths, two a side, each cut across at the lower third: eight
+  // pieces, which the cords draw open at the cut, and then pull off
   const RED = '#a23f2e', REDDER = '#74281f', BRASS = '#cda550', BRASSY = '#96702f', INK = '#24180c', CARD = '#efe4c4';
   // One piece, wide across, from up above the top of the screen; way: 1 for the left side of the
-  // stage, -1 for the right; seed: which piece it is, no two being alike. Returns its outline
+  // stage, -1 for the right; seed: which piece it is, no two being alike. Returns { trace, down }, to cut
+  // it with: lines through points, and points down the cloth at u (0 to 1) of the way across
   function drape(g, across, H, up, way, seed) {
     const R = (n) => own(seed * 23.3 + n * 1.618), n = Math.max(3, Math.round(across / 78)), size = Math.max(0.75, Math.min(1.4, H / 900)), hem = H * 0.93;
     const cuts = Array.from({ length: n + 1 }, (_, i) => (i === 0 ? 0 : i === n ? 1 : (i + (R(i) - 0.5) * 0.7) / n)), snip = (y, r) => 0.9 * Math.sin(y / 61 + r) + 0.5 * Math.sin(y / 23 + r * 2), X = (u, y) => { const x = across * u + snip(y, seed) * u + snip(y, seed + 2) * (1 - u); return way > 0 ? x : across - x; };
@@ -568,27 +570,52 @@
     for (let i = 1; i < m; i++) { const u = (i + 0.5 * (own(i * 3) - 0.5)) / m, a = at(u, 16), b = at(u, 1 + 5 * own(i * 7)); thread.moveTo(a[0], a[1]); thread.lineTo(b[0], b[1]); }
     g.fillStyle = RED; g.fill(loz); g.strokeStyle = INK; g.lineWidth = 1.3 * size; g.stroke(loz); g.lineWidth = 1.1 * size; g.stroke(thread);
     for (const [off, k] of [[50, 2.2], [46, 0.9], [21, 0.9], [17, 2]]) { g.lineWidth = k * size; g.stroke(trace(row(off))); }
-    g.restore(); return outline;
+    g.restore(); return { trace, down, size };
   }
-  // The four of them, each drawn once for a screen's size. pose(inner, way): how each is held,
-  // { turn (radians, its foot outwards), out (px it's been pulled) }. Returns, for each side, where
-  // the cord's tied to the inner one, and the outline of both
+  // Each width drawn once for a screen's size, and cut in two. The lower piece goes on up behind the
+  // upper, so that there's card behind the cut however far it's opened. pose(inner, way): how each is
+  // held, { tie (0 hanging, to 1 drawn open), rock (radians), out (px it's been pulled) }: drawn open,
+  // the upper swings out at its foot, and the lower hangs from the same corner, its foot swung back in.
+  // Returns, for each side, where the cord's tied to the inner one, and the outline of all of it
+  const CUT = 0.66, BEHIND = 0.5, OPEN = 0.25;   // of the screen's height; and of its width, how far the cut's drawn
   let cards = null;
   function drapes(g, W, H, pose) {
     const k = g.getTransform().a || 1, of = [W, H, k].join(), half = W / 2, up = H * 0.35, PAD = 34, spans = [[-60, half * 0.57 + 60], [half * 0.48, half * 0.52 + 7]];   // (from, wide: they overlap a little)
+    const sheet = (wide, y0, y1) => { const c = document.createElement('canvas'); c.width = Math.ceil((wide + 2 * PAD) * k); c.height = Math.ceil((y1 - y0) * k); const q = c.getContext('2d'); q.setTransform(k, 0, 0, k, PAD * k, -y0 * k); return [c, q]; };
     if (!cards || cards.of !== of) {
       cards = { of, all: [0, 1].flatMap((inner) => [1, -1].map((way, i) => {
-        const c = document.createElement('canvas'), wide = spans[inner][1]; c.width = Math.ceil((wide + 2 * PAD) * k); c.height = Math.ceil((H + up) * k);
-        const q = c.getContext('2d'); q.setTransform(k, 0, 0, k, PAD * k, up * k); return { inner, way, c, wide, x: way > 0 ? spans[inner][0] : W - spans[inner][0] - wide, outline: drape(q, wide, H, up, way, 1 + inner * 2 + i) };
+        const wide = spans[inner][1], seed = 1 + inner * 2 + i, [whole, q] = sheet(wide, -up, H), { trace, down, size } = drape(q, wide, H, up, way, seed), low = H * (CUT - BEHIND);
+        // the cut: scissors, so not quite straight, nor quite level
+        const cut = Array.from({ length: 31 }, (_, n) => { const u = n / 30; return [(way > 0 ? u : 1 - u) * wide, H * CUT + size * ((own(seed * 7) - 0.5) * 16 * (1 - u) + 1.6 * Math.sin(u * 7 + seed) + 0.8 * Math.sin(u * 19 + seed * 3))]; });
+        const all = [[-PAD, wide + PAD], [wide + PAD, -PAD]][way > 0 ? 0 : 1], ends = (y) => [[all[1], y], [all[0], y]], line = [[all[0], cut[0][1]], ...cut, [all[1], cut[30][1]]];
+        const [top, a] = sheet(wide, -up, H * CUT + 30 * size), edge = trace(cut); a.lineJoin = 'round';
+        a.fillStyle = 'rgba(36,24,12,0.34)'; a.fill(trace([...cut.map(([x, y]) => [x + 13 * size * way, y - 2]), ...cut.map(([x, y]) => [x + 13 * size * way, y + 13 * size]).reverse()]));   // (its shadow, on the piece under it)
+        for (const [c, l] of [[INK, 11], [CARD, 8.6]]) { a.strokeStyle = c; a.lineWidth = l * size; a.stroke(edge); }
+        a.save(); a.clip(trace([...line, ...ends(-up)])); a.drawImage(whole, -PAD, -up, whole.width / k, whole.height / k); a.restore();
+        const [foot, b] = sheet(wide, low, H); b.drawImage(whole, -PAD, -up, whole.width / k, whole.height / k);
+        const box = (y0, y1) => { const p = trace([...down(() => 1, y0, y1), ...down(() => 0, y0, y1).reverse()]); p.closePath(); return p; };
+        return { inner, way, wide, x: way > 0 ? spans[inner][0] : W - spans[inner][0] - wide, top: { c: top, y: -up, edge: box(-up, H * CUT) }, foot: { c: foot, y: low, edge: box(low, H * 0.94) } };
       })) };
     }
-    const sides = { 1: { edge: new Path2D() }, [-1]: { edge: new Path2D() } };
-    for (const q of cards.all) {
-      const { turn, out } = pose(q.inner, q.way), px = q.x + q.wide / 2, py = -up * 0.4, m = new DOMMatrix().translateSelf(px - q.way * out, py).rotateSelf(q.way * turn * 180 / Math.PI).translateSelf(-px, -py);
-      g.save(); g.transform(m.a, m.b, m.c, m.d, m.e, m.f); g.drawImage(q.c, q.x - PAD, -up, q.c.width / k, q.c.height / k); g.restore();
-      const side = sides[q.way]; side.way = q.way; side.edge.addPath(q.outline, m.translate(q.x, 0));
-      if (q.inner) { const at = m.transformPoint({ x: q.way > 0 ? half + 1 : half - 1, y: H * 0.64 }); side.x = at.x; side.y = at.y; }
-    }
+    const sides = { 1: { edge: new Path2D(), way: 1 }, [-1]: { edge: new Path2D(), way: -1 } }, wide = Math.min(0.6, Math.asin(Math.min(0.565, OPEN * W / (H * (CUT + 0.14))))), DEGS = 180 / Math.PI;
+    const put = cards.all.map((q) => {
+      const { tie, rock, out } = pose(q.inner, q.way), turn = wide * tie * (q.inner ? 1 : 0.9) + rock, back = wide * tie * 0.95 - rock * 1.6, px = q.x + q.wide / 2, py = -H * 0.14, x = q.way > 0 ? q.x + q.wide : q.x, y = H * CUT;
+      const top = new DOMMatrix().translateSelf(px - q.way * (out + 0.06 * W * tie), py).rotateSelf(q.way * turn * DEGS).translateSelf(-px, -py), at = top.transformPoint({ x, y });
+      const foot = new DOMMatrix().translateSelf(at.x, at.y).rotateSelf(-q.way * back * DEGS).translateSelf(-x, -y + (0.93 - CUT) * H * (1 / Math.cos(back) - 1));   // (let down a little, so its hem's still on the floor)
+      if (q.inner) Object.assign(sides[q.way], { x: at.x, y: at.y });
+      return { q, top, foot };
+    });
+    const lay = (p, which, below) => {
+      const c = p.q[which], m = p[which]; g.save(); g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+      if (below) { g.beginPath(); g.rect(p.q.x - PAD, H * (CUT - 0.035), p.q.wide + 2 * PAD, H); g.clip(); }
+      g.drawImage(c.c, p.q.x - PAD, c.y, c.c.width / k, c.c.height / k); g.restore();
+      if (!below) sides[p.q.way].edge.addPath(c.edge, m.translate(p.q.x, 0));
+    };
+    const [outer, inner] = [0, 1].map((n) => put.filter((p) => p.q.inner === n));
+    for (const p of [...outer, ...inner]) lay(p, 'foot');
+    for (const p of outer) lay(p, 'top');
+    for (const p of inner) lay(p, 'foot', true);   // (again, over the end of the outer one's cut)
+    for (const p of inner) lay(p, 'top');
     return [sides[1], sides[-1]];
   }
   // One side's cord: from the wall, round the cloth at x, y, and the tassel it ends in, printed and
@@ -1106,7 +1133,7 @@ Looks.add('carcosa', {
       const w = W(), h = H(), { s, ui } = P, F = ui.head, ink = '#1a1208', n = P.phases.length;
       g.globalAlpha = P.a; g.fillStyle = rgba(ink, 0.75 * P.a * seg(t, 0.2, 1.4)); g.fillRect(0, 0, w, h);
       if (P.a < 1) { g.translate(0, -(1 - P.a) * h); g.globalAlpha = 1; }   // (and goes up again)
-      const pose = (inner) => { const e = seg(t, inner ? 0.35 : 0, inner ? 1.7 : 1.35), on = 1 - (1 - e) ** 3, sway = 0.012 * Math.sin(t * 5) * Math.exp(-t * 0.9); return { turn: (inner ? 0.24 : 0.15) * (1 - on) + (t < 5.5 ? sway : 0), out: (1 - on) * w * 0.62 }; };
+      const pose = (inner) => { const e = seg(t, inner ? 0.35 : 0, inner ? 1.7 : 1.35), on = 1 - (1 - e) ** 3, sway = 0.012 * Math.sin(t * 5) * Math.exp(-t * 0.9); return { tie: 1 - out(seg(t, inner ? 0.75 : 0.55, inner ? 1.85 : 1.6)), rock: t < 5.5 ? sway : 0, out: (1 - on) * w * 0.62 }; };
       Carcosa.drapes(g, w, h, pose);
       const k = out(seg(t, 1.6, 2.2)); if (k <= 0) return '#f1ebd6';
       const bw = Math.min(w * 0.88, 640 * s), more = factRows(P, 2), low = more ? more * 25 + 14 : 0, bh = (270 + n * 32 + low) * s, x = w / 2; g.translate(x, h * 0.46 - 50 * s * (1 - k)); g.rotate(-0.008 - 0.03 * (1 - k)); g.globalAlpha = k;
@@ -1118,11 +1145,11 @@ Looks.add('carcosa', {
     },
   }),
   opening: ({ O, seg, out, inOut, hash, rgba, W, H, full, units }) => {
-  const curtain = (g, t) => {   // down until 2.2 seconds, and gone by about 5.2
-    // the cords come on from the wings, go taut, and tilt the inner pieces and then the outer
-    // ones as they pull them off. Stiff card: a jerk as it gives, and a wobble after
+  const curtain = (g, t) => {   // down until 2.2 seconds, drawn open by 4.2, and gone by 5.55
+    // the cords come on from the wings, go taut, and draw the cloth open at the cut, the inner
+    // pieces and then the outer. A moment like that, and it's all pulled off. Stiff card: a jerk as it gives, and a wobble after
     const dark = '#1a1208', w = W(), h = H(), size = Math.max(0.8, Math.min(1.7, h / 850)), on = inOut(seg(t, 2.2, 2.95)), taut = seg(t, 2.95, 3.15);
-    const pose = (inner, way) => { const from = (inner ? 3.1 : 3.42) + (way > 0 ? 0 : 0.05), e = seg(t, from, from + 1.7), go = e * e * (3 - 2 * e), give = Math.max(0, t - from), rock = give > 0 ? 0.022 * Math.sin(give * 13) * Math.exp(-give * 2.6) : 0; return { turn: (inner ? 0.24 : 0.15) * out(Math.min(1, e * 1.5)) * Math.min(1, e * 4) + rock, out: w * (inner ? 0.66 : 0.42) * go }; };
+    const pose = (inner, way) => { const from = (inner ? 3.1 : 3.2) + (way > 0 ? 0 : 0.05), e = seg(t, from, from + 0.95), go = seg(t, from + 1.2, from + 2.3), give = Math.max(0, t - from); return { tie: inOut(e), rock: give > 0 ? 0.022 * Math.sin(give * 13) * Math.exp(-give * 2.6) : 0, out: w * 0.62 * go * go * (3 - 2 * go) }; };
     g.fillStyle = rgba(dark, 1 - out(seg(t, 3.15, 4.6))); g.fillRect(0, 0, w, h);   // (the map's lit as it's uncovered)
     for (const q of Carcosa.drapes(g, w, h, pose)) {
       const wing = q.way > 0 ? -60 : w + 60, sway = 0.25 * Math.sin((t - 3.1) * 7) * Math.exp(-Math.max(0, t - 3.1) * 1.2) * seg(t, 3.1, 3.3) - 0.3 * Math.sin(on * Math.PI);
@@ -1135,7 +1162,7 @@ Looks.add('carcosa', {
   const scenes = {
     // a playbill on a red curtain, which parts; the company let down on strings
     carcosa: {
-      time: 8.05, units: [5.35, 6.85], order: (u) => u.x, first: '#1a1208', hint: '#a8925a',
+      time: 8.4, units: [5.8, 7.2], order: (u) => u.x, first: '#1a1208', hint: '#a8925a',
       read: { since: 1.5, from: 2.82, to: 2.85, till: 3.55, text: (I, s) => all(rehearsal(I, s.units.length)) },   // (the sign's drawn, the cords not on yet: it holds on the bill)
       span: [0.7, 0.9],
       unit(g, u, q, age, col) {   // let down on a string, which is drawn up again once it's there
@@ -1147,9 +1174,9 @@ Looks.add('carcosa', {
       },
       ground(g) { full(g, 1); },
       over(g, t) {
-        const w = W(), h = H(), I = O.S.info, open = inOut(seg(t, 3.75, 5.65)), F = O.S.look.ui.head;
+        const w = W(), h = H(), I = O.S.info, F = O.S.look.ui.head;
         units(g, this, O.S.units, t);
-        if (open < 1) {
+        if (t < 6.25) {
           curtain(g, t - 0.65);   // (once the sign's been drawn)
           // the lights come up, in three goes (the three knocks a play in Paris starts with)
           const dark = '#1a1208', lit = (seg(t, 0.25, 0.7) + seg(t, 0.85, 1.3) + seg(t, 1.45, 1.9)) / 3;
@@ -1174,10 +1201,10 @@ Looks.add('carcosa', {
     // the first time it's found (sign.js): what was on the screen yellows, the curtain comes
     // down over it (going up, backwards), and there's another look behind it when it goes up
     scenes['carcosa.enter'] = Object.assign({}, scenes.carcosa, {
-      time: 11.4, units: [0, 0], first: null, live: true,
+      time: 11.8, units: [0, 0], first: null, live: true,
       read: { since: 5, from: 7, to: 8.3, till: 9.1, text: () => 'FOR ONE NIGHT ONLY Carcosa A Play in Two Acts YOU HAVE BEEN EXPECTED It is kept with the other looks now. Mind which you wear.' },
       over(g, t) {
-        const w = W(), h = H(), I = O.S.info, down = 5.3 - 1.5 * Math.max(0, t - 1.6), up = t - 6.2;
+        const w = W(), h = H(), I = O.S.info, down = 5.55 - 1.6 * Math.max(0, t - 1.6), up = t - 6.2;
         if (t < 3.7) { g.fillStyle = rgba('#e0b93a', 0.55 * inOut(seg(t, 0, 2.2))); g.fillRect(0, 0, w, h); if (t > 1.6) curtain(g, Math.max(2.2, down)); return; }
         if (t > 4) I.change();   // (behind it)
         curtain(g, Math.max(2.2, up));
