@@ -8,7 +8,7 @@ Looks.add('fusion', {
   ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
   ui: { bg: '#020604', ui: '#7fe0a0', hi: '#e4ffee', dim: '#3f7a54', panel: 'rgba(3, 12, 7, .84)', font: '"Share Tech Mono", monospace', head: '"Share Tech Mono", monospace' },
   side: { blue: '#96ebd7', red: '#ff4840', green: '#cdff6e', orange: '#ffb43c', violet: '#b6a8ff', neutral: '#c8dccd' },
-  fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'arrow', ship: 'heat', label: '400 11px "Share Tech Mono", monospace',
+  fx: { scan: 0.12, grain: 0.16, vignette: 0.75, bloom: 0.45 }, glow: 7, air: 'hot', heli: 'hot', ship: 'heat', label: '400 11px "Share Tech Mono", monospace',
   grid: ['#6fcf94', 0.12],
   terrain: {
     // the ground's own imagery, greyed and tinted like a sensor's picture
@@ -17,6 +17,16 @@ Looks.add('fusion', {
     coast: '#b9e6c6', glow: '#1f5a36', texture: 'noise', amount: 0.06,
   },
 }, {
+  air: ({ box }) => {
+    // FUSION, with its ships: a heat signature, cool wings and its engines hot at the back
+    const o = [[0, -10], [1.9, -4], [7.8, 5], [2.4, 4.4], [1.8, 7.6], [-1.8, 7.6], [-2.4, 4.4], [-7.8, 5], [-1.9, -4]];
+    return { hot: { fill: o, parts: [{ line: o, width: 1.2, closed: true }, { fill: o, alpha: 0.35 }, { fill: box(0, 4.8, 2.2, 4.4), hot: true }] } };
+  },
+  heli: ({ disc, box }) => {
+    // its rotor's a faint ring, its engines hot under the hub
+    const o = [[0, -7], [2.7, -3.4], [2.3, 2.6], [-2.3, 2.6], [-2.7, -3.4]];
+    return { hot: [{ line: o, width: 1.2, closed: true }, { line: [[0, 2.6], [0, 9.5]], width: 1.3 }, { line: [[-2, 9.5], [2, 9.5]], width: 1.2 }, { fill: o, alpha: 0.35 }, { line: disc(0, -1, 8, 18), width: 0.9, closed: true, alpha: 0.6 }, { fill: box(0, 0.4, 3, 3), hot: true }] };
+  },
   ship: ({ fill, line }) => ({
     // FUSION, what a heat camera makes of it: rings, one in another, to a hot middle, aft
     // where its engines are; its heading out in front

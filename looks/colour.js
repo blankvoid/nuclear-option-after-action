@@ -11,7 +11,7 @@ Looks.add('colour', {
   ui: { bg: '#e6ecf1', ui: '#2a3946', hi: '#0a1520', dim: '#77858f', panel: 'rgba(247, 250, 252, .84)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
   side: { blue: '#1f6bff', red: '#e3203a', green: '#0f9c4c', orange: '#ff7400', violet: '#8a38ff', neutral: '#55626c' },
   ai: { blue: '#5b8de0', red: '#d65a6a', green: '#4a9a6a', orange: '#e8964a', violet: '#9a74dc', neutral: '#86919a' },
-  fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', ship: 'wake', label: '600 12px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.03, vignette: 0.18 }, glow: 0, air: 'chevron', heli: 'model', ship: 'wake', label: '600 12px Rajdhani, sans-serif',
   edge: true,   // the edge is the screen's colour: here white
   grid: ['#2a3946', 0.1], road: '#46535e', roadEdge: 0.4,   // roads a slate line on a faint light edge
   terrain: {
@@ -19,6 +19,10 @@ Looks.add('colour', {
     sea: ['#2c6a94', '#5d9cbf'], coast: null, glow: null, contour: '#3f4f5c',
   },
 }, {
+  heli: ({ disc }) => ({
+    // COLOUR: a painted model, its rotor a blur over it
+    model: [{ fill: [[0, -7], [2.6, -3], [2.2, 2], [0.8, 4], [0.8, 9], [-0.8, 9], [-0.8, 4], [-2.2, 2], [-2.6, -3]] }, { line: [[-2.6, 8.5], [2.6, 8.5]], width: 1.7 }, { fill: disc(0, -1, 8.2, 20), alpha: 0.24 }, { line: disc(0, -1, 8.2, 20), width: 0.9, closed: true, alpha: 0.6 }, { fill: [[0, -5.6], [1.4, -3.4], [-1.4, -3.4]], pale: true }],
+  }),
   ship: ({ outline, strip, fill, line, band, box, inset, disc }) => ({
     // COLOUR, seen from a plane: a pale deck with its bridge on it, or a carrier's painted
     // strip and island, and a wake behind it when it's under way

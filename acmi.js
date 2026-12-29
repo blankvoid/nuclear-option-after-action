@@ -126,6 +126,11 @@
     return 'other';
   }
 
+  // A helicopter by its name in the files: the game's own (AttackHelo1; the Tarantula, a
+  // VTOL to the game, which spawns from a helipad too) or a mod's, from a helicopter's
+  // designation in it (UH-60, AH_64D, Mi-24, Ka52)
+  const COPTER = /helo|heli|copter|^quadvtol|(^|[^a-z])(s?ah|uh|ch|hh|mh|oh|sh|mi|ka)[-_ ]?\d/i;
+
   // ---------- line splitting ----------
   function splitFields(line) {
     if (line.indexOf('\\') < 0) return line.split(',');
@@ -399,6 +404,10 @@
       }
       if (best) { p.ejectedFrom = best; best.ejectedAt = p.t0; }
     }
+
+    // The game writes its helicopters down as fixed wing, so they're told by name. Last, so
+    // what was lost is worked out the same way for everything it calls that
+    for (const o of list) if (o.kind === 'air' && COPTER.test(o.name)) o.kind = 'heli';
 
     const fight = list.filter((o) => o.kind !== 'building' && o.kind !== 'marker');
     const bounds = boundsOf(fight.length ? fight : list);

@@ -1,5 +1,5 @@
 /* FLAT: a plotting table from straight above, after Ace Combat Zero. Its aircraft (the
- * chevron, which CASEFILE, COLOUR and BDF use too), counters, ticks and ranged blast are also
+ * chevron, which COLOUR uses too), helicopters, counters, ticks and ranged blast are also
  * what's drawn if a look names something that isn't there. */
 'use strict';
 Looks.add('flat', {
@@ -10,7 +10,7 @@ Looks.add('flat', {
   selected: '#6dffcf',   // the unit you've picked: its icon, trail and label
   ui: { bg: '#0b0905', ui: '#e2bd72', hi: '#fff3d6', dim: '#86703f', panel: 'rgba(18, 13, 6, .86)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
   side: { blue: '#a8d4ff', red: '#ff3434', green: '#9cf08c', orange: '#ff8040', violet: '#c4a8ff', neutral: '#ece0c4' },
-  fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', ship: 'counter', label: '600 13px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.1, vignette: 0.6 }, glow: 8, air: 'chevron', heli: 'rotor', ship: 'counter', label: '600 13px Rajdhani, sans-serif',
   grid: ['#d8b870', 0.14], groundDim: 0.8,
   terrain: {
     land: [[0, '#15110a'], [0.6, '#352c1c'], [1, '#a2916a']], sea: ['#060504', '#110e09'],
@@ -20,6 +20,10 @@ Looks.add('flat', {
   air: {
     chevron: { fill: [[0, -8], [6, 6], [0, 2], [-6, 6]] },
   },
+  heli: ({ disc }) => ({
+    // FLAT: a counter like its ships, solid with the hub cut out, under crossed blades
+    rotor: [{ line: [[-6, -7], [6, 5]], width: 1.5 }, { line: [[6, -7], [-6, 5]], width: 1.5 }, { fill: [[0, -7], [2.6, -3], [2.2, 2], [0.8, 4], [0.8, 9], [-0.8, 9], [-0.8, 4], [-2.2, 2], [-2.6, -3]] }, { line: [[-2.5, 8.5], [2.5, 8.5]], width: 1.6 }, { fill: disc(0, -1, 1.3), pale: true }],
+  }),
   ship: ({ outline, fill, cut, along, disc }) => ({
     // FLAT, a wargame's counter: solid, with its turrets cut out, the more the longer it is;
     // on a carrier, planes parked down the deck

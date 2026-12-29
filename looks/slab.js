@@ -12,7 +12,7 @@ Looks.add('slab', {
   side: { blue: '#7cc8ff', red: '#ff5a2a', green: '#78f582', orange: '#ffb03c', violet: '#c48cff', neutral: '#e1e6ea' },
   // (an observer's replay keeps the factions' own colours, amber and violet, so it
   // doesn't look like a friend-or-foe one: those are the blue and the orange-red)
-  fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', ship: 'open', label: '600 13px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.08, vignette: 0.65, bloom: 0.8 }, glow: 10, air: 'vee', heli: 'halo', ship: 'open', label: '600 13px Rajdhani, sans-serif',
   grid: ['#9aa6b0', 0.16], frame: '#5fd0ff',
   terrain: {
     land: [[0, '#0e0f11'], [0.5, '#33363b'], [1, '#b0b4b8']], sea: ['#040506', '#0b0e12'],
@@ -23,6 +23,11 @@ Looks.add('slab', {
     // after Ace Combat 8's, as the Briefing Theatre's SLAB has it: two wings meeting at the
     // nose, open at the back, with a dot inside (dot: its radius)
     vee: { lines: [[[-7, 7], [0, -9], [7, 7]]], dot: 2.2 },
+  },
+  heli: ({ disc }) => {
+    // SLAB: its vee, narrower, round the same hot core, between the two sides of a rotor's sweep
+    const side = (n) => Array.from({ length: 9 }, (_, i) => { const a = 0.75 + i / 8 * 1.6; return [n * 8 * Math.sin(a), -8 * Math.cos(a)]; });
+    return { halo: [{ line: [[-3.4, 7], [0, -9], [3.4, 7]], width: 2 }, { line: side(1), width: 1.6 }, { line: side(-1), width: 1.6 }, { fill: disc(0, 1.6, 1.9), hot: true }] };
   },
   ship: ({ outline, strip, fill, line, along, disc, between }) => ({
     // SLAB, with its open vee: a hull open at the stern round a hot core; a carrier has the

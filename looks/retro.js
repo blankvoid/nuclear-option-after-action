@@ -1,5 +1,5 @@
 /* RETRO: a CRT chart terminal, after Ace Combat 04 and 5. Everything's in blocks and lines, as
- * an old machine would draw it. The arrow is here too, which FUSION's aircraft use. */
+ * an old machine would draw it. */
 'use strict';
 Looks.add('retro', {
   name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
@@ -13,7 +13,7 @@ Looks.add('retro', {
   side: { blue: '#ffffff', red: '#ff6ad2', green: '#7dffa0', orange: '#ffd94a', violet: '#c9a2ff', neutral: '#d2e6ff' },
   // AI units: dimmer by hand, as fading toward the navy would sink them into the blue ground
   ai: { blue: '#c8d8f0', red: '#d070b8', green: '#78d090', orange: '#d8b850', violet: '#a890e0', neutral: '#a8bce0' },
-  fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', ship: 'pegs', label: '600 12px Rajdhani, sans-serif',
+  fx: { scan: 0.35, grain: 0.12, vignette: 0.55 }, glow: 6, air: 'arrow', heli: 'pixels', ship: 'pegs', label: '600 12px Rajdhani, sans-serif',
   grid: ['#a0c8ff', 0.16],
   terrain: {
     land: [[0, '#1838b8'], [0.6, '#2e5ad8'], [1, '#a8c8ff']], sea: ['#04137a', '#0a2ca8'],
@@ -23,6 +23,10 @@ Looks.add('retro', {
   air: {
     arrow: { lines: [[[0, 8], [0, -8]], [[-5, -2], [0, -8], [5, -2]]] },
   },
+  heli: ({ box }) => ({
+    // RETRO: in blocks, its blades in steps
+    pixels: [{ fill: box(0, -1.5, 4.6, 7.6) }, { fill: box(0, 5.5, 1.8, 7) }, { fill: box(0, 8.4, 5.4, 1.8) }, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([x, y]) => [{ fill: box(x * 4, -1.5 + y * 4, 2.4, 2.4) }, { fill: box(x * 6.4, -1.5 + y * 6.4, 2.4, 2.4) }]), { fill: box(0, -1.5, 1.9, 1.9), pale: true }],
+  }),
   ship: ({ fill, cut, box, bowOf }) => {
     // An outline in steps, as an old screen has it: rows of blocks, each as wide as the shape there
     function stepped(a, b, deck) {

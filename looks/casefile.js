@@ -10,7 +10,7 @@ Looks.add('casefile', {
   // AI units: a lighter ink by hand, as fading toward the paper left them tan on tan
   ai: { blue: '#6a80c4', red: '#cc6a5a', green: '#5a9468', orange: '#cf8a4a', violet: '#9474bc', neutral: '#7a6e5e' },
   groundDim: 0.8,   // the contours a touch lighter, behind the units
-  fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'chevron', ship: 'sketch', label: '700 12px "Courier New", monospace',
+  fx: { scan: 0, grain: 0.14, vignette: 0.4 }, glow: 0, air: 'inked', heli: 'inked', ship: 'sketch', label: '700 12px "Courier New", monospace',
   grid: ['#5a4a38', 0.18],
   terrain: {
     // a photocopy: the map picture's detail in ink on paper, the sea a shade darker
@@ -18,6 +18,17 @@ Looks.add('casefile', {
     coast: '#2e2820', glow: null, texture: 'paper', amount: 0.05,
   },
 }, {
+  air: ({ wobble }) => {
+    // CASEFILE, with its ships: gone round twice in ink, and hatched down one side
+    const o = [[0, -9.5], [3.4, -1], [6.8, 7], [0, 3], [-6.8, 7], [-3.4, -1]];
+    const hatch = [-4.6, -2.4, -0.2, 2, 4.2].map((y) => ({ line: [[Math.max(0, (y - 2) * 1.7), y + 0.7], [(y + 8.4) * 0.41, y - 0.7]], width: 0.8 }));
+    return { inked: { fill: o, parts: [{ fill: o, pale: true, alpha: 0.75 }, { line: wobble(o, 0), width: 1.4, closed: true }, { line: wobble(o, 2.2), width: 0.7, closed: true }, ...hatch] } };
+  },
+  heli: ({ disc, wobble }) => {
+    // the rotor's sweep in one loose line, and the machine under it
+    const o = [[0, -5.5], [2.8, -2.5], [2.3, 2], [0, 4.2], [-2.3, 2], [-2.8, -2.5]];
+    return { inked: [{ fill: o, pale: true, alpha: 0.75 }, { line: wobble(disc(0, -1, 7.4), 1), width: 0.8, closed: true }, { line: wobble(o, 0), width: 1.3, closed: true }, ...[-2.4, -0.2, 2].map((y) => ({ line: [[0, y + 0.8], [2.3, y - 0.6]], width: 0.8 })), { line: [[0, 4.2], [0.3, 10]], width: 1.4 }, { line: [[-2.2, 9.6], [2.4, 9.2]], width: 1.2 }] };
+  },
   ship: ({ outline, strip, trace, line }) => ({
     // CASEFILE, sketched in ink from a photograph: gone round twice, not quite the same way
     // each time, and hatched down one side; a carrier's strip is dashed in

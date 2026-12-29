@@ -1134,8 +1134,17 @@
   }
 
   // The look's aircraft shape (in px, nose up at -y, right wing +x), as drawn flat
-  // fill: an outline, or lines; dot: a dot inside, its radius; face: a pale shape on it
-  const SHAPES = Looks.drawings('air');
+  // fill: an outline, or lines; dot: a dot inside, its radius; face: a pale shape on it;
+  // parts: what to draw in place of the filled outline (see drawParts)
+  // Its helicopter's a list of parts
+  const PENS = {
+    disc: (x, y, r, n = 14) => Array.from({ length: n }, (_, i) => [x + r * Math.sin(i / n * Math.PI * 2), y - r * Math.cos(i / n * Math.PI * 2)]),
+    box: (x, y, w, h) => [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]],
+    flip: (pts) => pts.map(([x, y]) => [-x, y]),   // its other side
+    // gone over by hand: a little off, another way for each k
+    wobble: (pts, k) => pts.map(([x, y], i) => [x + 0.5 * Math.sin(i * 2.4 + k), y + 0.6 * Math.cos(i * 3.1 + k)]),
+  };
+  const SHAPES = Looks.drawings('air', PENS), HELIS = Looks.drawings('heli', PENS);
   // How far the look's arrow reaches behind its centre, in px: where its ribbon starts
   function tailPx() {
     const sh = SHAPES[look.air] || SHAPES.chevron;
@@ -1170,6 +1179,26 @@
     pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; });
     return Math.abs(a) / 2 < area;
   }
+  // Parts, through at(): each a fill (an outline) or a line (width px wide; closed: back to
+  // its start), in the unit's own colour, a hot one or the screen's (pale), at an alpha.
+  // Only the first glows. In the dark edge's pass, just what's solid, wider.
+  function drawParts(parts, at, k) {
+    const own = ctx.fillStyle, a = ctx.globalAlpha, blur = ctx.shadowBlur, lw = ctx.lineWidth, cap = ctx.lineCap, join = ctx.lineJoin, hot = mix(own, COLOR['ui-hi'], 0.55);
+    let glow = blur;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const p of parts) {
+      if (edge && (p.pale || p.alpha)) continue;
+      ctx.shadowBlur = p.pale ? 0 : glow;
+      ctx.beginPath();
+      (p.fill || p.line).forEach((v, i) => { const q = at([v[0] * k, v[1] * k]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+      if (p.fill || p.closed) ctx.closePath();
+      if (!edge) { ctx.fillStyle = ctx.strokeStyle = p.pale ? COLOR.bg : p.hot ? hot : own; ctx.globalAlpha = a * (p.alpha || 1); }
+      if (p.fill) { ctx.fill(); if (edge) { ctx.lineWidth = edge; ctx.stroke(); } }
+      else { ctx.lineWidth = p.width * big + edge; ctx.stroke(); }
+      if (!p.pale) glow = 0;
+    }
+    ctx.fillStyle = ctx.strokeStyle = own; ctx.globalAlpha = a; ctx.shadowBlur = blur; ctx.lineWidth = lw; ctx.lineCap = cap; ctx.lineJoin = join;
+  }
   // The look's aircraft through at(), which takes its px (nose up) to the screen; k
   // times the size. A heavy (k at BIG) gets its mark: a filled shape a second outline
   // around it (the vee too), and a line arrow a second head behind the first, like a rank
@@ -1179,9 +1208,10 @@
     k *= big;
     const trace = (pts, m, dy = 0) => pts.forEach((v, i) => { const p = at([v[0] * m, v[1] * m + dy]); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (shape.fill) {
-      ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill();
-      if (edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
-      else if (thin(shape.fill.map(([x, y]) => at([x * k, y * k])), 14 * k * k)) { const lw = ctx.lineWidth; ctx.lineWidth = 1.5 * big; ctx.stroke(); ctx.lineWidth = lw; }
+      if (shape.parts) drawParts(shape.parts, at, k);   // (its lines show even edge on)
+      else { ctx.beginPath(); trace(shape.fill, k); ctx.closePath(); ctx.fill(); }
+      if (!shape.parts && edge) { ctx.lineWidth = edge; ctx.stroke(); }   // the dark edge: round the shape
+      else if (!shape.parts && thin(shape.fill.map(([x, y]) => at([x * k, y * k])), 14 * k * k)) { const lw = ctx.lineWidth; ctx.lineWidth = 1.5 * big; ctx.stroke(); ctx.lineWidth = lw; }
       if (shape.face && !edge) { const f = ctx.fillStyle; ctx.fillStyle = COLOR.bg; ctx.beginPath(); trace(shape.face, k); ctx.closePath(); ctx.fill(); ctx.fillStyle = f; }
       if (heavy) {
         const lw = ctx.lineWidth, a = ctx.globalAlpha;
@@ -1399,15 +1429,15 @@
   let edge = 0;
   function icon(kind, x, y, rot, k = 1, hull = null) {
     ctx.save(); ctx.translate(x, y);
-    if (big !== 1 && kind !== 'air') { ctx.scale(big, big); ctx.lineWidth /= big; }
+    if (big !== 1 && kind !== 'air' && kind !== 'heli') { ctx.scale(big, big); ctx.lineWidth /= big; }
     switch (kind) {
       case 'air':   // pointing where it flies, in the look's own shape
         ctx.rotate(rot);
         aircraft((v) => v, k);
         break;
       case 'heli':
-        ctx.scale(k, k); ctx.lineWidth /= k;
-        ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke(); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke(); break;
+        ctx.rotate(rot);
+        drawParts(HELIS[look.heli] || HELIS.rotor, (v) => v, k * big); break;
       case 'missile': case 'bomb':
         ctx.fillStyle = COLOR['ui-hi']; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill(); break;
       case 'shell': case 'decoy':

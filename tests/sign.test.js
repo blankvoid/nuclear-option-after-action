@@ -36,10 +36,10 @@ test('a briefing sent in it is shown in it, and that finds nothing', () => {
 });
 
 test('a look added late goes in its place, and into the drawings already handed out', () => {
-  const { w } = page(), air = w.Looks.drawings('air'), scenes = w.Looks.drawings('opening', { clamp() {}, seg() {} }), before = Object.keys(air).length;
+  const { w } = page(), pens = { box: () => [], disc: () => [], flip: (p) => p, wobble: (p) => p }, air = w.Looks.drawings('air', pens), heli = w.Looks.drawings('heli', pens), scenes = w.Looks.drawings('opening', { clamp() {}, seg() {} }), before = Object.keys(air).length;
   vm.runInContext(read('looks/carcosa.js'), w);
   const o = w.Looks.ORDER; assert.equal(o[o.indexOf('colour') + 1], 'carcosa');
-  assert.ok(Object.keys(air).length > before && air[w.Looks.LOOKS.carcosa.air]);
+  assert.ok(Object.keys(air).length > before && air[w.Looks.LOOKS.carcosa.air] && heli[w.Looks.LOOKS.carcosa.heli]);
   for (const k of ['carcosa', 'carcosa.again', 'carcosa.enter']) assert.ok(scenes[k], k);
 });
 

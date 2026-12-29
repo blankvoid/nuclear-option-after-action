@@ -54,6 +54,7 @@ The fields, and who draws what they name:
 | `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only; `hex.waves`: cloud waves, and `hex.turned`, 0 to 1, how many curl the other way) | `wire.js` |
 | `called` | what a town is called, if not by its own name: `(name, which)` gives `{ name, there, struck }` | the towns in `wire.js`, found by `towns.js` |
 | `air` | the aircraft's shape | `air`; `aircraft()` in `app.js` |
+| `heli` | the helicopter's | `heli`; `drawParts()` in `app.js` |
 | `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `app.js` |
 | `ship` | ships **and** vehicles: the same name for both | `ship`, `ships.js`; `vehicle`, `ground.js` |
 | `hit` | how a hit is marked | `hit`; `hitMarks()` in `app.js` |
@@ -68,6 +69,7 @@ Two go by the look's own key. One is `phase`, the title a briefing has as a new 
 ### How each drawing is asked for
 
 - **Aircraft** (`air`): `fill` (an outline) or `lines`, in px about 0, 0 with the nose up at -y. Some 16 to 20 px long. In a tilted look it's banked in 3D for you. With a `fill`, a point at x = 0 behind the middle is taken as the notch the ribbon runs into.
+- **Helicopters** (`heli`): a list of parts, drawn in turn, in px as above: `{ fill }` or `{ line, width, closed }`, with `hot`, `pale` (the screen's colour) or an `alpha` if wanted. Put the solid one that matters first, as only the first glows. It must show which way it's heading, and not be taken for a jet. An aircraft can have `parts` too, beside its `fill`, which is then only its outline.
 - **Ships**: `body(a, b, deck)` gives the outline (`a` half the length, `b` half the width; `deck` is a carrier) and `draw()` draws it. The outline must stay inside that box. Carriers should read as carriers.
 - **Vehicles**: one function for all five kinds, from `PARTS`. Hundreds can be on the screen, so each is drawn once and stamped. Keep the parts that stick out in front: they're how the kinds are told apart.
 - **Hits**: add lines to `p` and return what else to draw. Handle `likely` (a kill worked out, not recorded): it has to look less certain.

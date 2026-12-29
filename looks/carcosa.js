@@ -981,7 +981,7 @@ Looks.add('carcosa', {
   ui: { bg: '#f1ebd6', ui: '#3b2c12', hi: '#1a1208', dim: '#6b5628', panel: 'rgba(250, 246, 231, .92)', font: '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif', head: '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif' },
   side: { blue: '#1f3f9e', red: '#a80f1c', green: '#0e5a34', orange: '#8f3f00', violet: '#5a2390', neutral: '#3d3526' },
   ai: { blue: '#40569f', red: '#a03a36', green: '#2f6b48', orange: '#8c4e1c', violet: '#6b4798', neutral: '#5f5540' },
-  fx: { scan: 0, grain: 0.16, vignette: 0.3 }, glow: 0, air: 'mantle', ship: 'masque', label: '700 13px "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
+  fx: { scan: 0, grain: 0.16, vignette: 0.3 }, glow: 0, air: 'mantle', heli: 'moth', ship: 'masque', label: '700 13px "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
   edge: true, grid: ['#5c4410', 0.14], groundDim: 0.8, frame: '#8a6400', road: '#5c4410', roadEdge: 0.4,
   // the sea: engraved cloud waves, rolling in
   hex: { size: 700, colour: '#7a5a10', alpha: 0.42, sea: true, waves: true },
@@ -993,6 +993,11 @@ Looks.add('carcosa', {
   air: {
     // CARCOSA's: a cloak from above, its hem in tatters, and a pale mask at its head (face: its outline)
     mantle: { fill: [[0, -10], [2.6, -4.5], [8, 5.5], [5.3, 4.6], [4.4, 8], [2.2, 4.8], [0, 9], [-2.2, 4.8], [-4.4, 8], [-5.3, 4.6], [-8, 5.5], [-2.6, -4.5]], face: [[0, -5.6], [1.5, -3.6], [1.2, -1], [0, 0.6], [-1.2, -1], [-1.5, -3.6]] },
+  },
+  heli: ({ flip }) => {
+    // a moth from the same wardrobe: wide wings in tatters, and the mask
+    const wing = [[0, -4.5], [4, -6.6], [9.6, -7], [8.4, -4.4], [8.8, -2], [5, -0.6], [5.8, 2.4], [4.2, 2.6], [4, 5.4], [2, 3.4], [0, 4]];
+    return { moth: [{ fill: wing }, { fill: flip(wing) }, { fill: [[0, -9.5], [1.7, -4], [1.2, 4], [0, 10], [-1.2, 4], [-1.7, -4]] }, { fill: [[0, -6], [1.3, -4], [1, -1.6], [0, -0.4], [-1, -1.6], [-1.3, -4]], pale: true }] };
   },
   ship: ({ strip, fill, cut, along, between }) => ({
     // CARCOSA: a barge from a paper theatre, waisted at the bow and in tatters at the stern,

@@ -13,7 +13,7 @@ Looks.add('pala', {
   ribbon: 5,   // trails as ribbons across the wings, this many px from the track to a tip
   ui: { bg: '#0a0704', ui: '#e9ddd0', hi: '#ffffff', dim: '#8a7a66', panel: 'rgba(16, 11, 6, .88)', font: 'Rajdhani, sans-serif', head: 'Rajdhani, sans-serif' },
   side: { blue: '#4ec2ff', red: '#ff3b2f', green: '#8ee07a', orange: '#ffa030', violet: '#c792ff', neutral: '#efe3cc' },
-  fx: { scan: 0, grain: 0.06, vignette: 0.6, bloom: 0.7 }, glow: 9, air: 'delta', ship: 'facets', label: '700 13px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.06, vignette: 0.6, bloom: 0.7 }, glow: 9, air: 'delta', heli: 'prop', ship: 'facets', label: '700 13px Rajdhani, sans-serif',
   grid: ['#ff9a3c', 0.12], frame: '#ff8a1e',
   terrain: {
     land: [[0, '#140d06'], [0.45, '#5a3e22'], [1, '#f0cf98']], sea: ['#040302', '#0c0905'],
@@ -22,6 +22,11 @@ Looks.add('pala', {
 }, {
   air: {
     delta: { fill: [[0, -9], [7, 7], [-7, 7]] },
+  },
+  heli: ({ disc }) => {
+    // PALA: its delta drawn out into a tail, over a rotor cut in eight flat facets
+    const o = disc(0, 0, 8.4, 8), dart = [[0, -9], [3.6, 3], [1, 4], [1, 10], [-1, 10], [-1, 4], [-3.6, 3]];
+    return { prop: [{ fill: dart }, { fill: o, alpha: 0.28 }, { fill: [o[0], o[1], o[2], o[3], o[4]], alpha: 0.28 }, { line: o, width: 0.9, closed: true, alpha: 0.7 }] };
   },
   ship: ({ fill, line, between }) => ({
     // PALA, with its delta: armour in hard facets, one side in shade, and the ridge lit; a

@@ -20,8 +20,23 @@ test('a look given twice, or with a drawing of no known kind, is refused', () =>
   delete Looks.LOOKS.new; Looks.ORDER.splice(Looks.ORDER.indexOf('new'), 1);
 });
 
+// the pens app.js hands the aircraft's drawings
+const PENS = vm.runInNewContext('(' + read('app.js').match(/const PENS = (\{[\s\S]*?\n  \});/)[1] + ')');
+
+test('every look has a helicopter of its own, which shows which way it is heading', () => {
+  const helis = Looks.drawings('heli', PENS), airs = Looks.drawings('air', PENS), used = all.map(([, l]) => l.heli);
+  assert.strictEqual(new Set(used).size, all.length);
+  const sound = (k, parts) => { for (const p of parts) { const pts = p.fill || p.line; assert(pts && pts.length > 1 && pts.flat().every((v) => Number.isFinite(v) && Math.abs(v) <= 12), k); assert(p.fill || p.width > 0, k + ': a line has a width'); } };
+  for (const [k, l] of all) {
+    assert(helis[l.heli], k + ': heli ' + l.heli); sound(k, helis[l.heli]);
+    const key = (flip) => helis[l.heli].flatMap((p) => p.fill || p.line).map(([x, y]) => Math.abs(x).toFixed(1) + ',' + (flip * y + 0).toFixed(1)).sort().join(' ');
+    assert.notStrictEqual(key(1), key(-1), k + ': the same from front and back');
+    if (airs[l.air].parts) { assert(airs[l.air].fill, k + ': its outline too'); sound(k, airs[l.air].parts); }
+  }
+});
+
 test('every look has all its parts', () => {
-  const [shapes, hits, blasts, scenes, marks, skies] = ['air', 'hit', 'blast', 'opening', 'mark', 'sky'].map((kind) => Object.keys(Looks.drawings(kind, {})));
+  const [shapes, hits, blasts, scenes, marks, skies] = ['air', 'hit', 'blast', 'opening', 'mark', 'sky'].map((kind) => Object.keys(Looks.drawings(kind, PENS)));
   for (const [k, l] of all) {
     assert(shapes.includes(l.air), k + ': air ' + l.air); assert(hits.includes(l.hit), k + ': hit ' + l.hit);
     assert(blasts.includes(l.blast.how), k + ': blast ' + l.blast.how); assert(scenes.includes(k), k + ': an opening');

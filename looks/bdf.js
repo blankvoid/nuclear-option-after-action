@@ -11,7 +11,7 @@ Looks.add('bdf', {
   selected: '#ffffff',   // the unit you've picked: its icon, trail and label
   ui: { bg: '#0a0f0e', ui: '#b9c8c0', hi: '#f0f5f2', dim: '#64746c', panel: 'rgba(12, 18, 16, .9)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
   side: { blue: '#80e0ff', red: '#ff6e6e', green: '#a8ffa8', orange: '#ffe066', violet: '#b8a4ff', neutral: '#d6e0da' },
-  fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'chevron', ship: 'frames', label: '600 12px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.05, vignette: 0.35 }, glow: 3, air: 'frame', heli: 'bowtie', ship: 'frames', label: '600 12px Rajdhani, sans-serif',
   grid: ['#c8d8d0', 0.24], groundDim: 0.85,
   // TACTICAL's lattice in the BDF's grey-green, over the sea only (the land keeps its
   // squares), fitted to the game's 1 km squares: each cell two squares across, its
@@ -23,6 +23,14 @@ Looks.add('bdf', {
     coast: '#cfe0d6', glow: null, texture: 'relief', amount: 0.3, contour: '#a4bcae',   // the relief gentler, so the contours lead
   },
 }, {
+  air: {
+    // BDF, with its ships: an outline, its nose filled in
+    frame: (() => { const o = [[0, -9.5], [6.8, 7], [0, 3], [-6.8, 7]]; return { fill: o, parts: [{ fill: o, pale: true, alpha: 0.75 }, { line: o, width: 1.4, closed: true }, { fill: [[0, -9.5], [3.1, -2], [-3.1, -2]] }] }; })(),
+  },
+  heli: {
+    // the bow tie armies draw for a rotor, and the tick its vehicles have for where it's heading
+    bowtie: [{ fill: [[-8.5, -5], [0, 0], [-8.5, 5]] }, { fill: [[8.5, -5], [0, 0], [8.5, 5]] }, { line: [[0, 0], [0, -9.5]], width: 1.6 }],
+  },
   ship: ({ outline, trace, fill, line, box, along }) => ({
     // BDF, off the damage control board: an outline in compartments, the bow one filled in;
     // a carrier's have a passage down the middle

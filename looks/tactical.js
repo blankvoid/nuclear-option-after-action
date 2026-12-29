@@ -8,7 +8,7 @@ Looks.add('tactical', {
   ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
   ui: { bg: '#02040a', ui: '#8fd4ff', hi: '#e6f7ff', dim: '#47708a', panel: 'rgba(4, 12, 24, .82)', font: '"Share Tech Mono", monospace', head: 'Rajdhani, sans-serif' },
   side: { blue: '#5fe0ff', red: '#ff3f9e', green: '#6effa0', orange: '#ffdc6e', violet: '#e27bff', neutral: '#dcebf5' },
-  fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', ship: 'slices', label: '600 13px Rajdhani, sans-serif',
+  fx: { scan: 0, grain: 0.08, vignette: 0.7, bloom: 1 }, glow: 10, air: 'dart', heli: 'hexed', ship: 'slices', label: '600 13px Rajdhani, sans-serif',
   grid: ['#8cb4dc', 0.16],
   // after Ace Combat 7's briefings: cyan and magenta, a hexagon lattice, beams on targets
   hex: { size: 1500, colour: '#5fe0ff', alpha: 0.32 }, beam: 140,
@@ -19,6 +19,11 @@ Looks.add('tactical', {
 }, {
   air: {
     dart: { fill: [[0, -10], [4.5, 7], [0, 3.5], [-4.5, 7]] },
+  },
+  heli: ({ disc }) => {
+    // TACTICAL: its dart, slimmer and with a tail, in a cell of the lattice
+    const cell = disc(0, 0, 8.6, 6);
+    return { hexed: [{ fill: [[0, -8], [2.7, 1.5], [0.9, 3], [0.9, 10.5], [-0.9, 10.5], [-0.9, 3], [-2.7, 1.5]] }, { line: cell, width: 1.2, closed: true, alpha: 0.85 }, { fill: cell, alpha: 0.16 }] };
   },
   ship: ({ outline, trace, fill, cut, line, box, along }) => ({
     // TACTICAL, a hologram: the ship in slices of light, bow to stern, off the table
