@@ -134,7 +134,7 @@ Looks.add('flat', {
       words(g, P, w / 2, { space: 9, glow: 8, a: out(seg(t, 0.2, 0.6)) });
     },
   }),
-  ending: ({ TAU, seg, out, rgba, W, H, line, label, ENDED }) => ({
+  ending: ({ TAU, seg, out, rgba, W, H, line, label, facts, ENDED }) => ({
     // FLAT: a compass rose drawn out on the bare table, and the course as run, a counter to a phase
     flat(g, t, P) {
       const w = W(), h = H(), { s, ui } = P, a = P.a * seg(t, 0, 0.5), k = out(seg(t, 0.15, 1.3)), x = w / 2, y = h * 0.4, r = Math.min(h * 0.32, 240 * s);
@@ -144,6 +144,10 @@ Looks.add('flat', {
       g.fillStyle = rgba(ui.ui, 0.13 * a * k); for (let i = 0; i < 8; i++) { const c = i / 8 * TAU, l = r * (i % 2 ? 0.55 : 0.9) * k; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(c - 0.2) * l * 0.25, y + Math.sin(c - 0.2) * l * 0.25); g.lineTo(x + Math.cos(c) * l, y + Math.sin(c) * l); g.closePath(); g.fill(); }
       const band = g.createLinearGradient(0, 0, w, 0); for (const [p, b] of [[0, 0], [0.22, 0.94], [0.78, 0.94], [1, 0]]) band.addColorStop(p, rgba(ui.bg, b * a)); g.fillStyle = band; g.fillRect(0, y - 58 * s, w, 116 * s);
       line(g, ENDED, x, y - 10 * s, { px: 68 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * out(seg(t, 0.3, 0.9)), space: 10 * s, glow: 8, room: w * 0.86 }); line(g, P.title, x, y + 38 * s, { px: 21 * s, face: ui.head, col: ui.ui, align: 'center', a: a * seg(t, 0.6, 1.1), space: 4 * s, room: w * 0.8 });
+      // what it came to, in the corners the rose leaves; or under it, where there's no room
+      const half = Math.ceil((P.facts || []).length / 2), o = { cols: 1, high: 56 * s, px: 19 * s, face: ui.head, key: ui.ui, col: ui.hi, a: (i) => a * seg(t, 1 + i * 0.15, 1.4 + i * 0.15) }, free = w / 2 - r - 60 * s;
+      if (free > 150 * s) { const fw = Math.min(free, 270 * s), v = y + 82 * s; facts(g, { facts: P.facts.slice(0, half) }, x - r - 40 * s - fw, v, Object.assign({}, o, { w: fw, align: 'left' })); facts(g, { facts: P.facts.slice(half) }, x + r + 40 * s, v, Object.assign({}, o, { w: fw, align: 'right' })); }
+      else facts(g, P, w * 0.06, y + r + 180 * s, Object.assign({}, o, { w: w * 0.88, cols: 2 }));
       const n = P.phases.length; if (!n) return;
       const step = Math.min(w * 0.88 / n, 220 * s), at = (i) => x + (i - (n - 1) / 2) * step, z = Math.min(h - 124 * s, y + r + 74 * s), run = out(seg(t, 1.2, 2.6));
       if (n > 1) { g.strokeStyle = rgba(ui.ui, 0.8 * a); g.setLineDash([9 * s, 6 * s]); g.beginPath(); g.moveTo(at(0), z); g.lineTo(at(0) + (at(n - 1) - at(0)) * run, z); g.stroke(); g.setLineDash([]); }

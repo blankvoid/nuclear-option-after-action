@@ -1529,5 +1529,5 @@
   }
 
   window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
-    recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyBits, markOf, objectives: () => objectives, mission: () => mission };
+    recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();

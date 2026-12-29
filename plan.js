@@ -602,12 +602,48 @@
   // On, when presenting. As slides go: a press while the units are still moving takes them
   // quickly to where they were going, so no step is ever passed by, and the next one goes
   // on. Pressed again even as they hurry, it's there at once and on to the next
+  // What the plan comes to, for the end of its briefing: [what, how much], the ones worth most first.
+  // As it's briefed: nothing that's kept from its side
+  function facts() {
+    const own = FACTION[plan.side], toks = plan.tokens.filter((t) => !hidden_(t)), units = toks.filter((t) => !ktOf(t.type)), out = [], many = (n, one) => n + ' ' + one + (n === 1 ? '' : 'S');
+    const kinds = (l) => { const n = { AIR: 0, GROUND: 0, SEA: 0 }; for (const t of l) { const c = typeOf(t.type).cat; n[c === 'aircraft' || c === 'heli' ? 'AIR' : c === 'ship' ? 'SEA' : 'GROUND']++; } return Object.entries(n).filter((e) => e[1]).map(([k, v]) => v + ' ' + k).join(' \u00b7 '); };
+    const add = (k, v) => { if (v) out.push([k, v]); }, of = (side) => units.filter((t) => t.side === side), called = (side) => { const k = Object.keys(FACTION).find((f) => FACTION[f] === side); return k === 'Boscali' ? 'BDF' : 'PALA'; };
+    if (own) { const them = own === 'Violet' ? 'Orange' : 'Violet', gone = of(them).filter((t) => t.dead && t.until).length; add('TARGETS', kinds(of(them))); add('OUR FORCE', kinds(of(own))); if (gone) add('TO DESTROY', gone + ' OF ' + of(them).length); }
+    else for (const side of ['Violet', 'Orange']) add(called(side), kinds(of(side)));
+    add('UNKNOWN', kinds(of('Grey')));
+    // the weather and time, from the mission's first to its last
+    const sky = [Tools.skyFirst && Tools.skyFirst()].concat(plan.steps.map((s) => s.sky)).filter(Boolean), a = sky[0], b = sky[sky.length - 1], turn = (f) => { const x = f(a), y = f(b); return !y || x === y ? x : x ? x + ' \u2192 ' + y : y; };
+    if (a) {
+      const time = (e) => { if (typeof e.time !== 'number') return ''; const m = Math.round(e.time * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      const pc = (e) => (typeof e.weather === 'number' ? Math.round(e.weather * 100) + '%' : '');   // (a change is the figures alone: short enough to read)
+      add('CLOUD', pc(a) !== pc(b) ? turn(pc) : pc(a) === '0%' ? 'CLEAR' : pc(a) && Sky.level(a.weather).toUpperCase().replace(' CLOUD', '') + ' ' + pc(a));
+      if (b.cloud && b.weather >= 0.005) add('CLOUD BASE', String(app.fmtAlt(b.cloud) || '').toUpperCase());
+      const from = (e) => String(Math.round(e.windFrom || 0)).padStart(3, '0') + '\u00b0', kt = app.state.imperial, fast = (e) => String(Math.round((e.wind || 0) * (kt ? 1.94384 : 1))), unit = kt ? ' KT' : ' M/S';
+      add('WIND', !a.wind && !b.wind ? 'CALM' : from(a) === from(b) ? from(a) + ' ' + turn(fast) + unit : turn((e) => from(e) + ' ' + fast(e)) + unit);
+      add('LOCAL TIME', turn(time));
+    }
+    const nukes = toks.filter((t) => ktOf(t.type)); if (nukes.length) add('NUCLEAR', many(nukes.length, 'STRIKE') + ' \u00b7 ' + nukes.reduce((n, t) => n + ktOf(t.type), 0) + ' KT');
+    let far = 0; for (const t of units) if (flies(t.type) && (!own || t.side === own)) { let d = 0; plan.steps.forEach((s, i) => { const r = routeOf(t, i); if (r) d += r.cum[r.cum.length - 1] * DEG; }); far = Math.max(far, d); }
+    if (far) add('FLIGHT', 'UP TO ' + app.reachText(far));
+    if (out.length < 4) add('BRIEFED IN', many(plan.steps.length, 'STEP'));
+    return (out.length > 8 ? out.filter((e) => e[0] !== 'CLOUD BASE') : out).slice(0, 8);
+  }
+  // ...and all of it at once, for a look that draws the plan small: each unit's ways and where it ends, and the drawings
+  function picture() {
+    const rec = app.state.rec, units = [], done = new Set();
+    for (const o of (rec && rec.objects) || []) {
+      const tk = o.planTok; if (!tk || done.has(tk) || hidden_(tk) || !plan.tokens.includes(tk)) continue;
+      done.add(tk); const ways = [], last = Math.min(plan.steps.length - 1, untilIdx(tk)), q = poseAt(tk, Math.max(last, fromIdx(tk))); plan.steps.forEach((s, i) => { const r = routeOf(tk, i); if (r) ways.push(r.pts); });
+      if (q) units.push({ o, at: [q.lon, q.lat], ways, cat: typeOf(tk.type).cat, dead: !!tk.dead && untilIdx(tk) < Infinity, name: (app.squadOf && app.squadOf(o)) || '' });
+    }
+    return { units, lines: Tools.lines().filter((L) => !hidden_(L) && Array.isArray(L.pts) && L.pts.length > 1).map((L) => ({ pts: L.pts, kind: L.kind, name: L.name || '', col: Tools.colour ? Tools.colour(L.color) : '' })) };
+  }
   // The last step's been, and the look says so in its own way (opening.js): till it's stepped back from, or ended
   function finish() {
     if (back) goBack(500);
     const phases = plan.steps.filter((st) => st.phase).map((st) => st.phase), map = Game.mapFor && Game.mapFor(plan.map);
     document.body.classList.add('ended'); $('plkeys').hidden = true;
-    Opening.ending({ title: plan.title, map: map && map.name, steps: plan.steps.length, phases, by: plan.side || '', hint: filming || window.EMBED ? '' : '\u2190 BACK TO THE LAST STEP \u00b7 ESC ENDS' });
+    Opening.ending({ title: plan.title, map: map && map.name, steps: plan.steps.length, phases, facts: facts(), whole: picture(), by: plan.side || '', hint: filming || window.EMBED ? '' : '\u2190 BACK TO THE LAST STEP \u00b7 ESC ENDS' });
     counter();
   }
   function unfinish() { if (!Opening.ended()) return false; document.body.classList.remove('ended'); Opening.untitle(true); counter(); return true; }
@@ -2818,7 +2854,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

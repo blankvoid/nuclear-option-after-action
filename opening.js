@@ -221,12 +221,25 @@
     const rows = ['']; for (const word of v.split(' ')) { const n = rows.length - 1, to = rows[n] ? rows[n] + ' ' + word : word; if (rows[n] && n < 2 && g.measureText(to).width > o.room) rows.push(word); else rows[n] = to; }
     g.restore(); rows.forEach((r, i) => line(g, r, x, y + i * o.px * 1.15, o));
   }
-  const ENDINGS = Looks.drawings('ending', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, line, label, emblem, corners, mono, head, ENDED });
+  // What the plan came to (P.facts), set out in columns from (x, y): a small word and what it's worth, over one another
+  // or (o.flat) side by side. o: w, cols, high (a row), px, key and col, face, head, a: of each; how many rows it took
+  const factRows = (P, cols) => Math.ceil(((P.facts || []).length) / cols);
+  function facts(g, P, x, y, o) {
+    const l = P.facts || [], wide = o.w / o.cols, px = o.px, f = o.flat, at = f ? 'left' : o.align || 'center', n = l.length;
+    l.forEach(([k, v], i) => {
+      const r = Math.floor(i / o.cols), c = i % o.cols, short = f ? 0 : (o.cols - Math.min(o.cols, n - r * o.cols)) * wide / 2 * (at === 'center' ? 1 : 0), u = x + short + c * wide + (at === 'center' ? wide / 2 : at === 'right' ? wide : 0), z = y + r * o.high, a = o.a(i); if (a <= 0) return;
+      const small = { px: f ? px : px * 0.66, w: o.w0 || 600, face: o.face, col: o.key, a, align: at, space: px * (f ? 0.05 : 0.14), room: f ? wide * 0.28 : wide * 0.88 };
+      line(g, o.say ? o.say(k) : k, u, z, small); line(g, o.say ? o.say(v) : v, f ? u + wide * 0.3 : u, f ? z : z + px * 1.02, { px, w: o.w1 || 700, face: o.head || o.face, col: o.col, a, align: at, space: px * 0.06, room: f ? wide * 0.67 : wide * 0.88 });
+    });
+    return factRows(P, o.cols);
+  }
+  const ENDINGS = Looks.drawings('ending', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, line, label, facts, factRows, emblem, corners, mono, head, ENDED });
   ENDINGS.plain = (g, t, P) => {
     const a = P.a * seg(t, 0, 0.5), { s, ui } = P, x = W() / 2, y = H() * 0.45;
     g.fillStyle = rgba(ui.bg, 0.94 * a); g.fillRect(0, 0, W(), H());
     line(g, ENDED, x, y, { px: 60 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a, space: 6 * s, room: W() * 0.86 });
     line(g, P.title, x, y + 52 * s, { px: 22 * s, face: ui.head, col: ui.ui, align: 'center', a, space: 3 * s, room: W() * 0.8 });
+    facts(g, P, W() * 0.1, y + 110 * s, { w: W() * 0.8, cols: 3, high: 62 * s, px: 21 * s, key: ui.ui, col: ui.hi, face: ui.head, a: () => a });
   };
   function ending(info) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, up = (v) => String(v || '').toUpperCase(), all = (info.phases || []).map(up), n = all.length, list = all.map((p, i) => [String(i + 1), p]);

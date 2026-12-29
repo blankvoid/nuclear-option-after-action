@@ -487,3 +487,15 @@ test("a step that opens a phase has its title first, with the one it ends, and a
   w.Plan.toStep(1, false); press(); press('Escape'); assert.strictEqual(w.Opening.up, null); assert.ok(!w.Plan.presenting() && !w.Plan.moving()); assert.strictEqual(step(), 2);
   w.Plan.toStep(2, true); assert.strictEqual(w.Opening.up, null);   // planning: none
 });
+
+test('what a plan comes to: its targets by kind, only what its side is shown, and the weather', async () => {
+  const w = page(); await wait(5); w.Sky = w.Sky || { level: (v) => (v > 0.8 ? 'Thunderstorm' : 'Scattered cloud') }; const tk = (id, side, type, o) => Object.assign({ id, side, type, lon: 0, lat: 0, agl: 100, hdg: 0 }, o);
+  await w.open(plan({ side: 'Boscali', steps: [{ id: 's1', sky: { time: 6, weather: 0.3, cloud: 1500, wind: 8, windFrom: 270 } }, { id: 's2', sky: { time: 7.5, weather: 0.9, cloud: 900, wind: 8, windFrom: 270 } }], tokens: [
+    tk('a', 'Orange', 'unknown.air'), tk('b', 'Orange', 'unknown.ground', { until: 's1', dead: true }), tk('c', 'Orange', 'plan.building'), tk('d', 'Orange', 'unknown.sea', { see: 'Primeva' }),
+    tk('e', 'Violet', 'unknown.air', { keys: { s2: { lon: 0.1, lat: 0 } } }), tk('f', 'Grey', 'unknown.sea')] })); await wait(5);
+  const f = Object.fromEntries(w.Plan.facts());
+  assert.equal(f.TARGETS, '1 AIR \u00b7 2 GROUND', "not the one that's kept from it"); assert.equal(f['OUR FORCE'], '1 AIR'); assert.equal(f['TO DESTROY'], '1 OF 3'); assert.equal(f.UNKNOWN, '1 SEA');
+  assert.equal(f.CLOUD, '30% \u2192 90%'); assert.equal(f['LOCAL TIME'], '06:00 \u2192 07:30'); assert.equal(f.WIND, '270\u00b0 8 M/S'); assert.ok(w.Plan.facts().length <= 8);
+  await w.open(plan({ side: '', tokens: [tk('a', 'Orange', 'unknown.sea'), tk('b', 'Violet', 'unknown.air')] })); await wait(5);
+  const both = Object.fromEntries(w.Plan.facts()); assert.equal(both.BDF, '1 AIR'); assert.equal(both.PALA, '1 SEA'); assert.ok(!('CLOUD' in both), 'no forecast without a mission');
+});

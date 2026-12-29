@@ -156,7 +156,7 @@ Looks.add('slab', {
       words(g, P, x + 16 * s * (1 - k), { align: 'left', space: 6, small: '#ff8a3c', room: w - 2 * x, a: k });
     },
   }),
-  ending: ({ O, clamp, seg, out, rgba, W, H, line, label, ENDED }) => {
+  ending: ({ O, clamp, seg, out, rgba, W, H, line, label, facts, ENDED }) => {
     // the map itself, all of it, as the block of ground it's been all along, cut from the table and
     // seen from the south at the look's own turn: drawn once for a map and a size
     const PITCH = 54 * Math.PI / 180, TURN = -8 * Math.PI / 180, FAR = 3.2, THICK = 0.1, TALL = 3.6;   // (tall: how much its heights are drawn up)
@@ -203,7 +203,44 @@ Looks.add('slab', {
       const edge = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]].map(([x, y]) => pt(x, y, 0)); for (const [b, w] of [[0.08, 9], [0.2, 4], [0.9, 1.3]]) path(edge, rgba(look.frame, b), w);   // (the frame it's in)
       // its front: along the top edge from f = 0 to 1, and down
       const front = (f, d) => pt(-hx + 2 * hx * f, -hy, -THICK * d);
-      return (kept = { R, m, of, c, wide, tall, front });
+      // a place on it, on its ground
+      const spot = (lon, lat) => { const x = lon * Wire.DEG / most, y = lat * Wire.DEG / most, i = Math.round((x / hx + 1) / 2 * N), j = Math.round((1 - y / hy) / 2 * N), on = i >= 0 && j >= 0 && i <= N && j <= N; return [...pt(x, y, on ? up(Z(i, j)) : 0), on]; };
+      return (kept = { R, m, of, c, wide, tall, front, spot });
+    }
+    // the plan on it, small: what's marked out, the way each unit goes and where it ends, crossed out if it's
+    // destroyed. Drawn once for a plan too, so it costs no more for having hundreds of units
+    let laid = null;
+    function lay(B, all, dpr, s, ui) {
+      if (laid && laid.B === B && laid.all === all) return laid.c;
+      const c = document.createElement('canvas'), q = c.getContext('2d'), u = Math.max(0.8, s), boxes = [], names = []; c.width = Math.ceil(B.wide * dpr); c.height = Math.ceil(B.tall * dpr); q.setTransform(dpr, 0, 0, dpr, 0, 0); q.lineJoin = q.lineCap = 'round';
+      const way = (pts) => { q.beginPath(); for (const p of pts) { const z = B.spot(p[0], p[1]); q.lineTo(z[0], z[1]); } };
+      // (a long side's cut up, to lie on the ground it goes over)
+      const cut = (pts) => pts.flatMap((p, i) => (i ? Array.from({ length: 12 }, (_, k) => [pts[i - 1][0] + (p[0] - pts[i - 1][0]) * (k + 1) / 12, pts[i - 1][1] + (p[1] - pts[i - 1][1]) * (k + 1) / 12]) : [p]));
+      const head_ = (a, b, col, r) => { const d = Math.atan2(b[1] - a[1], b[0] - a[0]); q.fillStyle = col; q.beginPath(); for (const [k, f] of [[1, 0], [-0.7, 0.75], [-0.7, -0.75]]) q.lineTo(b[0] + r * (k * Math.cos(d) - f * Math.sin(d)), b[1] + r * (k * Math.sin(d) + f * Math.cos(d))); q.closePath(); q.fill(); };
+      for (const L of all.lines) {
+        const col = L.col || ui.ui, zone = L.kind === 'zone';
+        way(cut(zone ? L.pts.concat([L.pts[0]]) : L.pts)); if (zone) { q.closePath(); q.globalAlpha = 0.2; q.fillStyle = col; q.fill(); }
+        q.globalAlpha = zone ? 0.9 : 0.75; q.strokeStyle = col; q.lineWidth = (L.kind === 'axis' ? 5 : 1.4) * u; q.stroke();
+        if (L.kind === 'axis') { const z = L.pts.slice(-2).map((p) => B.spot(p[0], p[1])); head_(z[0], z[1], col, 11 * u); }
+        if (zone && L.name) { const z = L.pts.map((p) => B.spot(p[0], p[1])); names.push([L.name.toUpperCase(), z.reduce((n, p) => n + p[0], 0) / z.length, z.reduce((n, p) => n + p[1], 0) / z.length, col, 12]); }
+      }
+      q.globalAlpha = 1; const called = new Set();
+      for (const n of all.units) { q.strokeStyle = O.app.colour(n.o); q.globalAlpha = 0.85; q.lineWidth = 1.3 * u; for (const w of n.ways) { way(w.filter((_, i) => i % 4 === 0)); q.stroke(); } }
+      q.globalAlpha = 1;
+      for (const n of all.units) {
+        const [x, y, on] = B.spot(n.at[0], n.at[1]), col = O.app.colour(n.o), r = 5 * u; if (!on) continue;
+        q.fillStyle = col; q.strokeStyle = '#050607'; q.lineWidth = 1.2 * u; q.beginPath();
+        if (n.cat === 'aircraft' || n.cat === 'heli') { q.moveTo(x, y - r * 1.3); q.lineTo(x + r, y + r * 0.9); q.lineTo(x - r, y + r * 0.9); } else if (n.cat === 'ship') { q.moveTo(x, y - r); q.lineTo(x + r * 1.5, y); q.lineTo(x, y + r); q.lineTo(x - r * 1.5, y); } else if (n.cat === 'nuke') q.arc(x, y, r * 1.6, 0, 7); else q.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+        q.closePath(); q.stroke(); q.fill(); boxes.push([x - r, y - r, x + r, y + r]);
+        if (n.dead) { q.strokeStyle = ui.hi; q.lineWidth = 1.8 * u; q.beginPath(); for (const f of [1, -1]) { q.moveTo(x - 7 * u, y - 7 * f * u); q.lineTo(x + 7 * u, y + 7 * f * u); } q.stroke(); }
+        const k = n.name && n.o.side + n.name; if (k && !called.has(k)) { called.add(k); names.push([n.name.toUpperCase(), x, y - 16 * u, col, 13]); }
+      }
+      // names where there's room for them
+      for (const [v, x, y, col, px] of names.slice(0, 40)) {
+        q.font = '700 ' + px * u + 'px ' + ui.head; const w = q.measureText(v).width / 2 + 3, b = [x - w, y - 8 * u, x + w, y + 8 * u]; if (b[0] < 0 || b[2] > B.wide || boxes.some((o) => o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3])) continue;
+        boxes.push(b); q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineWidth = 3.5 * u; q.strokeStyle = 'rgba(5, 6, 7, .85)'; q.strokeText(v, x, y); q.fillStyle = col; q.fillText(v, x, y);
+      }
+      laid = { B, all, c }; return c;
     }
     return {
       // SLAB: the ground the whole briefing was about, its phases along the cut face, lit as a line runs by them
@@ -211,12 +248,17 @@ Looks.add('slab', {
         const w = W(), h = H(), { s, ui, look } = P, a = P.a * seg(t, 0, 0.6), n = P.phases.length, hot = '#ff8a3c';
         g.fillStyle = rgba(ui.bg, 0.97 * a); g.fillRect(0, 0, w, h);
         const y = h * 0.13; line(g, ENDED, w / 2, y, { px: 66 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.2, 0.7), space: 7 * s, room: w * 0.88 }); line(g, P.title, w / 2, y + 48 * s, { px: 21 * s, face: ui.head, col: ui.ui, align: 'center', a: a * seg(t, 0.5, 1), space: 4 * s, room: w * 0.8 });
-        const top = y + 66 * s, room = h - Math.max(64, 50 * s) - top, B = block(Math.round(Math.min(w * 0.9, room * 1.45)), g.getTransform().a || 1, look), k = out(seg(t, 0.2, 1.5)), x = (w - B.wide) / 2, z = top + (room - B.tall) / 2 + 46 * s * (1 - k), on = (f, d) => { const p = B.front(f, d); return [x + p[0], z + p[1]]; };
+        const top = y + 66 * s, room = h - Math.max(64, 50 * s) - top, dpr = g.getTransform().a || 1, B = block(Math.round(Math.min(w * 0.9, room * 1.45)), dpr, look), k = out(seg(t, 0.2, 1.5)), x = (w - B.wide) / 2, z = top + (room - B.tall) / 2 + 46 * s * (1 - k), on = (f, d) => { const p = B.front(f, d); return [x + p[0], z + p[1]]; };
         const [bx, by] = on(0.5, 1), glow = g.createRadialGradient(0, 0, 0, 0, 0, B.wide * 0.55); glow.addColorStop(0, rgba('#ff7a3c', 0.2 * a * k)); glow.addColorStop(1, rgba('#ff7a3c', 0));
         g.save(); g.translate(bx, by); g.scale(1, 0.13); g.fillStyle = glow; g.fillRect(-B.wide * 0.6, -B.wide * 0.6, B.wide * 1.2, B.wide * 1.2); g.restore();
         g.save(); g.globalAlpha = a * k; g.drawImage(B.c, x, z, B.wide, B.tall); g.restore();
         // the line, along the front's top edge
+        // what it came to, either side of it; or under it, where there's no room
+        const half = Math.ceil((P.facts || []).length / 2), o = { cols: 1, high: 68 * s, px: 22 * s, face: ui.head, key: hot, col: ui.hi, a: (i) => a * seg(t, 1.6 + i * 0.2, 2 + i * 0.2) }, free = x - 50 * s;
+        if (free > 130 * s) { const fw = Math.min(free, 250 * s); facts(g, { facts: P.facts.slice(0, half) }, 28 * s, top + 40 * s, Object.assign({}, o, { w: fw, align: 'left' })); facts(g, { facts: P.facts.slice(half) }, w - 28 * s - fw, top + 40 * s, Object.assign({}, o, { w: fw, align: 'right' })); }
+        else facts(g, P, w * 0.06, z + B.tall + 40 * s, Object.assign({}, o, { w: w * 0.88, cols: 2, high: 54 * s }));
         const run = seg(t, 1.3, 3.3), e = run * run * (3 - 2 * run), p0 = on(0, 0), p1 = on(e, 0); if (e <= 0) return;
+        if (P.whole) { g.save(); g.globalAlpha = a; g.beginPath(); g.rect(x, z - 20, e < 1 ? p1[0] - x : B.wide, B.tall + 40); g.clip(); g.drawImage(lay(B, P.whole, dpr, s, ui), x, z, B.wide, B.tall); g.restore(); }   // (the plan, as the line goes by)
         const rule = g.createLinearGradient(p0[0], 0, Math.max(p1[0], p0[0] + 1), 0); rule.addColorStop(0, rgba(hot, 0.35 * a)); rule.addColorStop(1, rgba(hot, a)); g.strokeStyle = rule; g.lineWidth = 2.4 * s; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
         for (const [r, b] of [[13, 0.2], [6, 0.5], [2.6, 1]]) { g.fillStyle = rgba(r < 3 ? '#fff1d8' : hot, b * a); g.beginPath(); g.arc(p1[0], p1[1], r * s, 0, 7); g.fill(); }
         const c0 = on(0, 0), c1 = on(1, 0), tilt = (c1[1] - c0[1]) / (c1[0] - c0[0]), cell = (c1[0] - c0[0]) / Math.max(1, n);

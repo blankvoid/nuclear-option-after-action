@@ -151,19 +151,21 @@ test('every look has an end of a briefing of its own, that says so, with every p
   const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { fine(o, k, v); o[k] = v; return true; } });
   const clamp = (x) => Math.max(0, Math.min(1, x)), say = (c, s, x, y, o) => { fine(o, s, x + y); if (o.a > 0) said.push(s); return 10; };
   let ground = null; const pens = { O: { app: { relief: () => ground, terrain: () => null } }, TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 900, H: () => 600,
-    text: say, line: say, label: say, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', ENDED: 'END OF BRIEFING' };
+    text: say, line: say, label: say, facts: (c, P, x, y, o) => { fine(o, 'facts', x + y + o.w + o.high + o.px); P.facts.forEach(([k, v], i) => { if (o.a(i) > 0) said.push(k, v); }); return 1; }, factRows: (P, n) => Math.ceil(P.facts.length / n), emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', ENDED: 'END OF BRIEFING' };
   const had = [w.Path2D, w.Carcosa]; w.document = { createElement: () => ({ getContext: () => g }) }; w.Path2D = class { moveTo() {} lineTo() {} closePath() {} }; w.Carcosa = Object.assign({}, had[1], { drapes() { return []; } });
+  const FACTS = [['TARGETS', '2 AIR'], ['CLOUD', 'CLEAR'], ['WIND', 'CALM']], WHOLE = { units: [{ o: {}, at: [0, 0], ways: [[[0, 0], [0.1, 0.1]]], cat: 'aircraft', dead: true, name: 'VIPER' }], lines: [{ pts: [[0, 0], [0.1, 0], [0.1, 0.1]], kind: 'zone', name: 'Zone', col: '' }, { pts: [[0, 0], [0.1, 0]], kind: 'axis', name: '', col: '#fff' }] };
+  pens.O.app.colour = () => '#fff'; const wire = w.Wire; w.Wire = { DEG: 111320 };
   try {
     const ends = Looks.drawings('ending', pens);
     for (const [k, l] of all) {
       assert.ok(ends[k], k + ': an ending');
       for (const phases of [[], ['ONLY'], ['HILLS'], ['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7']]) for (const a of [1, 0.4]) {
         ground = phases[0] === 'HILLS' ? { w: 3, h: 3, heights: [0, 0, 0, 0, 900, 0, 0, 40, 0] } : null;
-        for (let t = 0; t <= 6; t += 0.1) { said.length = 0; ends[k](g, t, { title: 'NIGHT RAID', map: '', steps: 3, phases, nos: phases.map((_, i) => (i === 5 ? '6\u201315' : String(i + 1))), by: '', s: 1, a, ui: l.ui, look: l }); }
-        const it = said.join('|'); for (const x of ['END OF BRIEFING', 'NIGHT RAID', ...phases]) assert.ok(it.includes(x), k + ' says ' + x);
+        for (let t = 0; t <= 6; t += 0.1) { said.length = 0; ends[k](g, t, { title: 'NIGHT RAID', map: '', steps: 3, phases, facts: FACTS, whole: WHOLE, nos: phases.map((_, i) => (i === 5 ? '6\u201315' : String(i + 1))), by: '', s: 1, a, ui: l.ui, look: l }); }
+        const it = said.join('|'); for (const x of ['END OF BRIEFING', 'NIGHT RAID', ...FACTS.flat(), ...phases]) assert.ok(it.includes(x), k + ' says ' + x);
       }
     }
-  } finally { [w.Path2D, w.Carcosa] = had; delete w.document; }
+  } finally { [w.Path2D, w.Carcosa] = had; delete w.document; w.Wire = wire; }
 });
 
 test("each look has its own objectives and its own clouds, and there's more cloud the worse the weather", () => {

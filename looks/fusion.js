@@ -190,10 +190,10 @@ Looks.add('fusion', {
       words(g, P, W() / 2, { space: 4, glow: 7, room: w - 70 * s, as: (v, n) => [...v].map((c, i) => (c === ' ' || hash(i * 5 + n * 31) < found ? c : MESS[Math.floor(hash(i + n * 9 + f * 3) * MESS.length)])).join('') });
     },
   }),
-  ending: ({ seg, out, hash, rgba, W, H, line, ENDED }) => ({
+  ending: ({ seg, out, hash, rgba, W, H, line, facts, ENDED }) => ({
     // FUSION: the feed goes to noise, and what's found in it is that there's no more
     fusion(g, t, P) {
-      const w = W(), h = H(), { s, ui } = P, a = P.a, f = Math.floor(t * 20), k = out(seg(t, 0, 0.7)), found = seg(t, 0.6, 1.7), n = P.phases.length, x = w / 2, y = h * 0.4 - n * 10 * s, MESS = '#%&/=+*<>01', find = (v, q) => [...v].map((c, i) => (c === ' ' || hash(i * 5 + 31) < q ? c : MESS[Math.floor(hash(i + f * 3) * MESS.length)])).join('');
+      const w = W(), h = H(), { s, ui } = P, a = P.a, f = Math.floor(t * 20), k = out(seg(t, 0, 0.7)), found = seg(t, 0.6, 1.7), n = P.phases.length, x = w / 2, y = h * 0.37 - n * 10 * s, MESS = '#%&/=+*<>01', find = (v, q) => [...v].map((c, i) => (c === ' ' || hash(i * 5 + 31) < q ? c : MESS[Math.floor(hash(i + f * 3) * MESS.length)])).join('');
       g.fillStyle = rgba(ui.bg, 0.95 * a * k); g.fillRect(0, 0, w, h);
       const thin = 1 - 0.88 * seg(t, 0.5, 2.2); for (let i = 0; i < 260 * thin; i++) { const still = t > 2.2 ? 0 : f; g.fillStyle = rgba(ui.ui, 0.2 * a * k * hash(i + still)); g.fillRect(hash(i * 3 + still) * w, hash(i * 7 + still) * h, (10 + 70 * hash(i)) * s, 2 * s); }
       const bw = Math.min(w * 0.92, 940 * s), bh = 190 * s, o = 60 * s * (1 - k), l = 34 * s, x0 = x - bw / 2 - o, x1 = x + bw / 2 + o, y0 = y - bh / 2 - o, y1 = y + bh / 2 + o;
@@ -202,6 +202,7 @@ Looks.add('fusion', {
       line(g, find(ENDED, found), x, y - 6 * s, { px: 62 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.4, 0.7), space: 4 * s, glow: 7, room: bw - 60 * s }); line(g, P.title, x, y + 56 * s, { px: 20 * s, w: 400, face: ui.font, col: ui.ui, align: 'center', a: a * seg(t, 1, 1.4), space: 2 * s, room: bw - 60 * s });
       const cw = Math.min(bw, 640 * s); P.phases.concat(['LINK']).forEach((p, i) => { const from = 1.5 + i * 0.2, z = y1 + (44 + i * 30) * s; if (t < from) return; const last = i === n, name = last ? 'LINK' : 'PHASE ' + P.nos[i] + '  ' + p, end = last ? 'CLOSED' : 'RECEIVED', col = last ? ui.hi : ui.ui, b = a * seg(t, from, from + 0.15);
         const used = line(g, name, x - cw / 2, z, { px: 18 * s, w: 400, face: ui.font, col, a: b, space: s, room: cw - 130 * s }); line(g, end, x + cw / 2, z, { px: 18 * s, w: 400, face: ui.font, col, align: 'right', a: b, space: s, room: 120 * s }); g.fillStyle = rgba(ui.ui, 0.35 * b); for (let d = x - cw / 2 + used + 12 * s; d < x + cw / 2 - 112 * s; d += 9 * s) g.fillRect(d, z + 4 * s, 2 * s, 2 * s); });
+      const fw = cw; facts(g, P, x - fw / 2, y1 + (84 + n * 30) * s, { w: fw, cols: 2, high: 25 * s, px: 16 * s, flat: true, w0: 400, w1: 400, face: ui.font, key: ui.ui, col: ui.hi, a: (i) => a * seg(t, 3.1 + i * 0.12, 3.3 + i * 0.12) });
     },
   }),
   closing: ({ O, seg, hash, rgba, W, H, text, corners, mono, size, table }) => ({
