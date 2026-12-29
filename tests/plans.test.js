@@ -449,6 +449,17 @@ test('presenting, a press while units are moving finishes that step, and the nex
   press(); run(700); press({ key: 'ArrowLeft' }); assert.strictEqual(at(), 3); run(3000); assert.strictEqual(at(), 3);   // back out of one
 });
 
+test("a step's caption comes in once, not again on arriving", async () => {
+  const w = page(); await wait(5);
+  let now = 0, due = [], came = 0;
+  w.performance = { now: () => now }; w.requestAnimationFrame = (f) => due.push(f); w.cancelAnimationFrame = (n) => { if (n) due[n - 1] = null; };
+  const run = (ms) => { for (const end = now + ms; now < end;) { now += 20; const fs = due; due = []; for (const f of fs) if (f) f(now); w.Plan.tick && w.Plan.tick(); } };
+  await w.open(plan({ steps: ['s1', 's2', 's3'].map((id) => ({ id, title: id })) })); await wait(5);
+  const c = w.element('plcaption').classList, add = c.add; c.add = function (n) { if (n === 'in') came++; return add.apply(this, arguments); };
+  w.Plan.present(); came = 0;
+  for (const n of [1, 2]) { w.Plan.key({ key: 'ArrowRight', preventDefault() {} }); run(5000); assert.equal(came, n); }
+});
+
 test("a step that opens a phase has its title first, with the one it ends, and a press goes on from it", async () => {
   const w = page(); await wait(5);
   const press = (key = 'ArrowRight') => w.Plan.key({ key, preventDefault() {} }), step = () => w.state.t / 60 + 1;

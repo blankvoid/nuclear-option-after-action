@@ -399,6 +399,26 @@
   // DROP_R points (about 2 km). Found once a map: [column, row, height, drop], the
   // most prominent first, so where they crowd the lesser ones give way.
   const PEAK_R = 10, DROP_R = 25, PEAK_DROP = 60, peaksOf = new WeakMap();
+  // What of the map's writing was on it last time. What's there stays until it's clearly short
+  // of room, and what isn't needs all of it, so one at the edge of having room doesn't flicker
+  // as the camera moves
+  const GIVE = 0.92, written = { m: null, on: new Map() };
+  // Which of them there's room for, the first in the list first: [[it, where], ...]. at(it): where;
+  // fits(it, p, was): if there's room apart from the others; take(it, p): it's got its place. How
+  // many has leeway too: as the map slides, one coming in at its edge would put out another in
+  // the middle
+  const MOST = 40, KEPT = 50;
+  function pick(list, at, had, gap, fits, take) {
+    const out = [];
+    for (const s of list) {
+      if (out.length >= KEPT) break;
+      const was = had.has(s); if (!was && out.length >= MOST) continue;
+      const p = at(s), room = was ? gap * GIVE : gap;
+      if (out.some(([, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) < room) || !fits(s, p, was)) continue;
+      take(s, p); out.push([s, p]);
+    }
+    return out;
+  }
   function summits(R) {
     if (peaksOf.has(R)) return peaksOf.get(R);
     const S = smooth(R), w = R.w, h = R.h, n = w * h;
@@ -753,7 +773,11 @@
     // and a target of the same name close by shares its neighbour's
     ctx.font = opt.font;
     const taken = [];
-    const free = (x, y, w) => !taken.some((r) => x - w / 2 < r[2] && r[0] < x + w / 2 && Math.abs(r[1] - y) < 13 * big);
+    if (written.m !== m) { written.m = m; written.on = new Map(); }
+    const had = written.on, now = new Map();
+    const free = (x, y, w, there) => { const v = there ? w - 8 * big : w, h = there ? 11 : 13; return !taken.some((r) => x - v / 2 < r[2] && r[0] < x + v / 2 && Math.abs(r[1] - y) < h * big); };
+    // the first place down from y with room for a name (its key: where it was), or null
+    const place = (key, x, y, w, tries, step) => { for (let k = 0; k < tries; k++) if (free(x, y + k * step, w, had.get(key) === k)) { now.set(key, k); return y + k * step; } return null; };
     const take = (x, y, w) => taken.push([x - w / 2, y, x + w / 2]);
     const baseAt = (m.bases || []).map((b) => {
       const lon = b.x / DEG, lat = b.z / DEG, p = P(lon, lat, z(heightAt(R, m, lon, lat)));
@@ -769,13 +793,13 @@
       ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       const put = (o, i) => {
         const wet = i < 0, c = look.called ? look.called(o.name || '', i) : { name: o.name }, text = (c.name || '').toUpperCase();
-        if (!text || !wet && px < (o.size === 'city' ? 1.5 : o.size === 'town' ? 4 : 8)) return;
+        const key = 'town' + i;
+        if (!text || !wet && px < (o.size === 'city' ? 1.5 : o.size === 'town' ? 4 : 8) * (had.has(key) ? GIVE : 1)) return;
         const p = P(o.x / DEG, o.z / DEG, z(heightAt(R, m, o.x / DEG, o.z / DEG))); if (!on(p)) return;
         const k = wet ? 1.35 : o.size === 'city' ? 1.2 : 1;
         ctx.font = opt.font.replace(/^(italic )?/, 'italic ').replace(/[\d.]+px/, size * k + 'px'); if ('letterSpacing' in ctx) ctx.letterSpacing = (wet ? 4 : 2) * big + 'px';
-        const w = ctx.measureText(text).width; let y = p[1] + 4 * big;
-        for (let tries = 0; tries < 4 && !free(p[0], y, w + 6); tries++) y += 8 * big;
-        if (!free(p[0], y, w + 6)) return;
+        const w = ctx.measureText(text).width, y = place(key, p[0], p[1] + 4 * big, w + 6, 5, 8 * big);
+        if (y === null) return;
         take(p[0], y, w + 6);
         const there = c.there === undefined ? 1 : c.there;
         ctx.globalAlpha = 0.7 * there; ctx.strokeStyle = look.ui.bg; ctx.lineWidth = 3 * big; ctx.strokeText(text, p[0], y);
@@ -788,20 +812,20 @@
 
     // Targets: a mark for each, named when close enough to read
     if (m.targets && m.targets.length) {
-      const zoom = map.getZoom() - Math.log2(big), named = zoom >= 11.3;
+      const zoom = map.getZoom() - Math.log2(big), named = zoom >= (had.get('named') ? 11.25 : 11.3);
+      if (named) now.set('named', 1);
       ctx.textAlign = 'center'; ctx.lineWidth = 1.3;
       const said = [];
-      for (const t of m.targets) {
+      for (const [i, t] of m.targets.entries()) {
         const lon = t.x / DEG, lat = t.z / DEG, p = P(lon, lat, z(R ? heightAt(R, m, lon, lat) : t.y));
         if (!on(p)) continue;
         ctx.strokeStyle = rgba(ui, 0.85);
         glyph(ctx, t.kind, p[0], p[1]);
-        if (!(named || ((t.kind === 'dam' || t.kind === 'other') && zoom >= 9.5))) continue;
+        if (!(named || ((t.kind === 'dam' || t.kind === 'other') && zoom >= (had.has('target' + i) ? 9.45 : 9.5)))) continue;
         if (said.some((q) => q.name === t.name && Math.hypot(q.x - p[0], q.y - p[1]) < 90)) continue;
         const text = t.name.toUpperCase(), w = ctx.measureText(text).width + 6;
-        let y = p[1] + 15 * big;
-        for (let tries = 0; tries < 3 && !free(p[0], y, w); tries++) y += 13 * big;
-        if (!free(p[0], y, w)) continue;
+        const y = place('target' + i, p[0], p[1] + 15 * big, w, 4, 13 * big);
+        if (y === null) continue;
         take(p[0], y, w); said.push({ name: t.name, x: p[0], y: p[1] });
         ctx.fillStyle = rgba(ui, 0.75);
         ctx.fillText(text, p[0], y);
@@ -834,14 +858,11 @@
       const gap = (look.flat ? 70 : 120) * big, a = look.flat ? 0.95 : 0.7, placed = [];
       ctx.save();
       ctx.font = '600 ' + 10 * big + 'px ' + look.ui.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      for (const [c, r, hgt] of summits(R)) {
-        if (placed.length >= 40) break;
-        const p = P(lonOf(R, m, c), latOf(R, m, r), z(hgt));
-        if (!on(p) || p[0] < 0 || p[1] < 0 || p[0] > W || p[1] > Hh) continue;
-        if (placed.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < gap)) continue;
-        const text = String(hgt), tw = ctx.measureText(text).width + 4;
-        if (!free(p[0] + 7 * big + tw / 2, p[1] + 1, tw)) continue;
-        take(p[0] + 7 * big + tw / 2, p[1] + 1, tw); placed.push(p);
+      const at = (s) => P(lonOf(R, m, s[0]), latOf(R, m, s[1]), z(s[2])), wide = (s) => ctx.measureText(String(s[2])).width + 4;
+      const fits = (s, p, was) => { const e = was ? 12 * big : 0; return on(p) && p[0] >= -e && p[1] >= -e && p[0] <= W + e && p[1] <= Hh + e && free(p[0] + 7 * big + wide(s) / 2, p[1] + 1, wide(s), was); };
+      for (const [s, p] of pick(summits(R), at, had, gap, fits, (s, p) => take(p[0] + 7 * big + wide(s) / 2, p[1] + 1, wide(s)))) {
+        const text = String(s[2]);
+        now.set(s, 1);
         ctx.beginPath(); ctx.moveTo(p[0], p[1] - 5 * big); ctx.lineTo(p[0] + 4.5 * big, p[1] + 3 * big); ctx.lineTo(p[0] - 4.5 * big, p[1] + 3 * big); ctx.closePath();
         ctx.lineWidth = 2.5; ctx.strokeStyle = look.ui.bg; ctx.stroke();
         ctx.fillStyle = rgba(hi, a); ctx.fill();
@@ -850,6 +871,7 @@
       }
       ctx.restore();
     }
+    if (!opt.onto) written.on = now;   // (a picture isn't the screen)
     const t4 = performance.now();
     T.contours = t1 - t0; T.mesh = t2 - t1; T.grid = t3 - t2; T.rest = t4 - t3;
     return { interval: used, more };
@@ -966,5 +988,5 @@
   }
   const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, across, down, smooth, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
+  window.Wire = { projector, across, down, smooth, heightAt, under, draw, pick, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
 })();

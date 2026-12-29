@@ -90,3 +90,25 @@ test('the timeline keeps its room in a narrow window, and what stands on the bar
   assert.match(CSS, /\n#bar \{[^}]*height: calc\(64px \+ var\(--low\)\)/);
   assert.match(read('index.html'), /name="viewport" content="[^"]*minimum-scale=1/, 'or a phone zooms out to fit whatever hangs over the edge');
 });
+
+test('peaks at the edge of having room, or of how many there may be, stay as they are while the map slides', () => {
+  const w = { console, innerWidth: 1000, innerHeight: 800, Lines: {}, Looks: { drawings: () => ({}) } }; w.window = w;
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'wire.js'), 'utf8'), w);
+  // from one frame to the next: how many went, on the screen at both
+  const slide = (list, at, inside, frames) => {
+    let had = new Map(), blinks = 0;
+    for (let f = 0; f < frames; f++) {
+      const now = new Map(w.Wire.pick(list, (s) => at(s, f), had, 70, (s, p) => inside(p), () => {}));
+      if (f) for (const s of list) if (inside(at(s, f)) && inside(at(s, f - 1)) && had.has(s) && !now.has(s)) blinks++;
+      had = now;
+    }
+    return { blinks, n: had.size };
+  };
+  // two 70 apart, trembling by two either way
+  assert.deepEqual(slide([['a', 0], ['b', 70]], (s, f) => [s[1] * (1 + 0.03 * (f % 2 ? -1 : 1)), 0], () => true, 40), { blinks: 0, n: 2 });
+  // a field with 40 or so in view: tall ones come in at one edge and go out at the other
+  const field = []; for (let r = 0; r < 12; r++) for (let c = 0; c < 6; c++) field.push([c * 100 + 50, r * 100, (r * 7 + c * 5) % 72]);
+  field.sort((a, b) => a[2] - b[2]);
+  const got = slide(field, (s, f) => [s[0], s[1] - 200 + 60 * Math.sin(f / 9)], (p) => p[1] >= 0 && p[1] <= 690, 200);
+  assert.equal(got.blinks, 0); assert.ok(got.n <= 50);
+});

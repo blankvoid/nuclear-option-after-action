@@ -352,6 +352,8 @@
     return ph;
   }
   // The caption on the map, as a briefing has it: the phase, then what happens at the step
+  // (fresh: it comes in, if it isn't up already: arriving at a step says its caption again)
+  let captioned = '';
   function caption(fresh) {
     const el = $('plcaption');
     notes();
@@ -360,10 +362,13 @@
     if (i === heading) document.body.classList.remove('titled');   // (over halfway there after a title: it's the new phase's now)
     const show = !!plan && plan.steps.length > 1 && !!(ph || (st && st.title));
     el.hidden = !show;
-    if (!show) return;
+    if (!show) { captioned = ''; return; }
     const last = ph && i > ph.at && plan.steps[i + 1] && plan.steps[i + 1].phase;   // (another opens next)
     el.innerHTML = (ph ? '<small>PHASE ' + ph.n + (last ? ' · LAST STEP' : '') + '</small><b>' + esc(ph.name.toUpperCase()) + '</b>' : '') +
       '<span>' + esc('STEP ' + (i + 1) + (st.title ? ' · ' + st.title.toUpperCase() : '')) + '</span>' + (st.sky && Tools.skyTurn() ? '<span class="sky">' + esc(Tools.skyTurn()) + '</span>' : '');
+    const key = plan.id + '|' + st.id;
+    if (fresh && captioned === key) { clearOf(el, back); return; }
+    captioned = key;
     if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
@@ -1092,7 +1097,7 @@
     present(false);
     plan = null; placing = false; settle(true);
     document.body.classList.remove('planning', 'stepped');
-    $('planpanel').hidden = true; $('plcaption').hidden = true; $('plcard').hidden = true;
+    $('planpanel').hidden = true; $('plcaption').hidden = true; captioned = ''; $('plcard').hidden = true;
     if (quietly !== true) { app.store.set('lastPlan', null); app.closePlan(); }
   }
   function reliefReady() { if (plan && plan.tokens.some((t) => t.msl != null || lofty(t.type))) { if (pend) note(); rebuild(); if (kept !== null) settle(); } }   // (heights worked out from the ground: not a change of yours)
