@@ -359,7 +359,7 @@
     notes();
     if (!el) return;
     const i = cur(), st = plan && plan.steps[i], ph = plan && phaseAt(i);
-    if (i === heading) document.body.classList.remove('titled');   // (over halfway there after a title: it's the new phase's now)
+    if (i === heading && !leading) document.body.classList.remove('titled');   // (over halfway there after a title: it's the new phase's now)
     const show = !!plan && plan.steps.length > 1 && !!(ph || (st && st.title));
     el.hidden = !show;
     if (!show) { captioned = ''; return; }
@@ -525,12 +525,14 @@
   // the step on screen, by the time: a glide to the next (the units move), a jump back
   // heading: the step a glide is on its way to, so a press during it counts on from there
   let glide = 0, heading = -1;
+  let leading = false;   // the first phase's title is up, over the step it's for
   const HURRY = 300;   // ms: the rest of a glide, when it's told to get on with it
   let hurry = null, land = null;   // of the glide going on: quickly to its end, and there at once
   const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth, said, fell) {   // said: its phase's title has been up; fell: what's destroyed on the way has been seen to go
     if (!plan) return;
     const over = unfinish();   // (the end's fading: let it)
+    leading = false;
     if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(over); document.body.classList.remove('titled'); }
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
@@ -2050,6 +2052,7 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     present(true, mine ? 'mine' : 'auto'); $('plkeys').hidden = true;
     while (presenting && Opening.on() && !cut()) await wait(50);
+    while (presenting && heading >= 0 && !cut()) await wait(50);   // (the first phase's title)
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
@@ -2315,8 +2318,8 @@
       app.map.doubleClickZoom.disable();   // (a click steps on)
       openUp();
     } else {
-      if (Opening.titled() && stepAt(app.state.t) !== heading) heading = -1;   // (left while a title was up)
-      Opening.untitle(); document.body.classList.remove('titled', 'ended');
+      if (leading || (Opening.titled() && stepAt(app.state.t) !== heading)) heading = -1;   // (left while a title was up)
+      leading = false; Opening.untitle(); document.body.classList.remove('titled', 'ended');
       Opening.stop(); app.map.doubleClickZoom.enable();
       $('plkeys').hidden = true; clearTimeout(endTimer);
       if (back) goBack(500); else stopCam();
@@ -2329,10 +2332,17 @@
   }
   // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
   function openUp() {
-    const done = () => {
-      if (presenting) strike(0);   // (the first phase has no title of its own: the caption comes up now)
+    const begin = () => {
       if (!presenting || filming === 'auto' || window.EMBED) return;   // (that has buttons)
       const h = $('plkeys'); h.textContent = filming ? 'CLICK, SPACE OR → NEXT · ← BACK · ESC SAVES THE VIDEO' : 'CLICK FOR THE NEXT STEP · MOVE THE MOUSE FOR THE BUTTONS · ESC ENDS'; h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+    };
+    // the first of the phases has its title too, once the map's up; then its step's caption
+    const done = () => {
+      const ph = presenting && plan.steps[0].phase && cur() === 0 && heading < 0 && phaseAt(0), of = plan.steps.filter((st) => st.phase).length;
+      if (!ph || of < 2) { if (presenting) strike(0); begin(); return; }
+      heading = 0; leading = true; hurry = Opening.hurry; land = () => goStep(0, false);
+      document.body.classList.add('titled'); strike(450);
+      Opening.title({ n: ph.n, of, name: ph.name }, () => { if (!plan || !presenting || !leading) return; captioned = ''; goStep(0, false, true); begin(); });
     };
     Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
     goStep(0, false); app.snapFollow();   // (the opening starts from where the camera is)

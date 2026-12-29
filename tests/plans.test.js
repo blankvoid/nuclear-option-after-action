@@ -46,7 +46,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   vm.createContext(w);
   for (const f of ['store.js', 'replays.js', 'missions.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
-  w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start() {}, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
+  w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start(i) { w.Opening.begun = i; }, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
   const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
   const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
@@ -513,4 +513,17 @@ test("a plan already drawn can be briefed for a mission: its weather and aims co
   w.element('pl-undo').onclick(); await wait(5); assert.equal(w.Plan.copyFor('').mission, '', 'and it can be undone');
   w.element('pl-redo').onclick(); await wait(5); assert.equal(w.Plan.copyFor('').mission, 'Alpha');
   w.Plan.useMission(''); await wait(5); p = w.Plan.copyFor(''); assert.equal(p.mission, ''); assert.equal(JSON.stringify(p.tokens), was); now();
+});
+
+test("the first phase has its title too, once the opening's over, unless it's the only one", async () => {
+  const w = page(); await wait(5); w.performance = { now: () => 0 }; w.requestAnimationFrame = () => 1;
+  const press = (key = 'ArrowRight') => w.Plan.key({ key, preventDefault() {} }), at = () => w.state.t / 60 + 1, open = () => { w.Plan.present(); w.Opening.begun.done(); };
+  await w.open(plan({ steps: [{ id: 's1', title: '', phase: 'Ingress' }, { id: 's2', title: '', phase: 'Strike' }] })); await wait(5);
+  open(); assert.deepStrictEqual(JSON.parse(JSON.stringify(w.Opening.up.info)), { n: 1, of: 2, name: 'Ingress' });
+  press(); assert.strictEqual(w.Opening.up, null); assert.ok(!w.Plan.moving()); assert.strictEqual(at(), 1, 'read: the first step, not the second');
+  press(); assert.strictEqual(w.Opening.up.info.n, 2); press('Escape');
+  w.Plan.toStep(0, false); open(); press('Escape'); assert.ok(!w.Plan.moving() && !w.Plan.presenting()); assert.strictEqual(w.Opening.up, null);
+  open(); press('End'); assert.strictEqual(w.Opening.up, null); assert.strictEqual(at(), 2); press('Escape');
+  await w.open(plan({ id: 'one', steps: [{ id: 's1', title: '', phase: 'All of it' }, { id: 's2', title: '' }] })); await wait(5);
+  open(); assert.strictEqual(w.Opening.up, null);
 });

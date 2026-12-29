@@ -141,6 +141,7 @@ Looks.add('fusion', {
       // a sensor's picture resolving tile by tile out of noise; tracks locked one by one
       fusion: {
         time: 5.8, units: [3, 5], order: (u) => u.rnd,
+        read: { since: 0.3, from: 5, to: 5.2, text: (I) => 'SENSOR FUSION ' + I.map + ' SRC 1 EO/IR ACQUIRED SRC 2 SAR ACQUIRED SRC 3 ELINT ACQUIRED REGISTRATION LOCKED TRACKS 000' },   // (all of them counted)
         reveal(p, x0, y0, x1, y1, k) { const n = 36; for (let y = y0, i = 0; y < y1; y += n) for (let x = x0; x < x1; x += n) if (hash(++i) < k) p.rect(x, y, n, n); },   // in tiles
         span: [0.45, 0.9],
         unit(g, u, q, age, col) {
@@ -167,7 +168,7 @@ Looks.add('fusion', {
           for (const [q, age] of flash) { g.fillStyle = rgba(O.S.look.ui.ui, 0.26 * (age < 0 ? 1 + age / 0.3 : 1 - age / 0.5)); g.fillRect(q[0] + 1, q[1] + 1, q[2] - 2, q[3] - 2); }
         },
         over(g, t) {
-          const L = O.S.look, a = 1 - seg(t, 4.6, 5.2), I = O.S.info, x = W() * 0.05, y = H() * 0.3;
+          const L = O.S.look, a = 1 - seg(t, 5.2, 5.7), I = O.S.info, x = W() * 0.05, y = H() * 0.3;
           const rows = [[0.15, 'SENSOR FUSION // ' + I.map], [0.45, 'SRC 1  EO/IR ........ ACQUIRED'], [0.9, 'SRC 2  SAR .......... ACQUIRED'], [1.4, 'SRC 3  ELINT ........ ACQUIRED'], [2, 'REGISTRATION ........ ' + (t < 3 ? (4.8 * (1 - seg(t, 2, 3)) + 0.3).toFixed(1) + ' M' : 'LOCKED')], [2.9, 'TRACKS .............. ' + String(O.S.units.filter((u) => t >= u.at).length).padStart(3, '0')]];
           const shown = rows.filter((r) => t > r[0]).length;
           if (a > 0 && shown) { g.fillStyle = rgba(L.ui.bg, 0.75 * a); g.fillRect(x - 14, y - 18, 330, shown * 20 + 16); g.fillStyle = rgba(L.ui.ui, 0.8 * a); g.fillRect(x - 14, y - 18, 2, shown * 20 + 16); }

@@ -120,11 +120,11 @@
   const mixed = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), hex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
   const PAPER = [[241, 235, 214], [233, 200, 78]], PANEL = [[250, 246, 231], [244, 219, 118]];
   // the line over the title: what the house has to say for itself, act by act
-  const HOUSE = ['FOR ONE NIGHT ONLY', 'ACT I', 'ACT I, AS WRITTEN', 'INTERVAL. PLEASE REMAIN MASKED', 'ACT II', 'ACT II, AS YOU WROTE IT', 'THERE IS NO THIRD ACT'];
+  const HOUSE = ['FOR ONE NIGHT ONLY', 'ACT I', 'ACT I, AS WRITTEN', 'INTERVAL. PLEASE REMAIN MASKED', 'ACT II', 'ACT II, AS YOU WROTE IT', 'THERE IS NO THIRD ACT'];   // (a plan's only a rehearsal)
   let worn = -1;
   // The look's colours for this depth; true if they've changed since it last asked
   function dress(look, d, falling = 0, going = 0, plan = false) {
-    const n = Math.round(clamp(d) * STEPS), now = n + (falling > 0 ? 100 : 0) + (going > 0.7 ? 200 : 0) + renamed(plan ? 0 : d) * 1000;
+    const n = Math.round(clamp(d) * STEPS), now = n + (falling > 0 ? 100 : 0) + (going > 0.7 ? 200 : 0) + renamed(plan ? 0 : d) * 1000 + (plan ? 1e6 : 0);
     if (now === worn) return false;
     look.called = (name, i) => called(name, i, plan ? 0 : d);   // (a plan is worked on, so its towns keep their names)
     worn = now;
@@ -135,7 +135,7 @@
     if (look.hex) look.hex.turned = seg(f, 0.35, 0.95);   // the waves, one by one, turn round
     look.dark = going > 0.7;   // (what's written on the page itself, over the dark)
     look.halo = falling > 0 ? 6 : 3;   // (names have to be read over the dark, too)
-    look.kicker = HOUSE[falling > 0 ? HOUSE.length - 1 : Math.min(HOUSE.length - 2, Math.floor(f * (HOUSE.length - 1)))];
+    look.kicker = plan ? 'IN REHEARSAL' : HOUSE[falling > 0 ? HOUSE.length - 1 : Math.min(HOUSE.length - 2, Math.floor(f * (HOUSE.length - 1)))];
     return true;
   }
 
@@ -1129,10 +1129,14 @@ Looks.add('carcosa', {
       if (on > 0) Carcosa.cord(g, wing + (q.x - wing) * on, q.y, q.way, size, sway * q.way, q.edge, taut);
     }
   };
+  // a plan's only being rehearsed: the performance is the flying of it
+  const rehearsal = (I, n) => ({ top: 'DRESS REHEARSAL', title: I.title, by: 'A Play in ' + I.steps + (I.steps === 1 ? ' Scene' : ' Scenes') + ', laid at ' + I.map, foot: 'FULL COMPANY OF ' + n + ', MASKED', end: 'No audience is admitted. Ignore anyone in the seats.' });
+  const all = (b) => [b.top, b.title, b.by, b.cast && b.cast.length ? 'The Players, in order of their disappearance ' + b.cast.join(' ') : '', b.foot, b.end].join(' ');
   const scenes = {
     // a playbill on a red curtain, which parts; the company let down on strings
     carcosa: {
-      time: 7.4, units: [4.7, 6.2], order: (u) => u.x, first: '#1a1208',
+      time: 7.4, units: [4.7, 6.2], order: (u) => u.x, first: '#1a1208', hint: '#a8925a',
+      read: { since: 1.5, from: 1.9, to: 2.2, till: 2.9, text: (I, s) => all(rehearsal(I, s.units.length)) },   // (the lights are up, the cords not on yet: the sign's drawn meanwhile)
       span: [0.7, 0.9],
       unit(g, u, q, age, col) {   // let down on a string, which is drawn up again once it's there
         const down = out(seg(age, -0.7, 0)), y = -20 + (q[1] + 14) * down, gone = seg(age, 0.1, 0.9);
@@ -1153,13 +1157,14 @@ Looks.add('carcosa', {
         }
         // the bill, pinned to it
         const a = seg(t, 1.1, 1.7) * (1 - seg(t, 2.9, 3.25));
-        if (a > 0) Carcosa.bill(g, w, h, a, { font: F, title: I.title, by: 'A Play in ' + I.steps + (I.steps === 1 ? ' Scene' : ' Scenes') + ', laid at ' + I.map, sign: inOut(seg(t, 1.5, 2.8)), foot: 'A COMPANY OF ' + O.S.units.length, end: 'Patrons are asked not to read the second act.' });
+        if (a > 0) Carcosa.bill(g, w, h, a, Object.assign({ font: F, sign: inOut(seg(t, 1.85, 2.25)) }, rehearsal(I, O.S.units.length)));
       },
     } };
     // a replay's second night: it begins in the dark the last one ended in, with only the bill;
     // then the lights come up, with everyone already in their places
     scenes['carcosa.again'] = Object.assign({}, scenes.carcosa, {
       time: 6.6, units: [0, 0], hint: '#a8925a',
+      read: { since: 0.8, from: 2.4, to: 5, text: (I) => all(I.bill) },
       over(g, t) {
         const w = W(), h = H(), b = O.S.info.bill, a = seg(t, 0.2, 0.9) * (1 - seg(t, 5, 5.6));
         g.fillStyle = rgba('#1a1208', 1 - inOut(seg(t, 5.1, 6.5))); g.fillRect(0, 0, w, h);
@@ -1170,6 +1175,7 @@ Looks.add('carcosa', {
     // down over it (going up, backwards), and there's another look behind it when it goes up
     scenes['carcosa.enter'] = Object.assign({}, scenes.carcosa, {
       time: 11.4, units: [0, 0], first: null, live: true,
+      read: { since: 5, from: 7, to: 8.3, till: 9.1, text: () => 'FOR ONE NIGHT ONLY Carcosa A Play in Two Acts YOU HAVE BEEN EXPECTED It is kept with the other looks now. Mind which you wear.' },
       over(g, t) {
         const w = W(), h = H(), I = O.S.info, down = 5.3 - 1.5 * Math.max(0, t - 1.6), up = t - 6.2;
         if (t < 3.7) { g.fillStyle = rgba('#e0b93a', 0.55 * inOut(seg(t, 0, 2.2))); g.fillRect(0, 0, w, h); if (t > 1.6) curtain(g, Math.max(2.2, down)); return; }

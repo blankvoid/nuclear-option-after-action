@@ -15,6 +15,9 @@
  *
  * And how a replay closes, each look's own too (its closing:): see below.
  *
+ * read: { since, from, to, till, text(info, scene) }, if it has words to read. They're up from since to till, and
+ * between from and to, when little else is going on, its time runs slower: as slow as it takes to read them.
+ *
  * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
  *
  * wait: [a, b], a closing's: at a it's all there to read, and it stays so till a click or a key;
@@ -306,7 +309,7 @@
     } else for (const u of us) u.at = a + (b - a) * clamp(sc.order(u));
     S.units = us; S.byUnit = new Map(us.map((u) => [u.o, u]));
     S.home = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: { left: 0, right: 0, top: 0, bottom: 0 } };
-    S.ready = true; S.t0 = now;
+    S.long = reading(S); S.ready = true; S.t0 = now;
   }
   // a closing that's all there, and stays till it's sent away
   const waiting = () => !!S && !!S.waiting;
@@ -315,6 +318,14 @@
     if (!waiting()) { stop(); return; }
     S.waiting = false; S.gone = true; S.t0 = S.last = performance.now(); S.t0 -= S.scene.wait[1] * 1000;
   }
+  // How long an opening's from-to is to last, in seconds, for its words to be read (a longer title: longer)
+  const PACE = 4.5, MOST = 8;   // words a second, and the most it waits for any
+  function reading(s) {
+    const r = s.scene.read; if (!r) return 0;
+    const need = Math.min(MOST, 0.6 + String(r.text(s.info, s)).split(/\s+/).filter((v) => /[\p{L}\p{N}]/u.test(v)).length / PACE);
+    return Math.max(r.to - r.from, need - (r.from - r.since) - ((r.till || r.to) - r.to));
+  }
+  const paced = (r, long, t) => (!r || t <= r.from ? t : t < r.from + long ? r.from + (t - r.from) * (r.to - r.from) / long : t - long + r.to - r.from);
   // before each frame is drawn: on to its time, and the camera with it
   function step(now) {
     stepTitle(now);
@@ -322,7 +333,7 @@
     if (!S.ready) { if (++S.wait > 3 && !app.state.gliding || S.wait > 60) ready(now); return; }
     if (S.scene.live && S.last) S.t0 += Math.max(0, now - S.last - 100);   // (a look painted behind it takes a moment: nothing's missed)
     S.last = now;
-    S.t = S.held !== undefined ? S.held : Math.max(0, (now - S.t0) / 1000);
+    S.t = S.held !== undefined ? S.held : paced(S.scene.read, S.long, Math.max(0, (now - S.t0) / 1000));
     if (S.scene.wait && !S.info.film && !S.gone && S.held === undefined && S.t >= S.scene.wait[0]) { S.waiting = true; S.t = S.scene.wait[0]; return; }
     if (S.t >= (S.info.film && S.scene.still || S.scene.time)) { stop(true); return; }
     const T = S.scene.turn;
@@ -417,6 +428,6 @@
     addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
     addEventListener('resize', () => { if (!waiting()) stop(); });
   }
-  window.Opening = { init, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T && !(ended() && performance.now() - T.t0 > (SETTLED + 0.5) * 1000), ending, ended, hurry, untitle, drawTitle,
+  window.Opening = { init, reading, paced, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T && !(ended() && performance.now() - T.t0 > (SETTLED + 0.5) * 1000), ending, ended, hurry, untitle, drawTitle,
     hold: (t) => { if (S && S.ready) S.held = t; return !!(S && S.ready); } };   // (from the console: stopped at a moment in it)
 })();

@@ -141,6 +141,7 @@ Looks.add('casefile', {
     // drawn by hand: the shore, then the contours, in ink; units ringed; stamped
     casefile: {
       time: 7, units: [4, 5.4], order: (u) => u.x,
+      read: { since: 5.4, from: 5.5, to: 6.2, text: () => 'BRIEFING EYES ONLY NOT TO BE COPIED' },   // (the stamp: the rest's been up a while)
       lines: true,
       span: [0.1, 1.5],
       unit(g, u, q, age, col, foot, all) {

@@ -135,6 +135,7 @@ Looks.add('retro', {
     // a plotter's crosshair puts each contact down
     retro: {
       time: 6.6, units: [4.1, 5.9], order: (u) => u.y, first: '#000',
+      read: { since: 1, from: 3.61, to: 3.75, text: (I) => 'SECTOR ' + I.map + ' FOCUS ' + I.title.slice(0, 30) + ' SCALE 0 CHART DATA LOADED IFF TABLE OK PLOT ROUTES 0 PLOT CONTACTS 0' },
       reveal: (p, x0, y0, x1, y1, k) => p.rect(x0, y0, x1 - x0, Math.max(0, Math.floor((y1 - y0) * k / 6) * 6)),   // scanned in, line by line
       span: [0.28, 0.45],
       unit(g, u, q, age, col) {

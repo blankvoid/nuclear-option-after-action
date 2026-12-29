@@ -307,3 +307,22 @@ test('an objective keeps its bracket and its plate where they are as the camera 
   assert.strictEqual(run(was, [['a', 0, 0], ['b', 18, 0]]), 'a of a'); assert.strictEqual(run(was, [['a', 0, 0], ['b', 25, 0]]), 'a of ab');   // (apart in the end)
   const w2 = fresh(); assert.strictEqual(run(w2, [['a', 0, 0], ['b', 40, 0], ['c', 80, 0]]), 'b of abc'); assert.strictEqual(run(w2, [['b', 40, 0], ['c', 80, 0], ['e', 700, 0], ['f', 720, 0], ['g', 740, 0]])[0], 'e');   // (its middle's gone somewhere else)
 });
+
+test('an opening with words in it stays long enough for them to be read, and longer for a longer title', () => {
+  const o = { addEventListener() {}, performance: { now: () => 0 }, Looks, Wire: {}, console }; o.window = o; vm.createContext(o); vm.runInContext(read('opening.js'), o);
+  const scenes = Looks.drawings('opening', {}), I = { title: 'OPERATION DUST CURTAIN', map: 'HEARTLAND', steps: 6 }, B = { top: 'A', title: 'B', by: 'C', cast: ['D', 'E F'], foot: 'G', end: 'H' };
+  for (const [k, sc] of Object.entries(scenes)) {
+    const r = sc.read; if (!r) continue;
+    assert(r.since <= r.from && r.from < r.to && r.to <= (r.till || r.to) && r.to < sc.time, k);
+    const s = { scene: sc, info: Object.assign({ bill: B }, I), units: [1, 2] }, long = o.Opening.reading(s), up = r.from - r.since + long + (r.till || r.to) - r.to;
+    const words = r.text(s.info, s).split(/\s+/).length; assert(up >= Math.min(8, words / 5) - 0.01, k + ': ' + words + ' words in ' + up);
+    let was = -0.01; for (let t = 0; t < sc.time + 12; t += 0.05) { const at = o.Opening.paced(r, long, t); assert(at > was && at - was < 0.0501, k + ': never back, nor in jumps'); was = at; }
+    assert(sc.time + long - (r.to - r.from) < 15, k + ': nor for ever');
+  }
+  const c = scenes.bdf, of = (title) => o.Opening.reading({ scene: c, info: { title, map: 'X', steps: 1 }, units: [] });
+  assert(of('A LONG NAME FOR A RAID') > of('RAID')); assert.strictEqual(scenes.flat.read, undefined);
+});
+
+test("a plan is a rehearsal, and a recording the performance", () => {
+  const l = Looks.get('carcosa'); Carcosa.dress(l, 0, 0, 0, true); const p = l.kicker; Carcosa.dress(l, 0, 0, 0, false); assert.notStrictEqual(p, l.kicker);
+});
