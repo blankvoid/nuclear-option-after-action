@@ -107,7 +107,6 @@ Looks.add('bdf', {
     // logged on to the command net, the map's squares reporting in
     bdf: {
       time: 5.4, units: [3.6, 4.7], order: (u) => u.x,
-      read: { since: 0.7, from: 1.6, to: 2, till: 2.2, text: (I) => 'BOSCALI DEFENSE FORCE COMMAND NET JOINED AUTHENTICATION ACCEPTED ORDERS ' + I.title.slice(0, 26) },
       span: [0, 0.7],
       unit(g, u, q, age, col) { corners(g, q[0], q[1], 30 - 16 * out(seg(age, 0, 0.3)), col, 1 - seg(age, 0.3, 0.7)); },
       ground(g, t) {

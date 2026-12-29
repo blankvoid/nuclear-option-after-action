@@ -142,7 +142,6 @@ Looks.add('pala', {
     // Kramenka's splash screen, then the ground raised out of the flat
     pala: {
       time: 7, units: [4.9, 6.1], order: (u) => u.far, turn: { b: -28, p: -10, until: 5.2 },
-      read: { since: 0.5, from: 0.5, to: 2.05, text: (I) => 'EXPORT EDITION LICENSED TO PALA CHECKING LICENCE LOADING TERRAIN ' + I.map + ' LOADING UNIT LIBRARY OPENING ' + I.title.slice(0, 32) },   // (it loads as slowly as its messages are read)
       reveal: (p, x0, y0, x1, y1, k) => p.rect(x0, y1 - (y1 - y0) * k, x1 - x0, (y1 - y0) * k),   // from the ground up
       span: [0.4, 0.6],
       unit(g, u, q, age, col, b) {

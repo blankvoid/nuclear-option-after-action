@@ -16,7 +16,7 @@
  * And how a replay closes, each look's own too (its closing:): see below.
  *
  * read: { since, from, to, till, text(info, scene) }, if it has words to read. They're up from since to till, and
- * between from and to, when little else is going on, its time runs slower: as slow as it takes to read them.
+ * between from and to, when little else is going on, its time runs slower: as slow as it takes to read them, or (most) this many seconds, where it's to keep moving.
  *
  * live: true, for one that's only over the map: the map's drawn as ever, not by ground().
  *
@@ -323,7 +323,7 @@
   function reading(s) {
     const r = s.scene.read; if (!r) return 0;
     const need = Math.min(MOST, 0.6 + String(r.text(s.info, s)).split(/\s+/).filter((v) => /[\p{L}\p{N}]/u.test(v)).length / PACE);
-    return Math.max(r.to - r.from, need - (r.from - r.since) - ((r.till || r.to) - r.to));
+    return Math.max(r.to - r.from, Math.min(r.most || MOST, need - (r.from - r.since) - ((r.till || r.to) - r.to)));
   }
   const paced = (r, long, t) => (!r || t <= r.from ? t : t < r.from + long ? r.from + (t - r.from) * (r.to - r.from) / long : t - long + r.to - r.from);
   // before each frame is drawn: on to its time, and the camera with it

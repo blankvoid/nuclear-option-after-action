@@ -1135,8 +1135,8 @@ Looks.add('carcosa', {
   const scenes = {
     // a playbill on a red curtain, which parts; the company let down on strings
     carcosa: {
-      time: 7.4, units: [4.7, 6.2], order: (u) => u.x, first: '#1a1208', hint: '#a8925a',
-      read: { since: 1.5, from: 1.9, to: 2.2, till: 2.9, text: (I, s) => all(rehearsal(I, s.units.length)) },   // (the lights are up, the cords not on yet: the sign's drawn meanwhile)
+      time: 8.05, units: [5.35, 6.85], order: (u) => u.x, first: '#1a1208', hint: '#a8925a',
+      read: { since: 1.5, from: 2.82, to: 2.85, till: 3.55, text: (I, s) => all(rehearsal(I, s.units.length)) },   // (the sign's drawn, the cords not on yet: it holds on the bill)
       span: [0.7, 0.9],
       unit(g, u, q, age, col) {   // let down on a string, which is drawn up again once it's there
         const down = out(seg(age, -0.7, 0)), y = -20 + (q[1] + 14) * down, gone = seg(age, 0.1, 0.9);
@@ -1147,17 +1147,17 @@ Looks.add('carcosa', {
       },
       ground(g) { full(g, 1); },
       over(g, t) {
-        const w = W(), h = H(), I = O.S.info, open = inOut(seg(t, 3.1, 5)), F = O.S.look.ui.head;
+        const w = W(), h = H(), I = O.S.info, open = inOut(seg(t, 3.75, 5.65)), F = O.S.look.ui.head;
         units(g, this, O.S.units, t);
         if (open < 1) {
-          curtain(g, t);
+          curtain(g, t - 0.65);   // (once the sign's been drawn)
           // the lights come up, in three goes (the three knocks a play in Paris starts with)
           const dark = '#1a1208', lit = (seg(t, 0.25, 0.7) + seg(t, 0.85, 1.3) + seg(t, 1.45, 1.9)) / 3;
           if (lit < 1) { g.fillStyle = rgba(dark, 1 - lit); g.fillRect(0, 0, w, h); }
         }
         // the bill, pinned to it
-        const a = seg(t, 1.1, 1.7) * (1 - seg(t, 2.9, 3.25));
-        if (a > 0) Carcosa.bill(g, w, h, a, Object.assign({ font: F, sign: inOut(seg(t, 1.85, 2.25)) }, rehearsal(I, O.S.units.length)));
+        const a = seg(t, 1.1, 1.7) * (1 - seg(t, 3.55, 3.9));
+        if (a > 0) Carcosa.bill(g, w, h, a, Object.assign({ font: F, sign: inOut(seg(t, 1.5, 2.8)) }, rehearsal(I, O.S.units.length)));
       },
     } };
     // a replay's second night: it begins in the dark the last one ended in, with only the bill;

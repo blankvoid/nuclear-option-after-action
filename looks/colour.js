@@ -118,7 +118,7 @@ Looks.add('colour', {
       // a page from a well-made presentation: the title and figures on white, the map in a
       // window beside them, which then opens out to the whole screen
       time: 6.6, units: [4.6, 5.7], order: (u) => u.far, turn: { b: 12, p: -8, z: -0.45, until: 4.8, left: 0.42, slide: [3, 4.4] }, first: '#fbfcfd',
-      read: { since: 0.8, from: 2.45, to: 2.8, text: (I) => 'MISSION BRIEFING ' + I.title + ' ' + I.map + ' 0 AIRCRAFT 0 SURFACE UNITS 0 STEPS' },
+      read: { since: 0.8, from: 2.45, to: 2.8, most: 0.75, text: (I) => 'MISSION BRIEFING ' + I.title + ' ' + I.map + ' 0 AIRCRAFT 0 SURFACE UNITS 0 STEPS' },
       span: [0, 0.8],
       unit(g, u, q, age, col) {   // a clean pulse
         const f = age / 0.8, r = 6 + 26 * out(f);

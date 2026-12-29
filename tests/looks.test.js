@@ -315,12 +315,12 @@ test('an opening with words in it stays long enough for them to be read, and lon
     const r = sc.read; if (!r) continue;
     assert(r.since <= r.from && r.from < r.to && r.to <= (r.till || r.to) && r.to < sc.time, k);
     const s = { scene: sc, info: Object.assign({ bill: B }, I), units: [1, 2] }, long = o.Opening.reading(s), up = r.from - r.since + long + (r.till || r.to) - r.to;
-    const words = r.text(s.info, s).split(/\s+/).length; assert(up >= Math.min(8, words / 5) - 0.01, k + ': ' + words + ' words in ' + up);
+    const words = r.text(s.info, s).split(/\s+/).length; if (r.most) assert(long <= r.most, k); else assert(up >= Math.min(8, words / 5) - 0.01, k + ': ' + words + ' words in ' + up);
     let was = -0.01; for (let t = 0; t < sc.time + 12; t += 0.05) { const at = o.Opening.paced(r, long, t); assert(at > was && at - was < 0.0501, k + ': never back, nor in jumps'); was = at; }
     assert(sc.time + long - (r.to - r.from) < 15, k + ': nor for ever');
   }
-  const c = scenes.bdf, of = (title) => o.Opening.reading({ scene: c, info: { title, map: 'X', steps: 1 }, units: [] });
-  assert(of('A LONG NAME FOR A RAID') > of('RAID')); assert.strictEqual(scenes.flat.read, undefined);
+  const c = scenes.carcosa, of = (title) => o.Opening.reading({ scene: c, info: { title, map: 'X', steps: 1 }, units: [] });
+  assert(of('A LONG NAME FOR A RAID') > of('RAID')); for (const k of ['flat', 'bdf', 'pala']) assert.strictEqual(scenes[k].read, undefined, k);   // (nothing to read, or a loading screen that's to go quickly)
 });
 
 test("a plan is a rehearsal, and a recording the performance", () => {
