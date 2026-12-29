@@ -829,9 +829,9 @@
       const pp = P(s.lon, s.lat, raised ? gh(s.lon, s.lat) * E : 0), p = { x: pp[0], y: pp[1] };
       ctx.strokeStyle = sideColor(o); ctx.globalAlpha = 0.6 * Math.min(1, (life - age) / (life / 3)); ctx.lineWidth = 1.5;
       cross(p.x, p.y, 5);
-      if (age < 4) {   // one expanding ring when it goes, the same whether playing or scrubbing
+      if (age < 4) {   // one expanding ring when it goes, the same whether playing or scrubbing: a small one in a nuclear blast, which has a wave of its own and may take a hundred at once
         ctx.globalAlpha = 1 - age / 4; ctx.strokeStyle = COLOR.orange; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 6 + age * 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, 6 + age * (o.waved || nuked(rec).has(o) ? 2 : 14), 0, Math.PI * 2); ctx.stroke();
       }
       ctx.globalAlpha = 1;
     }
@@ -1275,12 +1275,19 @@
   // over the first half second) and f how far through it is; seed is the hit's own number.
   // What it returns is drawn too: a line's width, a solid shape, how strong it all is, and
   // a word: its size, where it goes (at, from: its left, centre or right) and on: written
-  // on the solid shape.
+  // on the solid shape. It's told how the ground lies too: lie, how much of its depth shows
+  // (1 from straight above), and many: whether a nuclear blast took it.
+  // Those are drawn at under half the size, with no word: there may be a hundred at once.
   // (Only a few go round the aircraft: the rest point at it, stand over it or call it out.)
   const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], SIDEWAYS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  // Those a nuclear blast took: often dozens at once, so marked smaller
+  function nuked(rec) {
+    if (!rec.nuked) { const by = new Set((rec.blasts || []).map((b) => b.weapon)); rec.nuked = new Set(rec.kills.filter((k) => k.weapon && by.has(k.weapon)).map((k) => k.victim)); }
+    return rec.nuked;
+  }
   const HITS = Looks.drawings('hit', { CORNERS, SIDEWAYS });
   function hitMarks(rec, t, env) {
-    const speed = Math.max(1, SPEEDS[state.speedIdx]), long = 3 * speed, how = HITS[look.hit] || HITS.ticks;
+    const speed = Math.max(1, SPEEDS[state.speedIdx]), long = 3 * speed, how = HITS[look.hit] || HITS.ticks, lie = Math.cos(map.getPitch() * Math.PI / 180);
     let at = null;
     for (const k of rec.kills) {
       if (k.hitAt === null || k.hitAt === undefined || t < k.hitAt || t > k.hitAt + long) continue;
@@ -1294,9 +1301,9 @@
         if (s.wreck[2]) { ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(s.x, s.y + 8); ctx.lineTo(s.wreck[0], s.wreck[1]); ctx.stroke(); }
         ctx.restore();
       }
-      const p = new Path2D(), as = how(p, go, f, (k.hitAt - rec.start) % 1000, k.likely) || {}, width = as.width || 3.4, col = k.shooter ? sideColor(k.shooter) : COLOR['ui-hi'];
+      const many = nuked(rec).has(k.victim), p = new Path2D(), as = how(p, go, f, (k.hitAt - rec.start) % 1000, k.likely, { lie, many }) || {}, size = many ? 0.45 : 1, width = (as.width || 3.4) * (many ? 1.4 : 1), col = k.shooter ? sideColor(k.shooter) : COLOR['ui-hi'];
       ctx.save();
-      ctx.translate(s.x, s.y); ctx.scale(big, big);
+      ctx.translate(s.x, s.y); ctx.scale(big * size, big * size);
       const strong = (1 - f ** 4) * (as.strong || 1);
       ctx.globalAlpha = strong; ctx.lineJoin = 'round';
       if (as.glow) { ctx.globalAlpha = strong * (k.likely ? 0.14 : 0.32); ctx.fillStyle = col; ctx.fill(as.glow); ctx.globalAlpha = strong; }
@@ -1304,7 +1311,7 @@
       ctx.strokeStyle = COLOR.bg; ctx.lineWidth = width + 3; ctx.stroke(p);
       if (as.solid) { ctx.fillStyle = k.likely ? COLOR.bg : col; ctx.fill(as.solid); }   // (hollow if likely)
       ctx.strokeStyle = col; ctx.lineWidth = width; ctx.stroke(p);
-      const word = as.word || as.solid ? (as.word || '') + (k.likely ? '?' : '') : '';
+      const word = !many && (as.word || as.solid) ? (as.word || '') + (k.likely ? '?' : '') : '';
       if (word) {
         const [x, y] = as.at || [-42, -20];   // (on the left if it doesn't say: names go on the right)
         ctx.setLineDash([]); ctx.font = look.label.replace(/^\d+ [\d.]+px/, '700 ' + (as.size || 15) + 'px'); ctx.textAlign = as.from || 'right'; ctx.textBaseline = 'middle';
@@ -1682,7 +1689,7 @@
       if (w.side === 'neutral' && s) w.side = s.side;   // shells don't say whose they are
       w.target = rec.byId.get(ACMI.valueAt(w, 'LockedTarget', w.t1)) || null;
     }
-    rec.kills = [];
+    rec.kills = []; rec.nuked = null;
     const byEnd = weapons.slice().sort((a, b) => a.t1 - b.t1), ends = Float64Array.from(byEnd, (w) => w.t1);
     const firstEnd = (t) => { let lo = 0, hi = ends.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ends[m] < t) lo = m + 1; else hi = m; } return lo; };
     for (const v of rec.objects) {

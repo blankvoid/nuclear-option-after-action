@@ -50,10 +50,10 @@ Looks.add('slab', {
     },
   }),
   hit: {
-    // called out: a line drawn from it to a word
-    callout(p, go) {
+    // called out: a line drawn from it to a word (or only the start of one, where many go at once)
+    callout(p, go, f, seed, likely, { many }) {
       const a = Math.min(1, go * 2), b = Math.max(0, go * 2 - 1);
-      p.moveTo(-17, -17); p.lineTo(-17 - 25 * a, -17 - 25 * a); if (b) p.lineTo(-42 - 44 * b, -42);
+      p.moveTo(-17, -17); p.lineTo(-17 - 25 * a, -17 - 25 * a); if (b && !many) p.lineTo(-42 - 44 * b, -42);
       return { width: 2, word: go > 0.75 ? 'HIT' : '', at: [-84, -52], from: 'left', size: 17 };
     },
   },

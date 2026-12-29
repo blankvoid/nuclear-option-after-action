@@ -326,3 +326,16 @@ test('an opening with words in it stays long enough for them to be read, and lon
 test("a plan is a rehearsal, and a recording the performance", () => {
   const l = Looks.get('carcosa'); Carcosa.dress(l, 0, 0, 0, true); const p = l.kicker; Carcosa.dress(l, 0, 0, 0, false); assert.notStrictEqual(p, l.kicker);
 });
+
+test("TACTICAL's mark on a hit lies flat on the table", () => {
+  const cell = Looks.drawings('hit', { CORNERS: [], SIDEWAYS: [] }).cell, was = w.Path2D;
+  w.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
+  const reach = (o) => {
+    let x = 0, y = 0;
+    for (const f of [0, 0.3, 0.7, 1]) { const add = (a, b) => { x = Math.max(x, Math.abs(a)); y = Math.max(y, Math.abs(b)); }; cell({ moveTo: add, lineTo: add }, 1, f, 0, false, o); }
+    return [x, y];
+  };
+  try {
+    const one = reach({ lie: 0.57 }); assert(one[1] < one[0] * 0.75, 'flat: ' + one);
+  } finally { w.Path2D = was; }
+});

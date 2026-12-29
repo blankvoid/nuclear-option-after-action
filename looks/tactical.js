@@ -2,7 +2,7 @@
 'use strict';
 Looks.add('tactical', {
   name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
-  hit: 'beam', mark: 'hexes', sky: 'lattice',
+  hit: 'cell', mark: 'hexes', sky: 'lattice',
   blast: { how: 'hex', hot: '#ff9a4d', core: '#fff6dc', edge: '#5fe0ff' },
   selected: '#ffe14d',   // the unit you've picked: its icon, trail and label
   ribbon: 4.5,   // trails as ribbons across the wings, this many px from the track to a tip
@@ -44,13 +44,18 @@ Looks.add('tactical', {
     },
   }),
   hit: {
-    // a beam standing on it, off the table, with two arrowheads coming down it
-    beam(p, go) {
-      const top = -18 - 74 * go, glow = new Path2D();
-      p.moveTo(0, -18); p.lineTo(0, top);
-      for (const y of [-19, -28]) { const d = y - 45 * (1 - go); p.moveTo(-6, d - 6); p.lineTo(0, d); p.lineTo(6, d - 6); }
-      glow.moveTo(-2, -18); glow.lineTo(2, -18); glow.lineTo(6, top); glow.lineTo(-6, top); glow.closePath();
-      return { width: 2, glow };
+    // its cell of the table lights up, comes apart into its six sides, and goes dark. Flat on
+    // the table, so that a town's worth of them going at once can still be told apart
+    cell(p, go, f, seed, likely, { lie }) {
+      const r = 32, out = r * (0.7 + 0.3 * go + 0.35 * f), half = r * (0.42 - 0.08 * go - 0.12 * f), lit = r * 0.9 * (1 - Math.min(1, f / 0.55) ** 2), glow = new Path2D();
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, x = Math.cos(a), y = Math.sin(a), m = out * 0.866, turn = (i % 2 ? 1 : -1) * 0.5 * f, c = Math.cos(turn) * half, s = Math.sin(turn) * half;
+        const dx = -y * c + x * s, dy = x * c + y * s;   // along the side, which turns a little as it goes
+        p.moveTo(x * m - dx, (y * m - dy) * lie); p.lineTo(x * m + dx, (y * m + dy) * lie);
+        const b = a + Math.PI / 6; glow[i ? 'lineTo' : 'moveTo'](Math.cos(b) * lit, Math.sin(b) * lit * lie);
+      }
+      glow.closePath();
+      return { width: 3.2, glow };
     },
   },
   blast: ({ TAU, ease, rgba, shell, fireball }) => ({

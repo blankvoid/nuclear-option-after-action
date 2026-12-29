@@ -460,7 +460,7 @@
     app.say(on ? 'NOT DESTROYED AFTER ALL' : cur() === plan.steps.length - 1 ? 'DESTROYED AFTER THIS STEP: ADD ANOTHER, AS IT\'S SEEN ON THE WAY THERE' : 'DESTROYED ON THE WAY TO STEP ' + (cur() + 2));
   }
   // When each goes (o.destroyedAt, as a recording has it): as its last step is left, a group's
-  // rippling across from the west; but one a strike at the next step reaches, as its wave does
+  // rippling across from the west; but one a strike at the next step reaches, as its wave does (o.waved)
   const RIPPLE = 4, RING = 4;   // of a step's minute: the longest a ripple takes, and how long the ring by each is seen (see goStep)
   function fall(rec, p) {
     if (!p.tokens.some((t) => t.dead)) return;
@@ -471,7 +471,7 @@
       const n = o.st.length - 1, s = { lon: o.slon[n], lat: o.slat[n] };
       const hit = blasts.filter((b) => b.at === (u + 1) * STEP).map((b) => { const d = Math.hypot((s.lon - b.lon) * DEG, (s.lat - b.lat) * DEG); return d <= b.reach ? b.t + Math.max(0, d - b.r0) * b.took / (b.reach - b.r0) : Infinity; });
       const wave = Math.min(...hit);
-      if (wave < Infinity) { o.destroyedAt = o.t1 = wave; continue; }
+      if (wave < Infinity) { o.destroyedAt = o.t1 = wave; o.waved = true; continue; }
       if (!at.has(u)) at.set(u, []);
       at.get(u).push([s.lon, o]);
     }
