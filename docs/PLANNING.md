@@ -74,6 +74,8 @@ A plan open in two tabs stays the same in both. If plans go missing from `plans/
 
 **On a web page.** In the same panel, **COPY EMBED CODE** copies a snippet of HTML. Pasted into a page, it shows the plan there as a briefing, headed **REMOTE ACCESS**: a START button, the steps, PLAY, and a map to turn and zoom. Visitors don't need the game, can't change anything, and nothing's kept in their browser. **SEE HOW IT LOOKS** opens it first.
 
+- **Click the map for the next step**, or a unit to pick out its squadron (click it again to let go). Dragging moves the map.
+- **The page still scrolls past it.** Ctrl and the wheel zooms the map (Cmd on a Mac), and on a phone two fingers move it. In full screen the wheel or one finger will do.
 - **It's drawn on a simplified map**, in contours or wireframe, in the look you had on. The game's own picture of the ground is never in it, and nor are a mission's objectives, so draw what matters.
 - **Anyone who can see the page can get the whole plan out of it**, so choose who it's for before you copy, as with a link.
 - **It's the plan as it was when you copied it.** After a change, copy the code again.

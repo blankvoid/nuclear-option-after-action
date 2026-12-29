@@ -39,7 +39,9 @@
   const rgba = (c, a) => Wire.rgba(c, clamp(a));
 
   // ---------- what the scenes draw with ----------
-  const W = () => innerWidth, H = () => innerHeight;
+  // (the end of a briefing in somebody else's page stops at its bar of buttons: embed.js)
+  const foot = () => (window.EMBED && window.Embed ? Embed.foot() : 0);
+  const W = () => innerWidth, H = () => innerHeight - (T && T.end && !S ? foot() : 0);
   // the map picture hidden, by this much, all over or outside a path
   function veil(g, a, but) {
     if (a <= 0) return;
@@ -264,9 +266,9 @@
   }
   function drawTitle() {
     if (!T || S) return;
-    const d = app.dpr(), w = Math.round(W() * d), h = Math.round(H() * d), now = performance.now(), t = Math.max(0, (now - T.t0) / 1000), look = app.look(), s = size();
+    const d = app.dpr(), w = Math.round(W() * d), h = Math.round(innerHeight * d), now = performance.now(), t = Math.max(0, (now - T.t0) / 1000), look = app.look(), s = size();
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), H());
+    g2.setTransform(d, 0, 0, d, 0, 0); g2.clearRect(0, 0, W(), innerHeight);
     Object.assign(T.P, { y: H() * 0.42, h: 182 * s, s, k: out(seg(t, 0, TITLE.come)), a: T.left ? 1 - seg((now - T.left) / 1000, 0, TITLE.go) : 1, ui: look.ui, look });
     if (T.P.a <= 0) return;
     if (T.end) {
@@ -362,7 +364,7 @@
     if (!S.ready) { if (S.scene.first) { g2.fillStyle = S.scene.first; g2.fillRect(0, 0, W(), H()); } return; }
     g2.save(); S.scene.over(g2, S.t); g2.restore();
     if (S.info.film || S.gone) return;
-    const say = (s, a) => text(g2, s, W() / 2, H() - (S.scene.wait ? 76 : 26), {   // (clear of the bar's buttons, dim under a closing)
+    const say = (s, a) => text(g2, s, W() / 2, H() - foot() - (S.scene.wait ? 76 : 26), {   // (clear of the bar's buttons, dim under a closing)
       font: '400 11px ' + S.look.ui.font, col: S.scene.hint || S.look.ui.ui, align: 'center', space: 2, a }), full = S.scene.wait && S.scene.wait[0];
     if (full) say('CLICK TO CLOSE', 0.8 * seg(S.t, full - 0.5, full)); else say('ANY KEY SKIPS THIS', 0.6 * seg(S.t, 0.8, 1.2) * (1 - seg(S.t, 3, 3.5)));
   }
@@ -425,7 +427,7 @@
     // over a replay: the press that ends it does nothing else, and any key does (a plan has its own: plan.js)
     for (const n of ['mousedown', 'mouseup', 'click']) addEventListener(n, (e) => { if (!eat) return; if (n === 'click') eat = false; e.preventDefault(); e.stopImmediatePropagation(); }, true);
     addEventListener('keydown', (e) => { if (!S || !S.info.cover || /^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return; dismiss(); e.preventDefault(); e.stopImmediatePropagation(); }, true);
-    addEventListener('wheel', () => { if (!waiting()) stop(); }, { capture: true, passive: true });
+    addEventListener('wheel', (e) => { if (!waiting() && !(window.EMBED && Embed.passes(e))) stop(); }, { capture: true, passive: true });
     addEventListener('resize', () => { if (!waiting()) stop(); });
   }
   window.Opening = { init, reading, paced, start, stop, on: () => !!S, live, waiting, arrivals, arrive, reveal, arriving: () => !!(A && A.on), step, ground, over, hides, marks, canvas: () => (S || T ? cv : null), title, titled: () => !!T && !(ended() && performance.now() - T.t0 > (SETTLED + 0.5) * 1000), ending, ended, hurry, untitle, drawTitle,

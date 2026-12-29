@@ -717,17 +717,28 @@ body.embed.presenting #squads { bottom: 60px; }
   body.embed #squads { display: none; }
   body.embed.presenting #plcaption b { font-size: 24px; }
 }
-@media (max-width: 1060px) { #embar a { font-size: 0; } #embar a::after { content: 'OPEN ↗'; font-size: 13px; } }
-@media (max-width: 760px) {   /* the steps on a row of their own, over the rest */
-  #embar { flex-wrap: wrap; gap: 5px; padding: 6px 8px; }
-  #embar button, #embar a { font-size: 11px; padding: 6px 8px; }
-  #embar select { order: -1; flex: 1 0 100%; }
-  #embar #em-ground { display: none; }
-  #embar a { font-size: 0; } #embar a::after { font-size: 11px; }
+#em-more { display: flex; gap: 6px; } #em-dots { display: none; }
+#embar button.on { border-color: var(--sel); }
+#em-full svg { display: none; }
+body.embed.ended #embar { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+#emhint { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; max-width: calc(100vw - 48px); width: max-content; box-sizing: border-box; text-align: center; font: 12px var(--font); letter-spacing: .1em; color: var(--ui); pointer-events: none; transition: opacity .6s; }
+#emhint.gone, body.opening #emhint, body.titled #emhint, body.ended #emhint { opacity: 0; }
+body.embed .maplibregl-cooperative-gesture-screen { z-index: 7; font: 600 16px var(--font); background: rgba(0, 0, 0, .55); }
+@media (max-width: 1060px) and (min-width: 761px) { #embar a { font-size: 0; } #embar a::after { content: 'OPEN ↗'; font-size: 13px; } }
+@media (max-width: 760px) {   /* one row: what's wanted less is behind ••• */
+  #embar { gap: 5px; padding: 5px 6px; }
+  #embar button { font-size: 12px; padding: 8px 9px; }
+  #embar select { flex: 1 1 60px; min-width: 60px; padding: 7px 4px; } #embar .gap { display: none; }
+  #em-play span, #em-full span { display: none; }
+  #em-full svg { display: block; } #em-dots { display: block; }
+  #em-more { display: none; position: absolute; right: 6px; bottom: calc(100% + 5px); flex-direction: column; padding: 6px; background: var(--panel); border: 1px solid var(--line); }
+  #em-more.up { display: flex; }
+  #embar a { font-size: 12px; padding: 8px 9px; text-align: center; }
+  body.embed #plnotes { left: 8px; top: 60px; max-width: 62vw; max-height: 34vh; }
   body.embed #ckey { display: none; }
   body.embed.presenting #head h1 { font-size: 17px; }
-  body.embed.presenting #plcaption { bottom: 108px; }
-  body.embed.presenting #plcaption span { display: none; }   /* (the row of steps says it) */
+  body.embed.presenting #plcaption { bottom: 52px; width: max-content; max-width: calc(100vw - 24px); }
+  body.embed.presenting #plcaption span { font-size: 11px; letter-spacing: .06em; }
 }
 /* a light look with the page gone dark behind it (Carcosa's end): what has no panel under it */
 body.overdark { --bg: #1a1208; --panel: #1a1208; --ui: #e9c84e; --ui-hi: #e9c84e; --dim: #c9ab45; --line: #6b5520; }

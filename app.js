@@ -2467,6 +2467,7 @@
   if ($('sens')) $('sens').oninput = (e) => setSensitivity(e.target.value);
   map.getCanvasContainer().addEventListener('wheel', (e) => {
     if (!followWheel) return;
+    if (window.EMBED && Embed.passes(e)) { map.cooperativeGestures.notifyGestureBlocked('wheel_zoom', e); return; }   // (the page's to scroll)
     e.preventDefault();
     const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     const from = followZoom !== null ? followZoom : map.getZoom();
@@ -2527,6 +2528,13 @@
     setGroup(q.units); state.follow = was; followAt = 0;
     setStatus('SQUADRON ' + n + ' · ' + q.units.length + ' · F FOLLOWS THEM · TAB THE NEXT'); setTimeout(() => setStatus(), 3000);
     return true;
+  }
+  // ...or let go of, if it's the one that's picked: a click on one of its units, in somebody else's page (embed.js)
+  function tapSquad(o) {
+    const n = squadOf(o), k = state.group.length && state.group[0], one = k && (k.lives ? lifeAt(k, state.t) : k);
+    const on = !!n && groupSquad() === n && !!one && one.side === o.side;
+    if (on) { clearGroup(); select(null); } else if (!pickSquad(o)) return false;
+    updateSquads(); return true;
   }
   // the next (or last) squadron, followed: the camera keeps to the middle of them
   function nextSquad(back) {
@@ -3408,7 +3416,7 @@
 
   async function boot() {
     styleScreen();
-    if (window.EMBED) { loading = false; await Embed.start({ map, unitAt, shownName, ground: () => state.ground, setGround }); return; }
+    if (window.EMBED) { loading = false; await Embed.start({ map, unitAt, tapSquad, squads: () => squadrons().length, shownName, ground: () => state.ground, setGround }); return; }
     setStatus('LOOKING FOR YOUR GAME…');
     try { await Game.init((m) => setStatus(m)); } catch (e) { console.error(e); }
     loading = false;

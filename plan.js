@@ -382,6 +382,7 @@
     if (el) { el.hidden = !text; if (text) { el.innerHTML = '<p></p>'; el.firstChild.textContent = text; } }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s) => s.notes); b.classList.toggle('on', !notesOff); }
   }
+  function noNotes(off) { notesOff = off; notes(); }
   // Presenting, the buttons for whoever has only a mouse: they come up as it moves
   let navTimer = 0;
   function navUp() {
@@ -392,7 +393,7 @@
     b.blur();
     if (b.id === 'pn-back') backward();
     else if (b.id === 'pn-on') onward();
-    else if (b.id === 'pn-notes') { notesOff = !notesOff; notes(); }
+    else if (b.id === 'pn-notes') noNotes(!notesOff);
     else if (b.id === 'pn-full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { b.textContent = 'PRESS F11'; }); }   // (the browser wouldn't: its own key does it)
     else if (b.id === 'pn-end') { if (document.fullscreenElement) document.exitFullscreen(); present(false); }
     navUp();
@@ -1538,7 +1539,7 @@
     if (!plan) return false;
     if (presenting) {   // a briefing: a click steps on, a drag moves the map; nothing is picked or moved
       const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
-      if (still && !Opening.on() && filming !== 'auto' && !window.EMBED) onward();
+      if (still && !Opening.on() && filming !== 'auto') { if (window.EMBED) Embed.tap(e, unit); else onward(); }   // (there, a unit's squadron can be picked)
       return true;
     }
     if (dragged) { dragged = false; return true; }
@@ -2916,7 +2917,7 @@
     crd.addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(e.target.tagName)) { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); } });
     document.body.appendChild(crd);
     // your own hand on the map wins (but looking round, a press may only be a click to step on)
-    for (const n of ['mousedown', 'wheel']) app.map.getCanvasContainer().addEventListener(n, (e) => { if (back && n === 'mousedown' && !e.button) return; stopCam(); back = null; }, true);
+    for (const n of ['mousedown', 'wheel']) app.map.getCanvasContainer().addEventListener(n, (e) => { if ((back && n === 'mousedown' && !e.button) || (n === 'wheel' && window.EMBED && Embed.passes(e))) return; stopCam(); back = null; }, true);
     app.map.on('dragstart', endTour);
     const cap = document.createElement('div'); cap.id = 'plcaption'; cap.hidden = true;
     document.body.appendChild(cap);
@@ -2933,7 +2934,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

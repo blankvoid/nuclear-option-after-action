@@ -207,8 +207,9 @@ Looks.add('pala', {
       const top = h * 0.42 - (P.phases.length * 17 + 30) * s;
       tx(ENDED, top, 0.4, 62, '#ffffff', 700, 4); tx(P.title + (P.map ? '  \u00b7  ' + P.map : ''), top + 46 * s, 0.55, 20, hot, 600, 3);
       P.phases.forEach((p, i) => { const y = top + (96 + i * 34) * s, b = a * out(seg(t, 0.8 + i * 0.12, 1.2 + i * 0.12)); g.fillStyle = rgba(hot, b); g.beginPath(); g.moveTo(x + 4 * s, y - 9 * s); g.lineTo(x + 14 * s, y - 9 * s); g.lineTo(x + 9 * s, y + 9 * s); g.lineTo(x - s, y + 9 * s); g.closePath(); g.fill(); line(g, p, x + 28 * s, y, { px: 21 * s, face: ui.head, col: ui.ui, a: b, space: 2 * s, room: room - 28 * s }); });
-      facts(g, P, x, top + (118 + P.phases.length * 34) * s, { w: room, cols: room > 620 * s ? 4 : 2, high: 52 * s, px: 18 * s, align: 'left', face: ui.head, key: hot, col: '#ffffff', a: (i) => a * out(seg(t, 1.6 + i * 0.08, 2 + i * 0.08)) });
-      tx('THANK YOU FOR BRIEFING WITH KRAMENKA.', h - Math.max(96 * s, 98), 2.2, 18, hot, 700, 1); tx('THIS PRESENTATION USED ' + P.steps + ' OF YOUR 500 LICENSED STEPS.', h - Math.max(70 * s, 74), 2.4, 13, ui.ui);
+      const cols = room > 620 * s ? 4 : 2, from = top + (118 + P.phases.length * 34) * s; facts(g, P, x, from, { w: room, cols, high: 52 * s, px: 18 * s, align: 'left', face: ui.head, key: hot, col: '#ffffff', a: (i) => a * out(seg(t, 1.6 + i * 0.08, 2 + i * 0.08)) });
+      const low = h - Math.max(96 * s, 98), under = Math.max(low, Math.min(h - (P.hint ? 60 : 34), from + Math.ceil((P.facts || []).length / cols) * 52 * s + 4 * s));   // (under the last of those)
+      tx('THANK YOU FOR BRIEFING WITH KRAMENKA.', under, 2.2, 18, hot, 700, 1); tx('THIS PRESENTATION USED ' + P.steps + ' OF YOUR 500 LICENSED STEPS.', under + h - Math.max(70 * s, 74) - low, 2.4, 13, ui.ui);
     },
   }),
   closing: ({ O, seg, out, rgba, W, H, text, emblem, head, size, LOST }) => ({
