@@ -596,6 +596,9 @@
     groundSig = '';
   }
   addEventListener('resize', resize); resize();
+  // The map takes a new size a moment after the window does, and until then the ground drawn
+  // on it would be lined up with the old one: drawn again once it has
+  map.on('resize', () => { groundSig = ''; awake = Math.max(awake, performance.now() + 500); });
 
   // A player's colour is the side's; an AI's, the muted shade. A weapon or a parachute
   // goes with whoever fired it or bailed out.
@@ -694,10 +697,11 @@
     }
     return o._player;
   }
+  const AI = Object.fromEntries(['blue', 'red', 'orange', 'violet', 'green', 'neutral'].map((k) => [k, 'ai-' + k]));
   function sideColor(o) {
     if (o.pilot ? squad.has(o.pilot.name) : squadAI.has(o)) return COLOR.squad;
     const k = o.disp || o.side;
-    return (isPlayer(o) ? COLOR[k] : COLOR['ai-' + k]) || COLOR['ai-neutral'] || COLOR.neutral;
+    return (isPlayer(o) ? COLOR[k] : COLOR[AI[k]]) || COLOR['ai-neutral'] || COLOR.neutral;
   }
   // A side colour faded toward the background as far as it can go and still read:
   // no further than 40%, and never below the given contrast with the background
@@ -724,6 +728,7 @@
     return '#' + x.map((v, i) => Math.round((v + (grey - v) * 0.25) * (1 - t) + y[i] * t).toString(16).padStart(2, '0')).join('');
   }
 
+  let frames = 0;   // (drawn so far)
   let shown = [];   // what was drawn this frame, for clicking: {o, x, y}
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -742,6 +747,17 @@
     // what the mission and the tools draw with (theirs goes under the units and over)
     const env = { ctx, P, E, raised, gh, t, look, map, big, type, flying: (o) => FLYING.has(o.kind),
       unitZ: (o, s) => (raised ? (FLYING.has(o.kind) ? Math.max(s.alt, gh(s.lon, s.lat)) : gh(s.lon, s.lat)) * E : (FLYING.has(o.kind) ? Math.max(0, s.alt - (relief ? gh(s.lon, s.lat) : 0)) * E : 0)) };
+    env.ground = relief;   // (which heights those are: what's worked out from them is kept till they change)
+    // Where a unit is now, how high the ground is there, and (on raised ground) where that puts
+    // it on the screen: asked for by the clouds and again by the unit, so worked out once a frame
+    const W = innerWidth, H = innerHeight, now = ++frames;
+    const spot = (o) => {
+      if (o._spotAt === now) return o._spot;
+      const s = ACMI.stateAt(o, t), q = s && { s, ground: raised ? gh(s.lon, s.lat) : 0, p: null };
+      if (q && raised) q.p = P(s.lon, s.lat, (FLYING.has(o.kind) ? Math.max(s.alt, q.ground) : q.ground) * E);
+      o._spotAt = now; o._spot = q;
+      return q;
+    };
     const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
     Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
     // Buildings never move and are only faint dots (there are more than a thousand of them
@@ -752,9 +768,12 @@
     const grow = big * Math.max(0.6, Math.min(2, 2 ** ((zoom - 12.5) / 2))), lie = Math.cos(pitch);
     for (const o of live) {
       if (!dot(o) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t) || t < o.t0 || t > o.t1) continue;
-      const n = o.st.length - 1, lon = o.slon[n], lat = o.slat[n], q = P(lon, lat, raised ? gh(lon, lat) * E : 0);
+      const n = o.st.length - 1;
+      let at = o._at;   // (where it stands, kept: there are more of these than of everything else)
+      if (!at || at.ground !== relief || at.n !== n) at = o._at = { ground: relief, n, u: Wire.across(o.slon[n]), v: Wire.down(o.slat[n]), h: gh(o.slon[n], o.slat[n]) };
+      const q = P.at(at.u, at.v, raised ? at.h * E : 0);
       if (!q[2]) continue;
-      if (q[0] > -20 && q[0] < innerWidth + 20 && q[1] > -20 && q[1] < innerHeight + 20) {
+      if (q[0] > -20 && q[0] < W + 20 && q[1] > -20 && q[1] < H + 20) {
         if (o._plan === undefined) o._plan = Ground.plan(o.name);
         const col = sideColor(o), l = dots.get(col), at = [q[0], q[1], o._plan, o._plan ? ((o.shdg[n] || 0) - bearing) * Math.PI / 180 : 0];
         if (l) l.push(at); else dots.set(col, [at]);
@@ -782,8 +801,8 @@
       const at = [];   // where they are, for the cloud to be thinned behind them
       for (const o of live) {
         if (dot(o) || o.kind === 'marker' || WEAPON.has(o.kind) || Opening.hides(o) || (o.destroyedAt !== null && o.destroyedAt <= t)) continue;
-        const s = ACMI.stateAt(o, t), q = s && P(s.lon, s.lat, env.unitZ(o, s));
-        if (q && q[2] && q[0] > -200 && q[1] > -40 && q[0] < innerWidth + 40 && q[1] < innerHeight + 40) at.push([q[0], q[1], state.labels && (FLYING.has(o.kind) || o.kind === 'sea')]);
+        const w = spot(o), q = w && (w.p || P(w.s.lon, w.s.lat, env.unitZ(o, w.s)));
+        if (q && q[2] && q[0] > -200 && q[1] > -40 && q[0] < W + 40 && q[1] < H + 40) at.push([q[0], q[1], state.labels && (FLYING.has(o.kind) || o.kind === 'sea')]);
       }
       return at;
     } }));
@@ -846,20 +865,23 @@
         ctx.globalAlpha = 1;
       });
     };
+    // In a plan, names are given room in turn: what's picked, then those with callsigns, aircraft
+    // before ships. One with none left goes without, until you're nearer or pick it
+    const names = [], nameIt = (o, chosen, ...at) => { if (!rec.isPlan) tag(...at); else names.push([(chosen ? 0 : 4) + (o.planTok && o.planTok.label ? 0 : 2) + (FLYING.has(o.kind) ? 0 : 1), at]); };
     for (const o of order) {
       if (Opening.hides(o)) continue;
       if (dot(o) || o.kind === 'marker') continue;
       if (WEAPON.has(o.kind) && !state.weapons) continue;
       if (o.destroyedAt !== null && o.destroyedAt <= t && !WEAPON.has(o.kind)) continue;
-      const s = ACMI.stateAt(o, t);
-      if (!s) continue;
-      const flying = FLYING.has(o.kind);
+      const at = spot(o);
+      if (!at) continue;
+      const s = at.s, flying = FLYING.has(o.kind);
       // Stalks stand on the ground, so they show height above it: on Inverno a parked
       // aircraft is 1,100 m above sea level.
       let ground, baseZ, topZ;
-      if (raised) { ground = gh(s.lon, s.lat); baseZ = ground * E; topZ = (flying ? Math.max(s.alt, ground) : ground) * E; }
+      if (raised) { ground = at.ground; baseZ = ground * E; topZ = (flying ? Math.max(s.alt, ground) : ground) * E; }
       else { ground = flying ? groundAt(o, t, s.alt, s.lon, s.lat) : 0; baseZ = 0; topZ = flying ? Math.max(0, s.alt - ground) * E : 0; }
-      const gp = P(s.lon, s.lat, baseZ), tp = P(s.lon, s.lat, topZ);
+      const tp = at.p || P(s.lon, s.lat, topZ), gp = baseZ === topZ ? tp : P(s.lon, s.lat, baseZ);
       if (!gp[2] || !tp[2]) continue;
       const g = { x: gp[0], y: gp[1] }, h = o.kind === 'explosion' ? 0 : gp[1] - tp[1];
       const picked = o === state.selected;
@@ -901,7 +923,7 @@
 
       // off the screen, stalk, glow and label too (which is written to its right): it's
       // only kept for the locks drawn to it
-      if (!picked && (Math.max(gp[0], tp[0]) < -420 || Math.min(gp[0], tp[0]) > innerWidth + 60 || Math.max(gp[1], tp[1]) < -120 || Math.min(gp[1], tp[1]) > innerHeight + 120)) {
+      if (!picked && (Math.max(gp[0], tp[0]) < -420 || Math.min(gp[0], tp[0]) > W + 60 || Math.max(gp[1], tp[1]) < -120 || Math.min(gp[1], tp[1]) > H + 120)) {
         if (o.kind !== 'explosion' && o.kind !== 'decoy') shown.push({ o, x: tp[0], y: tp[1] });
         continue;
       }
@@ -973,7 +995,7 @@
         // (a ground unit with no room close by goes without, until you zoom in or pick it: a
         // parked convoy is a heap of names otherwise)
         const note = look.play && flying ? Carcosa.aside(rec, o, t, SPEEDS[state.speedIdx]) : '';
-        tag(x, y, col, label(o), !flying ? '' : (kind ? kind + ' · ' + high : high) + (note && '  ' + note), o.kind === 'ground' && !picked && !grouped ? 2 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
+        nameIt(o, picked || grouped, x, y, col, label(o), !flying ? '' : (kind ? kind + ' · ' + high : high) + (note && '  ' + note), picked || grouped ? 0 : o.kind === 'ground' ? 2 : rec.isPlan ? 4 : 0, hull ? (Math.abs(Math.sin(rot)) * hull.l + Math.abs(Math.cos(rot)) * hull.w) / 2 : 0);
       }
       // (a ship: how far from its middle its bow is, and how far out marks go to clear it)
       shown.push(hull ? { o, x, y, bow: [Math.sin(rot) * hull.l / 2 * big, -Math.cos(rot) * hull.l / 2 * big], half } : { o, x, y });
@@ -1000,6 +1022,7 @@
       const me = state.selected && where.get(state.selected.id);
       if (me && LOCKERS.has(me.o.kind)) lockMarks(me, where, live, t);
     }
+    for (const [, at] of names.sort((a, b) => a[0] - b[0])) tag(...at);
     Opening.arrive(ctx);
     Blasts.flashes(env, blasts);
     timed('bloom', bloom);   // the units, trails and locks glow; the writing doesn't
@@ -1061,7 +1084,7 @@
     for (const p of pts) {
       const z = p.z !== undefined ? p.z : !flying ? baseZ : raised ? Math.max(p.alt, gh(p.lon, p.lat)) * E : Math.max(0, p.alt - ground) * E;
       const { wing } = attitude(p, E);
-      const o0 = P(p.lon, p.lat, z), oe = P(p.lon + 50 / D, p.lat, z), on = P(p.lon, p.lat + 50 / D, z);
+      const v = Wire.down(p.lat), o0 = P.at(Wire.across(p.lon), v, z), oe = P.at(Wire.across(p.lon + 50 / D), v, z), on = P(p.lon, p.lat + 50 / D, z);
       const pxm = Math.max(Math.hypot(oe[0] - o0[0], oe[1] - o0[1]), Math.hypot(on[0] - o0[0], on[1] - o0[1])) / 50;
       const hw = span / Math.max(1e-6, pxm);   // metres
       const ex = wing[0] * hw, ny = wing[1] * hw, up = wing[2] * hw;   // right wing tip
@@ -1335,8 +1358,14 @@
   // does many times faster than drawing each. One a look keeps upright (BDF's symbols) has
   // its heading drawn on it, so there's a stamp for each of 24 of them
   const stamps = new Map(), STAMP = 32;   // its square of the page, the unit in the middle
+  let stampsOn = -1, stampsOf = '';
   function stamp(col, kind, turn) {
-    const key = [col, kind, turn, look.ship, COLOR.bg, big, dpr, !!look.edge].join('|');
+    if (stampsOn !== frames) {   // (what they all share, looked at once a frame)
+      const of = [look.ship, COLOR.bg, COLOR['ui-hi'], big, dpr, !!look.edge].join('|');
+      stampsOn = frames;
+      if (of !== stampsOf) { stamps.clear(); stampsOf = of; }
+    }
+    const key = col + '|' + kind + '|' + turn;
     let c = stamps.get(key);
     if (c) return c;
     if (stamps.size > 400) stamps.clear();
@@ -1431,7 +1460,12 @@
     setStatus('READING ' + label.toUpperCase() + '…');
     let rec;
     try { rec = await ACMI.load(bytes, reading(label, me)); }
-    catch (e) { if (me === turn) setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
+    catch (e) {
+      if (me !== turn) return;
+      setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message);
+      if (state.rec) setTimeout(() => { if (me === turn) setStatus(); }, 8000);   // (what was open still is)
+      return;
+    }
     if (me === turn) await openRec(rec, label);
   }
   // Each 20 s of the recording, the objects in it at some point then: so a frame
@@ -1507,7 +1541,7 @@
     // the unit list before the briefing: a mission the briefing can't read must not
     // leave the last recording's units listed
     buildRoster(); buildTicks();
-    try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title)); }
+    try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title) || (opts.plan && !window.EMBED && Plan.brief()) || null); }
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
     if (!opts.keep) customBriefing(rec);
     if (back) map.jumpTo(back.cam); else if (!opts.keep) frame(false);
@@ -1652,7 +1686,7 @@
     const byEnd = weapons.slice().sort((a, b) => a.t1 - b.t1), ends = Float64Array.from(byEnd, (w) => w.t1);
     const firstEnd = (t) => { let lo = 0, hi = ends.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ends[m] < t) lo = m + 1; else hi = m; } return lo; };
     for (const v of rec.objects) {
-      if (v.destroyedAt === null || WEAPON.has(v.kind) || ['para', 'marker', 'explosion', 'other'].includes(v.kind)) continue;
+      if (v.destroyedAt === null || v.planTok || WEAPON.has(v.kind) || ['para', 'marker', 'explosion', 'other'].includes(v.kind)) continue;
       let best = null, bestScore = Infinity, bestD = Infinity, hitAt = null, likely = false;
       for (let i = firstEnd(v.destroyedAt - 12); i < byEnd.length && ends[i] <= v.destroyedAt + 1.5; i++) {
         const w = byEnd[i];
@@ -1823,9 +1857,9 @@
       const add = (o, p) => {
         const d = document.createElement('div'); d.className = 'u' + (p && p === rec.you ? ' you' : '') + (isPlayer(o) ? ' pl' : '');
         if (isPlayer(o)) d.style.setProperty('--row', 'var(--' + (o.disp || o.side) + ')');
-        d.innerHTML = '<span></span><small></small>';
+        d.innerHTML = '<span></span><button class="add" title="Add it to what\'s picked, or take it away (or Shift + click)">+</button><small></small>';
         const row = { el: d, o, p, ai: !p, side, life: null };
-        d.onclick = () => { select(p ? lifeAt(p, state.t) : o, true); };
+        d.onclick = (e) => { const u = p ? lifeAt(p, state.t) : o; if (e.shiftKey || e.target.className === 'add') { toggleGroup(u); lastCard = -1; } else select(u, true); };
         d.oncontextmenu = (e) => { e.preventDefault(); toggleSquad(p ? lifeAt(p, state.t) : o); };
         if (!p) { d.firstChild.textContent = label(o); d.lastChild.textContent = kindWord(o) + ' ' + o.id.replace(/^0+/, ''); d.title = 'Object ' + o.id; }
         rows.push(row);
@@ -1867,8 +1901,11 @@
   // Ten times a second: who's in, who's down. Players keep their place; the AI's
   // dead sink to the bottom of their side, and what isn't in yet isn't listed,
   // so a long game's roster stays the units that matter now.
+  const pickedNow = () => state.group.map((k) => (k.lives ? lifeAt(k, state.t) : k)).concat(state.selected ? [state.selected] : []).filter(Boolean);
+  const squaddiesOf = (n, g) => g.rows.filter((r) => r.st === 'up' && squadOf(r.o) === n).map((r) => r.o);
   function updateRoster() {
     const t = state.t;
+    $('roster').classList.toggle('adding', !!(state.selected || state.group.length));   // (its rows have a + while there's something to add to)
     let key = '';
     for (const r of rows) {
       const o = r.p ? lifeAt(r.p, t) : r.o;
@@ -1920,7 +1957,7 @@
           q = { open: false, el: document.createElement('div') };
           q.el.className = 'u sq'; q.el.innerHTML = '<span></span><small></small>';
           q.el.title = 'Show or fold the squadron (the squadron list, bottom right, picks it)';
-          q.el.onclick = () => { q.open = !q.open; rosterKey = ''; updateRoster(); };
+          q.el.onclick = (e) => { if (e.shiftKey) { setGroup(pickedNow().concat(squaddiesOf(n, g))); return; } q.open = !q.open; rosterKey = ''; updateRoster(); };
           g.sq.set(n, q);
         }
         const up = m.filter((x) => x.st === 'up').length;
@@ -1956,7 +1993,7 @@
   }
   window.addEventListener('resize', fitPhases);
   function buildTicks() {
-    const el = $('ticks'); el.innerHTML = ''; tickEls = [];
+    const el = $('ticks'); el.innerHTML = ''; tickEls = []; tipFor(null);
     const rec = state.rec, len = rec.end - rec.start || 1;
     // a plan's steps, where the kills would be
     if (rec.steps && rec.steps.length > 1) for (const [n, st] of rec.steps.entries()) {
@@ -1974,12 +2011,12 @@
       if (k.victim.disp === 'red') i.className = 'blue';   // a kill by your side shows blue
       if (rec.you && k.shooter && k.shooter.pilot === rec.you) i.className += ' mine';   // yours stand taller
       if (rec.you && k.victim.pilot === rec.you) i.className = 'you';   // and where you were lost, brightest
-      i.title = fmtT(k.t - rec.start) + '  ' + k.victim.name;
+      i.title = fmtT(k.t - rec.start) + '  ' + label(k.victim) + ' destroyed';
       el.appendChild(i);
       tickEls.push([i, k]);
       if (k.hitAt === null || k.hitAt === undefined || k.t - k.hitAt < 3) continue;
       const h = document.createElement('i');   // where the hit was, if well before: seen only with one of the two picked
-      h.className = 'hit'; h.style.left = ((k.hitAt - rec.start) / len * 100) + '%'; h.title = fmtT(k.hitAt - rec.start) + '  ' + k.victim.name + ' hit';
+      h.className = 'hit'; h.style.left = ((k.hitAt - rec.start) / len * 100) + '%'; h.title = fmtT(k.hitAt - rec.start) + '  ' + label(k.victim) + ' hit';
       el.appendChild(h); tickEls.push([h, k]);
     }
     for (const b of rec.blasts) {   // nuclear blasts, over the line: click to go to just before one
@@ -1992,6 +2029,24 @@
     markBooks();
     tickFor = undefined;
   }
+  // What the mark under the pointer is: the marks let the pointer through (or there'd be no
+  // dragging the timeline past them), so the nearest one's words show over the line
+  function tipFor(x) {
+    const tip = $('ticktip'), w = $('ticks').clientWidth;
+    let best = null, bd = 5;   // px
+    if (x !== null) for (const i of $('ticks').children) {
+      if (!i.title || (i.classList.contains('hit') && !i.classList.contains('pick') && !i.classList.contains('picklost'))) continue;
+      const d = Math.abs(parseFloat(i.style.left) / 100 * w - x);
+      if (d < bd) { bd = d; best = i; }
+    }
+    tip.hidden = !best;
+    if (!best) return;
+    tip.textContent = best.title;
+    const at = parseFloat(best.style.left) / 100 * w, half = tip.offsetWidth / 2, r = $('ticks').getBoundingClientRect();
+    tip.style.left = Math.max(half + 4 - r.left, Math.min(innerWidth - half - 4 - r.left, at)) + 'px';   // (all of it on the screen)
+  }
+  $('scrub').addEventListener('pointermove', (e) => tipFor(e.clientX - $('ticks').getBoundingClientRect().left));
+  $('scrub').addEventListener('pointerleave', () => tipFor(null));
   // With a unit picked, its kills and losses stand out on the timeline and the rest
   // step back: the same ones Shift + , and . step between (a pilot's across all lives)
   let tickEls = [], tickFor;
@@ -2015,11 +2070,12 @@
   const bookKey = () => 'marks.' + (state.rec.meta.Title || '') + '@' + (state.rec.meta.RecordingTime || state.rec.meta.ReferenceTime || '');
   function books() { const v = state.rec && !Plan.active() ? store.get(bookKey(), []) : []; return Array.isArray(v) ? v : []; }
   function setBooks(list) { store.set(bookKey(), list.sort((a, b) => a.t - b.t)); markBooks(); if (!$('debrief').hidden) updateDebrief(); }
-  function addBook() {
+  async function addBook() {
     if (!state.rec || Plan.active()) { setStatus('BOOKMARKS ARE FOR RECORDINGS: OPEN ONE FIRST'); setTimeout(() => setStatus(), 2500); return; }
-    const t = state.t, was = state.playing;
+    const rec = state.rec, t = state.t, was = state.playing;
     setPlaying(false);
-    const text = prompt('Bookmark at ' + fmtT(t - state.rec.start) + ': a note, if you like', ''); if (window.Sign) Sign.heard(text);
+    const text = await Ask.text('Bookmark at ' + fmtT(t - rec.start) + ': a note, if you like', '', { max: 120 }); if (window.Sign) Sign.heard(text);
+    if (state.rec !== rec) return;   // (another was opened meanwhile)
     if (text !== null) setBooks(books().concat([{ t: +t.toFixed(1), text: text.trim().slice(0, 120) }]));
     if (was) setPlaying(true);
   }
@@ -2070,7 +2126,7 @@
     g.save(); g.scale(W / innerWidth, H / innerHeight);
     g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.dark ? look.ui.hi : look.ui.bg; g.shadowBlur = 8;
     const range = document.createRange();
-    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #bookcap')) {
+    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes p, #bookcap')) {
       const n = el.firstChild;
       if (!n || n.nodeType !== 3 || !el.getClientRects().length) continue;
       const s = getComputedStyle(el);
@@ -2182,7 +2238,7 @@
     const v = (k) => { const x = ACMI.valueAt(o, k, state.t); return x === null || x === '' ? null : +x; };
     const next = o.pilot && o.pilot.lives[o.life];   // between lives: when they're back
     const back = next ? ' · BACK ' + fmtT(next.t0 - state.rec.start) : '';
-    if (dead) rows.push(['STATUS', 'DESTROYED ' + fmtT(o.destroyedAt - state.rec.start) + (o.ejectedAt != null ? ' · EJECTED' : '') + back]);
+    if (dead) rows.push(['STATUS', 'DESTROYED ' + (o.planTok ? 'AFTER STEP ' + (Math.floor((o.destroyedAt - state.rec.start) / Plan.STEP) + 1) : fmtT(o.destroyedAt - state.rec.start)) + (o.ejectedAt != null ? ' · EJECTED' : '') + back]);
     else if (s) {
       const tas = v('TAS'), mach = v('Mach'), agl = v('AGL'), aoa = v('AOA');
       if (boom) rows.push(['BURST', o.planTok.agl ? fmtAlt(o.planTok.agl) + ' UP' : 'ON THE GROUND']);
@@ -2223,7 +2279,7 @@
       rows.push(['LIFE', o.life + ' OF ' + p.lives.length + (lost ? ' · ' + lost + ' LOST' : '')]);
     }
     el.innerHTML = '<div class="n"></div>' + rows.filter((r) => r[1]).map(() => '<div><span class="k"></span><span class="v"></span></div>').join('') +
-      (state.follow ? '<div class="follow">FOLLOWING · ESC TO STOP</div>' : '<div class="k" style="width:auto">F TO FOLLOW</div>');
+      (state.follow ? '<div class="lives"><button class="followbtn on" title="Let the camera go (Esc, or drag the map)">STOP FOLLOWING</button></div>' : '<div class="lives"><button class="followbtn" title="Keep the camera on it (F)">FOLLOW</button></div>');
     el.querySelector('.n').textContent = label(o).toUpperCase();
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
     rows.filter((r) => r[1]).forEach((r, i) => {
@@ -2262,6 +2318,7 @@
     e.preventDefault(); e.stopPropagation();
     if (b.classList.contains('grpframe')) frameGroup();
     else if (b.classList.contains('grpclear')) { clearGroup(); lastCard = -1; }
+    else if (b.classList.contains('followbtn')) follows();
     else if (b.classList.contains('wingbtn')) toggleWingman(state.selected);
     else if (b.classList.contains('sqbtn')) toggleSquad(state.selected);
     else seek(+b.dataset.t + 0.1);
@@ -2271,6 +2328,7 @@
   // (dragging the map, or Esc, lets go). Something not in the air now, or gone, is
   // just shown where it last was.
   let followZoom = null, followAt = 0;
+  function follows() { if (state.selected || state.group.length) { state.follow = !state.follow; followAt = 0; lastCard = -1; } }
   // how near to go to what's followed: the same stretch of ground across whatever the
   // screen's size (null: near enough already)
   function nearer() {
@@ -2385,7 +2443,7 @@
     state.group = keys; groupKeys = seen;
     if (keys.length) { state.selected = null; state.follow = false; }
     tickFor = undefined; lastCard = -1; rosterKey = '';
-    if (keys.length) { setStatus(keys.length + ' IN THE GROUP · SHIFT , . STEPS THEIR KILLS · ESC LETS GO'); setTimeout(() => setStatus(), 3000); }
+    if (keys.length) { setStatus(keys.length + ' IN THE GROUP' + (state.rec && state.rec.isPlan ? ' · DRAG ONE TO MOVE THEM ALL' : ' · SHIFT , . STEPS THEIR KILLS') + ' · CLEAR LETS GO'); setTimeout(() => setStatus(), 3000); }
   }
   // Squadrons, loosely: units of a side whose callsigns share a name before a number
   // (COBRA 1, COBRA 2), in a recording or a plan
@@ -2514,7 +2572,7 @@
     }
     if (w > e) return;
     const pad = 1500 / Wire.DEG;   // at least a few km round them
-    map.fitBounds([[w - pad, s - pad], [e + pad, n + pad]], { padding: { top: 110, bottom: 120, left: 300, right: 280 }, duration: 700, maxZoom: 13, pitch: map.getPitch(), bearing: map.getBearing() });
+    map.fitBounds([[w - pad, s - pad], [e + pad, n + pad]], { padding: narrow() ? NARROW : { top: 110, bottom: 120, left: 300, right: 280 }, duration: 700, maxZoom: 13, pitch: map.getPitch(), bearing: map.getBearing() });
   }
   // The group's card: what's in it, how it's doing, and what it's done so far
   function groupCard(el) {
@@ -2526,7 +2584,7 @@
     const types = new Map();
     for (const o of lives) { const n = (shownName(o) || String(o.name).replace(/_/g, ' ')).toUpperCase(); types.set(n, (types.get(n) || 0) + 1); }
     const sides = new Map();
-    for (const o of lives) { const c = String(o.props.Color || '—').toUpperCase(); sides.set(c, (sides.get(c) || 0) + 1); }
+    for (const o of lives) { const c = String(Emblems.short(Emblems.ofSide(o.side)) || o.props.Color || '—').toUpperCase(); sides.set(c, (sides.get(c) || 0) + 1); }
     const fired = [];
     for (const k of state.group) for (const f of rec.fired.get(k) || []) if (f.t <= t) fired.push(f);
     const rows = [['UP', up + ' OF ' + lives.length + (lost ? ' · ' + lost + ' LOST' : '')], ['SIDE', [...sides].map(([c, n]) => c + ' ' + n).join(' · ')]];
@@ -2536,8 +2594,8 @@
     el.hidden = false;
     el.innerHTML = '<div class="n"></div>' + rows.map(() => '<div><span class="k"></span><span class="v"></span></div>').join('') +
       '<div class="types"></div><div class="lives"><button class="grpframe" title="Bring them all into view">FRAME</button><button class="grpclear" title="Let go of the group (Esc)">CLEAR</button></div>' +
-      '<div class="k" style="width:auto">SHIFT , . STEPS THEIR KILLS</div>' +
-      (state.follow ? '<div class="follow">FOLLOWING THEIR MIDDLE · ESC TO STOP</div>' : '<div class="k" style="width:auto">F FOLLOWS THEIR MIDDLE · TAB A SQUADRON</div>');
+      (rec.isPlan ? '' : '<div class="k wide">SHIFT , . STEPS THEIR KILLS</div>') +
+      (state.follow ? '<div class="lives"><button class="followbtn on" title="Let the camera go (Esc, or drag the map)">STOP FOLLOWING</button></div>' : '<div class="lives"><button class="followbtn" title="Keep the camera on the middle of them (F)">FOLLOW</button></div>');
     const sq = groupSquad();
     el.querySelector('.n').textContent = (sq ? 'SQUADRON ' + sq : 'GROUP') + ' · ' + lives.length;
     const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
@@ -2562,9 +2620,10 @@
   }
 
   // ---------- camera ----------
+  const narrow = () => innerWidth <= 720, NARROW = { top: 110, bottom: 140, left: 70, right: 30 };   // a phone's (as app.css has it)
   function frame(animate) {
     if (!state.rec) return;
-    map.fitBounds(state.rec.bounds, { padding: window.EMBED ? { top: innerHeight * 0.12, bottom: innerHeight * 0.2, left: innerWidth * 0.05, right: innerWidth * 0.05 } : { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt && !look.flat ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
+    map.fitBounds(state.rec.bounds, { padding: window.EMBED ? { top: innerHeight * 0.12, bottom: innerHeight * 0.2, left: innerWidth * 0.05, right: innerWidth * 0.05 } : narrow() ? NARROW : { top: 90, bottom: 120, left: 60, right: 280 }, pitch: state.tilt && !look.flat ? look.pitch : 0, bearing: look.bearing || 0, duration: animate ? 800 : 0, maxZoom: 13 });
   }
 
   // ---------- the loop ----------
@@ -2727,7 +2786,7 @@
   function toggleDebrief() {
     if (!state.rec) return;
     $('debrief').hidden = !$('debrief').hidden;
-    if (!$('debrief').hidden) updateDebrief();
+    if (!$('debrief').hidden) { onlyOpen('debrief'); updateDebrief(); }
     markView();
   }
   // what a side's called: as the recording has it, or BDF and PALA (not the game's colour
@@ -2843,6 +2902,11 @@
     $(m.btn).onclick = () => { const open = l.hidden; closeMenus(); l.hidden = !open; };
   }
   function closeMenus() { for (const m of MENUS) $(m.list).hidden = true; $('views').hidden = $('shares').hidden = true; }
+  // The lists and panels in the middle of the page, one at a time: this shuts all but the one named
+  function onlyOpen(id) {
+    closeMenus();
+    for (const x of ['picker', 'planpick', 'help', 'debrief']) if (x !== id && $(x)) $(x).hidden = true;
+  }
   function menuOpen() { return MENUS.some((m) => !$(m.list).hidden) || !$('views').hidden || !$('shares').hidden; }
   addEventListener('mousedown', (e) => { if (menuOpen() && !e.target.closest('.menuwrap')) closeMenus(); });
   markMenus();
@@ -2854,7 +2918,12 @@
   function toggleLocks() { state.locks = !state.locks; store.set('locks', state.locks); }
   function toggleRoster() { $('roster').classList.toggle('off'); }
   function toggleUnits() { state.imperial = !state.imperial; store.set('imperial', state.imperial); lastCard = -1; }
-  function toggleBare() { closeMenus(); document.body.classList.toggle('bare'); if (document.body.classList.contains('bare')) { setStatus('H BRINGS IT ALL BACK'); setTimeout(() => setStatus(), 2500); } }
+  // Everything hidden but the map: a button to bring it back comes up at first, and as the mouse moves
+  let bareTimer = 0;
+  function bareUp() { const b = $('barebtn'); if (!document.body.classList.contains('bare')) return; b.classList.add('up'); clearTimeout(bareTimer); bareTimer = setTimeout(() => b.classList.remove('up'), 2500); }
+  function toggleBare() { closeMenus(); document.body.classList.toggle('bare'); bareUp(); }
+  $('barebtn').onclick = (e) => { e.currentTarget.blur(); toggleBare(); };
+  addEventListener('mousemove', bareUp);
   // VIEW, SHARE and the end of LOOK, drop-ups of switches: [key, label, its key, on? (or a
   // value to show), do]. They stay open while you flip them; a click outside closes them.
   const VIEW = [
@@ -2932,6 +3001,7 @@
   function toggleHelp() {
     closeMenus();
     const h = $('help'); h.hidden = !h.hidden;
+    if (!h.hidden) onlyOpen('help');
     if (!h.hidden) helpTab(Tools.tool() ? 'tools' : Plan.active() ? 'plan' : 'replay');
   }
   $('helptabs').onclick = (e) => { const b = e.target.closest('button'); if (b) helpTab(b.dataset.t); };
@@ -2948,7 +3018,7 @@
       'Showing: ' + (Plan.active() ? 'a plan' : state.rec ? 'a recording' : 'nothing') + (state.rec ? ', ' + state.rec.objects.length + ' objects, map ' + (terrainMap ? terrainMap.name : 'unknown') : ''),
       'Look: ' + state.look + ', ground: ' + state.ground, 'Errors: ' + (faults.length ? '\n  ' + faults.join('\n  ') : 'none seen')].join('\n');
     try { await navigator.clipboard.writeText(text); $('bugbtn').textContent = 'COPIED'; setTimeout(() => { $('bugbtn').textContent = 'COPY DETAILS'; }, 2000); }
-    catch (e) { prompt('Copy these details:', text); }
+    catch (e) { Ask.copy('Copy these details:', text); }
   };
 
   // The mission and the tools for looking at a fight (tools.js)
@@ -2958,7 +3028,7 @@
   // Panels fold down to their heading, at a click on it, and stay so between visits.
   // (The card's drawn again as it plays, so a press on it is enough: a click may never come)
   const FOLDS = { roster: '.rtop', squads: '.sqtop', ckey: 'b', card: '.n', brief: 'h2', planpanel: '#pl-fold' };
-  const folded = new Set([].concat(store.get('folded', [])));
+  const folded = new Set([].concat(store.get('folded', innerWidth <= 720 || innerHeight <= 460 ? ['roster', 'squads'] : [])));   // (a phone hasn't room for the lists till they're asked for)
   function fold(id, on) {
     if (on) folded.add(id); else folded.delete(id);
     store.set('folded', [...folded]); $(id).classList.toggle('folded', on);
@@ -3009,9 +3079,9 @@
     wear: (k) => { setLook(k); fillMenu(MENUS[1]); markMenus(); }, wornIn: () => { setStatus(); announceLook(); },
   });
   // Planning (plan.js): a mission or a blank map, with units placed by hand
-  Plan.init({
+  Plan.init({ recard: () => { lastCard = -1; },
     reachText: fmtReach,
-    map, state, store, select, unitAt, closeMenus, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
+    map, state, store, select, unitAt, closeMenus, onlyOpen, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
     squadColour: () => COLOR.squad, stopFilm, snapFollow, held: () => buttonsDown > 0,
     gridRef: (p) => (terrainMap ? Wire.gridRef(p[0] * Wire.DEG, p[1] * Wire.DEG) : ''),
     sideColour: (side) => {   // as the open recording draws that side
@@ -3114,6 +3184,7 @@
   const withKey = (e) => (e.ctrlKey || e.altKey || e.metaKey) && !(e.getModifierState && e.getModifierState('AltGraph'));
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || e.target.id === 'sens')) return;
+    if (e.target.id === 'scrub' && /^(Home|End|ArrowUp|ArrowDown)$/.test(e.key)) e.preventDefault();   // the timeline, once clicked, has the keys: Home would rewind it as well as framing the fight
     if (window.EMBED && (!Plan.presenting() || /^(BUTTON|SELECT|A)$/.test(e.target.tagName))) return;   // (its buttons have their own)
     if (Plan.presenting()) { Plan.key(e); return; }   // a plan presented as a briefing: its keys only
     if (Tools.key(e)) return;   // the tools' keys, and Esc while one is in use
@@ -3125,10 +3196,10 @@
     else if (k === 'ArrowLeft') { seek(state.t - (e.shiftKey ? 60 : 10)); e.preventDefault(); }
     else if (k === ']') setSpeed(state.speedIdx + 1);
     else if (k === '[') setSpeed(state.speedIdx - 1);
-    else if (k === 'Home') frame(true);
-    else if (k === 'f' || k === 'F') { if (state.selected || state.group.length) { state.follow = !state.follow; followAt = 0; lastCard = -1; } }
+    else if (k === 'Home') { frame(true); e.preventDefault(); }
+    else if (k === 'f' || k === 'F') follows();
     else if (k === 'Tab' && state.rec) { nextSquad(e.shiftKey); e.preventDefault(); }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('planpick').hidden) ($('pp-close') || { click() { $('planpick').hidden = true; } }).click(); else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
     else if ((k === 't' || k === 'T') && !look.flat) toggleTilt();
     else if (k === 'w' || k === 'W') toggleWeapons();
     else if (k === 'l' || k === 'L') toggleLabels();
@@ -3204,7 +3275,7 @@
     catch (e) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'The browser wouldn\'t open that folder: ' + e.message; $('files').prepend(li); }
   }
   async function showPicker() {
-    $('picker').hidden = false;
+    onlyOpen('picker'); $('picker').hidden = false;
     const ul = $('files'); ul.innerHTML = '<li class="empty">LOOKING…</li>';
     const l = await fetchList();
     ul.innerHTML = '';
@@ -3257,15 +3328,17 @@
   }
 
   function setStatus(msg) {
+    $('status').classList.toggle('said', !!msg);
     const st = [];
     if (msg) st.push(msg);
     else if (state.rec) {
-      st.push(look.name + ' // ' + look.era + (state.demo ? ' · DEMO: A NEW LOOK EVERY ' + DEMO_EVERY / 1000 + ' S · D TO STOP' : ' · M TO CHANGE'));
+      const inPlan = state.rec.isPlan;   // (there's less room for it there, and the plan's title is the mission's)
+      st.push(look.name + ' // ' + look.era + (state.demo ? ' · DEMO: A NEW LOOK EVERY ' + DEMO_EVERY / 1000 + ' S · D TO STOP' : inPlan ? '' : ' · M TO CHANGE'));
       const GW = {}, every = contourStep ? ' · EVERY ' + contourStep + ' M' : '';
       for (const g of GROUNDS) GW[g] = GROUND_NAME[g] + (g === 'wire' ? '' : every) + ' · HEIGHTS ×' + state.exag;
-      if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + ' · G TO CHANGE');
+      if (terrainMap && (relief || painted)) st.push(terrainMap.name + ' · ' + GW[state.ground] + (inPlan ? '' : ' · G TO CHANGE'));
       if (Tools.mission()) {
-        st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
+        if (!inPlan) st.push('MISSION: ' + Tools.mission().name.toUpperCase() + ' · B FOR THE BRIEFING');
         const sky = Tools.skyNow(); if (sky) st.push((sky.start ? 'AT THE START: ' : '') + Tools.skyBits(sky.e).filter((b) => !/^CLOUD /.test(b)).join(' · '));   // (a recording doesn't say how it changed)
       }
       else if (otherGame(state.rec)) st.push('RECORDED IN ' + otherGame(state.rec).toUpperCase() + ' · NO MAP FOR IT · GRID 10 KM');
@@ -3281,10 +3354,13 @@
     } else st.push('? FOR KEYS');
     $('status').innerHTML = st.map((s) => '<div></div>').join('');
     [...$('status').children].forEach((d, i) => { d.textContent = st[i]; });
-    fitRoster(); askGround(msg);
+    $('status').classList.toggle('idle', !msg);   // (a phone shows only what's news)
+    fitRoster(msg); askGround(msg);
   }
   // the roster starts below the status lines, however many there are
-  function fitRoster() { const s = $('status'); const top = Math.max(64, s.offsetTop + s.offsetHeight + 8); $('roster').style.top = top + 'px'; $('roster').style.maxHeight = Math.max(80, innerHeight - top - 84) + 'px'; }
+  // (a passing message leaves the list where the standing lines put it: it mustn't move under the pointer)
+  let rosterTop = 0;
+  function fitRoster(msg) { if (!$('bar').offsetHeight) return; const s = $('status'); let top = Math.max(64, s.offsetTop + s.offsetHeight + 8); if (typeof msg === 'string' && msg) top = Math.max(top, rosterTop); else rosterTop = top; $('roster').style.top = top + 'px'; $('roster').style.maxHeight = 'max(80px, calc(' + ($('bar').offsetTop - top - 20) + 'px - var(--squads-h, 0px)))'; }
   addEventListener('resize', fitRoster);
 
   async function boot() {

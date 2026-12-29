@@ -36,7 +36,7 @@
     if (!el || id === 'map') {   // the whole page: a note in the middle
       box.hidden = id !== 'map';
       if (id === 'map') { const r = { left: innerWidth * 0.3, top: innerHeight * 0.3, width: innerWidth * 0.4, height: innerHeight * 0.4 }; place(r); return; }
-      tip.style.left = (innerWidth - 360) / 2 + 'px'; tip.style.top = innerHeight * 0.35 + 'px';
+      tip.style.left = (innerWidth - tip.offsetWidth) / 2 + 'px'; tip.style.top = innerHeight * 0.35 + 'px';
       return;
     }
     box.hidden = false;
@@ -45,7 +45,7 @@
   function place(r) {
     const pad = 6;
     Object.assign(box.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
-    const w = 360, h = tip.offsetHeight || 170;
+    const w = tip.offsetWidth || 360, h = tip.offsetHeight || 170;
     // beside it where there's room: below, above, right, left
     let x = r.left + r.width / 2 - w / 2, y = r.bottom + 14;
     if (y + h > innerHeight - 8) y = r.top - h - 14;

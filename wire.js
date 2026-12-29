@@ -12,7 +12,7 @@
  * and in every one the game's own map grid, lettered and numbered as the game does it.
  * The lines are the graphics card's (lines.js); the writing and the marks, a canvas's over them.
  *
- * window.Wire = { projector(map), heightAt(R, m, lon, lat), under(map, R, m, x, y, E), draw(ctx, map, R, m, look, opt) }
+ * window.Wire = { projector(map), across(lon), down(lat), heightAt(R, m, lon, lat), under(map, R, m, x, y, E), draw(ctx, map, R, m, look, opt) }
  */
 (function () {
   'use strict';
@@ -20,24 +20,29 @@
   let big = 1;   // how much bigger the writing is: a briefing on a big window (see sizeUp in app.js)
   const DEG = 111319.49;   // metres to a degree in Nuclear Option, both ways
 
+  // A place as shares of the world's width, the slow part of putting it on the screen: what
+  // never moves keeps these
+  const across = (lon) => (lon + 180) / 360;
+  const down = (lat) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
   // (lon, lat, metres up) to screen pixels. MapLibre keeps a 3D matrix for this; if a
   // future version hides it, heights are approximated from the zoom and tilt instead.
   function projector(map) {
     const tr = map.transform, M = tr && tr._pixelMatrix3D, ws = tr && tr.worldSize;
     if (M && ws) {
-      return (lon, lat, z) => {
-        const x = (lon + 180) / 360 * ws;
-        const y = (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360 * ws;
-        const w = M[3] * x + M[7] * y + M[11] * z + M[15];
+      // (at: the same for a place worked out before, by across and down)
+      const at = (u, v, z) => {
+        const x = u * ws, y = v * ws, w = M[3] * x + M[7] * y + M[11] * z + M[15];
         return [(M[0] * x + M[4] * y + M[8] * z + M[12]) / w, (M[1] * x + M[5] * y + M[9] * z + M[13]) / w, w > 0];
       };
+      return Object.assign((lon, lat, z) => at(across(lon), down(lat), z), { at });
     }
     const lift = Math.sin(map.getPitch() * Math.PI / 180);
-    return (lon, lat, z) => {
+    const P = (lon, lat, z) => {
       const p = map.project([lon, lat]);
       const ppm = (512 * Math.pow(2, map.getZoom())) / (40075016.686 * Math.cos(lat * Math.PI / 180));
       return [p.x, p.y - z * ppm * lift, true];
     };
+    return Object.assign(P, { at: (u, v, z) => P(u * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI, z) });
   }
 
   // The ground's height at a point, between the grid's points
@@ -961,5 +966,5 @@
   }
   const timing = {};   // how long each part of the last draw took, in ms
 
-  window.Wire = { projector, smooth, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
+  window.Wire = { projector, across, down, smooth, heightAt, under, draw, gridRef, lines, pen, rgba, groundDim, hairline, DEG, timing };
 })();

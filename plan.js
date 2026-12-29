@@ -288,7 +288,7 @@
     const s = shot();
     if (s === kept) return;
     if (bare) { bare = false; if (!saveTimer) save(); }   // (yours now)
-    const a = document.activeElement, field = a && ['pl-title', 'pl-steptitle', 'pl-phase'].includes(a.id) ? a.id + cur() : '';
+    const a = document.activeElement, field = a && ['pl-title', 'pl-steptitle', 'pl-phase', 'pl-notes'].includes(a.id) ? a.id + cur() : '';
     if (!field || field !== typing) { past.push({ s: kept, before: pendAt, after: cur() }); if (past.length > UNDOS) past.shift(); }
     typing = field; ahead = []; kept = s;
     markUndo();
@@ -354,6 +354,7 @@
   // The caption on the map, as a briefing has it: the phase, then what happens at the step
   function caption(fresh) {
     const el = $('plcaption');
+    notes();
     if (!el) return;
     const i = cur(), st = plan && plan.steps[i], ph = plan && phaseAt(i);
     if (i === heading) document.body.classList.remove('titled');   // (over halfway there after a title: it's the new phase's now)
@@ -366,11 +367,45 @@
     if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
+  // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away)
+  let notesOff = false;
+  function notes() {
+    const el = $('plnotes'), st = plan && plan.steps[cur()], text = (presenting && !notesOff && st && st.notes) || '';
+    if (el) { el.hidden = !text; if (text) { el.innerHTML = '<p></p>'; el.firstChild.textContent = text; } }
+    const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s) => s.notes); b.classList.toggle('on', !notesOff); }
+  }
+  // Presenting, the buttons for whoever has only a mouse: they come up as it moves
+  let navTimer = 0;
+  function navUp() {
+    const el = $('plnav'); if (!el || !presenting || filming || window.EMBED || Opening.on()) return;
+    el.classList.add('up'); clearTimeout(navTimer); navTimer = setTimeout(() => { if (!el.matches(':hover')) el.classList.remove('up'); else navUp(); }, 2500);
+  }
+  function navigate(b) {
+    b.blur();
+    if (b.id === 'pn-back') goStep(aim() - 1, false);
+    else if (b.id === 'pn-on') onward();
+    else if (b.id === 'pn-notes') { notesOff = !notesOff; notes(); }
+    else if (b.id === 'pn-full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { b.textContent = 'PRESS F11'; }); }   // (the browser wouldn't: its own key does it)
+    else if (b.id === 'pn-end') { if (document.fullscreenElement) document.exitFullscreen(); present(false); }
+    navUp();
+  }
+  // With units under the caption, it goes to the side that has the fewest, if that's any better. home: as clearOf
+  function offUnits(el, home) {
+    const m = app.map, box = m.getContainer().getBoundingClientRect(), W = box.width, w = el.offsetWidth / 2, y0 = el.offsetTop - 8, y1 = y0 + el.offsetHeight + 16, t = cur() * STEP;
+    const units = app.state.rec.objects.filter((o) => o.planTok).map((o) => { const s = ACMI.stateAt(o, t); return s && [s.lon, s.lat, flies(o.planTok.type) || o.kind === 'sea']; }).filter(Boolean);
+    const spots = () => units.map(([lon, lat, named]) => { const p = m.project([lon, lat]); return [p.x - 14, p.x + (named ? 110 : 14), p.y]; });
+    const under = (home ? atView(home, spots) : spots()).filter((q) => q[2] > y0 && q[2] < y1);
+    const no = ['squads', 'ckey', 'plnotes', 'toolrail', 'roster', 'planpanel'].map((id) => { const e = $(id), r = e && e.getClientRects().length && e.getBoundingClientRect(); return r && r.bottom - box.top > y0 && r.top - box.top < y1 ? [r.left - box.left, r.right - box.left] : null; }).filter(Boolean);
+    const cost = (x) => under.filter((q) => q[1] > x - w && q[0] < x + w).length + (x === W / 2 ? 0 : 1.5), free = (x) => x - w >= 16 && x + w <= W - 16 && !no.some((r) => x + w + 12 > r[0] && x - w - 12 < r[1]);
+    const at = parseFloat(el.style.left) || W / 2, to = [W / 2, w + 24, W * 0.3, W * 0.7, W - w - 24].filter((x) => x === W / 2 || free(x)).sort((a, b) => cost(a) - cost(b))[0];
+    if (Math.abs(to - at) > 1 && (cost(to) + 1 < cost(at) || !free(at))) el.style.left = to + 'px';
+  }
   // The caption stands in the middle, unless that's over a nuclear strike: then to the left or
   // the right of it, clear of what else is there. home: the view the camera's going back to, if it is
   function clearOf(el, home) {
     const bs = (app.state.rec.blasts || []).filter((b) => b.unit && b.at === cur() * STEP);
-    if (!bs.length || el.hidden || Opening.on()) return;
+    if (el.hidden || Opening.on()) return;
+    if (!bs.length) { offUnits(el, home); return; }
     const m = app.map, box = m.getContainer().getBoundingClientRect(), W = box.width, big = parseFloat(getComputedStyle(document.body).getPropertyValue('--big')) || 1;
     const boxes = () => bs.map((b) => {   // all of it on the screen, a dome's top too, and what's written under it
       const r = b.reach / DEG, q = [[-r, 0], [r, 0], [0, -r], [0, r]].map(([x, y]) => m.project([b.lon + x, b.lat + y])), xs = q.map((p) => p.x), ys = q.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), mid = m.project([b.lon, b.lat]);
@@ -403,11 +438,43 @@
   // a unit's, or with none picked a drawn line's, last step: here, or not
   function toggleLast() {   // all that's picked, units and drawings
     const units = pickedAll(), ls = Tools.picked(), all = units.concat(ls); if (!all.length) return;
-    const id = plan.steps[cur()].id, on = all.every((x) => x.until === id);
-    for (const x of all) { if (on) delete x.until; else x.until = id; }
+    const id = plan.steps[cur()].id, on = all.every((x) => x.until === id && !x.dead);
+    for (const x of all) { if (on && !x.dead) delete x.until; else x.until = id; delete x.dead; }   // (destroyed at it: now only gone)
     if (ls.length) Tools.saveLines();
     if (units.length) rebuild();
     sync(true);
+  }
+  // The units picked are destroyed after this step (tk.dead, with tk.until), or not. Gone and
+  // destroyed aren't the same: one may only have left, and only you know which
+  const mortal = () => pickedAll().filter((x) => !ktOf(x.type));
+  function toggleDead() {
+    const units = mortal(), id = plan.steps[cur()].id; if (!units.length) return;
+    const on = units.every((x) => x.until === id && x.dead);
+    for (const x of units) { if (on) { delete x.until; delete x.dead; } else { x.until = id; x.dead = true; } }
+    rebuild(); sync(true);
+    app.say(on ? 'NOT DESTROYED AFTER ALL' : cur() === plan.steps.length - 1 ? 'DESTROYED AFTER THIS STEP: ADD ANOTHER, AS IT\'S SEEN ON THE WAY THERE' : 'DESTROYED ON THE WAY TO STEP ' + (cur() + 2));
+  }
+  // When each goes (o.destroyedAt, as a recording has it): as its last step is left, a group's
+  // rippling across from the west; but one a strike at the next step reaches, as its wave does
+  const RIPPLE = 4, RING = 4;   // of a step's minute: the longest a ripple takes, and how long the ring by each is seen (see goStep)
+  function fall(rec, p) {
+    if (!p.tokens.some((t) => t.dead)) return;
+    const at = new Map(), blasts = rec.planned.length ? Blasts.find(rec) : [];
+    for (const o of rec.objects) {
+      const tk = o.planTok, u = tk && tk.dead ? untilIdx(tk) : Infinity;
+      if (u >= p.steps.length - 1 || !o.st || !o.st.length || ktOf(tk.type)) continue;
+      const n = o.st.length - 1, s = { lon: o.slon[n], lat: o.slat[n] };
+      const hit = blasts.filter((b) => b.at === (u + 1) * STEP).map((b) => { const d = Math.hypot((s.lon - b.lon) * DEG, (s.lat - b.lat) * DEG); return d <= b.reach ? b.t + Math.max(0, d - b.r0) * b.took / (b.reach - b.r0) : Infinity; });
+      const wave = Math.min(...hit);
+      if (wave < Infinity) { o.destroyedAt = o.t1 = wave; continue; }
+      if (!at.has(u)) at.set(u, []);
+      at.get(u).push([s.lon, o]);
+    }
+    for (const [u, l] of at) {
+      l.sort((a, b) => a[0] - b[0]);
+      const gap = Math.min(0.5, RIPPLE / Math.max(1, l.length - 1));
+      l.forEach(([, o], k) => { o.destroyedAt = o.t1 = u * STEP + 0.2 + k * gap; });
+    }
   }
   // where a token stands at step i (null before its first)
   function poseAt(tk, i) {
@@ -456,19 +523,28 @@
   const HURRY = 300;   // ms: the rest of a glide, when it's told to get on with it
   let hurry = null, land = null;   // of the glide going on: quickly to its end, and there at once
   const aim = () => (heading >= 0 ? heading : cur());
-  function goStep(i, smooth, said) {   // said: its phase's title has been up
+  function goStep(i, smooth, said, fell) {   // said: its phase's title has been up; fell: what's destroyed on the way has been seen to go
     if (!plan) return;
     if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(); document.body.classList.remove('titled'); }
     i = Math.max(0, Math.min(plan.steps.length - 1, i));
     cancelAnimationFrame(glide); heading = -1;
     app.setPlaying(false);
     const to = i * STEP, from = app.state.t, on = i === stepAt(from) + 1;
+    // What's destroyed at the step being left goes first, slowly enough to be seen, and then on
+    const last = smooth && on && !fell ? Math.max(0, ...app.state.rec.objects.map((o) => (o.planTok && o.destroyedAt > from && o.destroyedAt < from + RIPPLE + 1 ? o.destroyedAt : 0))) : 0;
+    if (last) {
+      const end = last + RING, ms = (end - from) * (presenting ? 260 : 110), t0 = performance.now(), onto = () => { cancelAnimationFrame(glide); goStep(i, true, said, true); };
+      heading = i; hurry = () => { onto(); return true; }; land = () => goStep(i, false);
+      const go = (now) => { const f = Math.max(0, Math.min(1, (now - t0) / ms)); app.seek(from + (end - from) * f); if (f < 1) glide = requestAnimationFrame(go); else onto(); };
+      glide = requestAnimationFrame(go);
+      return;
+    }
     if (presenting && smooth && on && plan.steps[i].phase && !said) {   // a new phase: its title, and then on to it
       const ph = phaseAt(i), was = phaseAt(i - 1);
       heading = i; hurry = Opening.hurry;
       document.body.classList.add('titled');   // (the old caption's put away till the new one's true)
       strike(450);   // (as its name lands)
-      Opening.title({ n: ph.n, of: plan.steps.filter((st) => st.phase).length, name: ph.name, was }, () => { if (plan && presenting && heading === i) goStep(i, true, true); });
+      Opening.title({ n: ph.n, of: plan.steps.filter((st) => st.phase).length, name: ph.name, was }, () => { if (plan && presenting && heading === i) goStep(i, true, true, true); });
       return;
     }
     let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200, rush = null;   // rush: the camera's part of a hurry
@@ -556,6 +632,11 @@
   // But where a step without one (or any, following) brings units or drawings that would be
   // off the screen, the camera goes out to take them in, then back to where it was
   // (AUTO CAMERA, plan.still when it's off)
+  // Planning, the camera stays where you're working: SEE VIEW is how a step's own is looked at
+  function seeView() {
+    const v = plan.steps[cur()].view;
+    if (v) { app.state.follow = false; app.recard(); camTo(v, 700, true); }   // (or what's followed would pull it back)
+  }
   function setView() {
     const m = app.map, c = m.getCenter(), box = m.getContainer();
     plan.steps[cur()].view = { c: [+c.lng.toFixed(6), +c.lat.toFixed(6)], z: +m.getZoom().toFixed(3), p: +m.getPitch().toFixed(1), b: +m.getBearing().toFixed(1), w: box.clientWidth, h: box.clientHeight };
@@ -660,9 +741,17 @@
     };
     camJob = requestAnimationFrame(go);
   }
+  // A step between two is a copy of the one before it: what was there up to that one (a mission's
+  // units, mostly) is there for the copy too, and goes after it. At the end of the plan there's
+  // nothing for it to stand between, so LAST STEP there means what it says: gone from the new one
   function addStep() {
-    const i = cur();
-    plan.steps.splice(i + 1, 0, { id: 's' + newId(), title: '' });
+    const i = cur(), was = plan.steps[i].id, st = { id: 's' + newId(), title: '' };
+    if (i < plan.steps.length - 1) {
+      for (const tk of plan.tokens) if (tk.until === was && !ktOf(tk.type)) tk.until = st.id;
+      const ls = Tools.lines().filter((L) => L.until === was);
+      if (ls.length) { for (const L of ls) L.until = st.id; Tools.saveLines(); }
+    }
+    plan.steps.splice(i + 1, 0, st);
     rebuild(); goStep(i + 1, false);
   }
   // A step before the one on screen. Between two, units start it where the step before left
@@ -690,11 +779,11 @@
     app.say('A NEW STEP 1: DRAG UNITS TO WHERE THEY COME FROM');
   }
   const nextStep = () => goStep(aim() + 1, true);
-  function delStep() {
+  async function delStep() {
     if (plan.steps.length < 2) return;
-    const i = cur(), st = plan.steps[i], before = plan.steps[i - 1], after = plan.steps[i + 1];
+    const p = plan, i = cur(), st = plan.steps[i], before = plan.steps[i - 1], after = plan.steps[i + 1];
     const moves = plan.tokens.filter((tk) => tk.keys && tk.keys[st.id]).length, born = plan.tokens.filter((tk) => fromIdx(tk) === i && i > 0);
-    if ((moves || born.length) && !confirm('Delete step ' + (i + 1) + '? Its ' + (moves ? moves + ' move(s)' : '') + (moves && born.length ? ' and ' : '') + (born.length ? born.length + ' unit(s) placed at it' : '') + ' go with it.')) return;
+    if ((moves || born.length) && !(await Ask.yes('Delete step ' + (i + 1) + '? Its ' + (moves ? moves + ' move(s)' : '') + (moves && born.length ? ' and ' : '') + (born.length ? born.length + ' unit(s) placed at it' : '') + ' go with it.', 'DELETE') && plan === p)) return;
     // the first step going: what started at it starts at the next, where it stood then
     if (i === 0) for (const tk of plan.tokens) {
       if (fromIdx(tk) !== 0) continue;
@@ -704,7 +793,7 @@
     }
     for (const tk of plan.tokens) {
       if (tk.keys) delete tk.keys[st.id];
-      if (tk.until === st.id) { if (before) tk.until = before.id; else delete tk.until; }
+      if (tk.until === st.id) { if (before) tk.until = before.id; else { delete tk.until; delete tk.dead; } }
       if (tk.seen === st.id) { if (after) tk.seen = after.id; else delete tk.seen; }
     }
     plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
@@ -774,7 +863,7 @@
     m.start.filter((u) => u.at && u.type).forEach((u, i) => { if (u.name) by.set(u.name, p.tokens[i]); });
     const first = new Map();
     m.phases.forEach((ph, i) => { for (const n of ph.on) { const tk = by.get(n); if (tk && i > 0 && !first.has(tk)) { first.set(tk, i); tk.from = p.steps[i].id; } } });
-    m.phases.forEach((ph, i) => { for (const n of ph.off) { const tk = by.get(n); if (tk && !tk.until && i > (first.get(tk) || 0)) tk.until = p.steps[i - 1].id; } });
+    m.phases.forEach((ph, i) => { for (const n of ph.off) { const tk = by.get(n); if (tk && !tk.until && i > (first.get(tk) || 0)) { tk.until = p.steps[i - 1].id; if ((ph.dead || []).includes(n)) tk.dead = true; } } });
     // (what's revealed as it begins was known from the start. A website keeps the missions it read
     // until it's given the folder again, so they may be from before there was seen, holds or sky)
     m.phases.forEach((ph, i) => { for (const n of ph.seen || []) { const tk = by.get(n); if (tk && i > 0) tk.seen = p.steps[i].id; } });
@@ -783,10 +872,10 @@
     setTimeout(() => plan && plan.id === p.id && p.steps.length > 1 && app.say(p.steps.length + ' STEPS, FROM THE MISSION\'S OBJECTIVES AND ARRIVALS' + (more ? ' (THE LAST: WHAT MIGHT ALSO ARRIVE)' : '') + ' · MORE → ONE STEP PUTS IT ALL TOGETHER'), 4500);
   }
   // ...or not: everything there from the start, on the one step
-  function oneStep() {
-    const first = plan.steps[0];
-    if (plan.tokens.some((tk) => tk.keys) && !confirm('Put everything on one step? Moves you have made between steps go.')) return;
-    for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.keys; delete tk.seen; }
+  async function oneStep() {
+    const p = plan, first = plan.steps[0];
+    if (plan.tokens.some((tk) => tk.keys) && !(await Ask.yes('Put everything on one step? Moves you have made between steps go.', 'ONE STEP') && plan === p)) return;
+    for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.dead; delete tk.keys; delete tk.seen; }
     for (const L of Tools.lines()) { delete L.from; delete L.until; }
     Tools.saveLines();
     delete first.aims; delete first.holds; delete first.sky; first.title = ''; delete first.phase;
@@ -915,6 +1004,7 @@
     for (const o of rec.objects) { const u = o.planTok && untilIdx(o.planTok); if (u !== undefined && u < p.steps.length - 1) o.t1 = u * STEP + 0.5; }
     plan = p;
     rec.planned = rec.objects.filter((o) => o.planTok && ktOf(o.planTok.type)).map((o) => ({ at: fromIdx(o.planTok) * STEP, kt: ktOf(o.planTok.type), high: o.planTok.agl || 0, unit: o }));   // (blasts.js makes them blasts)
+    fall(rec, p);
     plan = prev;
     // briefed for a side: seen from it, as a player's recording is (theirs red, yours blue)
     rec.linesKey = linesKey(p);   // (the tools keep its drawings there)
@@ -1024,16 +1114,18 @@
       '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Leave the plan: back to the recording you had open, or the list of them">EXIT</button></div>' +
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
       '<button id="pl-export" title="Save the plan to a file: all of it, or only what one side is to see">EXPORT</button>' +
-      '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
+      '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-seeview" title="Take the camera to this step\'s view, as it will be when presented" hidden>SEE VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
       '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
       '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button>' +
       '<button id="pl-one" title="Put the whole mission on one step, everything there from the start" hidden>ONE STEP</button></div>' +
       '<div class="row steps"><button id="pl-prev" class="many" title="The step before (,)">◀</button><b id="pl-step"></b><button id="pl-next" class="many" title="The next step: the units move to it (. or Space)">▶</button>' +
       '<button id="pl-addstep" title="A new step after this one: the units start where they are, then drag them to where they go">+ STEP</button><button id="pl-delstep" class="many" title="Remove this step, and the moves made at it">− STEP</button>' +
-      '<span class="gap"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
+      '<button id="pl-place" title="Click the map to place a unit (Esc, or this again, stops)">+ PLACE</button><button id="pl-notesbtn" title="Notes for this step, shown beside the map as you present it">NOTES</button>' +
+      '<span class="gap" id="pl-tip"></span><button id="pl-undo" title="Take back the last change to the plan or its drawings (Ctrl+Z)">UNDO</button><button id="pl-redo" title="Put it back (Ctrl+Y)">REDO</button></div>' +
       '<div class="row many"><input id="pl-phase" maxlength="32" title="Name a phase to start one at this step; it runs until a later step starts another. Clear it to carry on the phase before">' +
-      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div></div>' +
-      '<div class="panel box" id="pl-unit"><div class="row"><button id="pl-place" title="Click the map to place a unit (Esc stops)">+ PLACE</button>' +
+      '<input id="pl-steptitle" maxlength="48" placeholder="STEP TITLE" title="What happens at this step"></div>' +
+      '<div class="row" id="pl-notesrow" hidden><textarea id="pl-notes" maxlength="' + NOTES + '" rows="3" placeholder="NOTES FOR THIS STEP: WHAT TO SAY, OR WHAT TO REMEMBER. SHOWN BESIDE THE MAP WHEN PRESENTED, AND TO WHOEVER YOU SHARE THE PLAN WITH"></textarea></div></div>' +
+      '<div class="panel box" id="pl-unit"><div class="row">' +
       '<span class="sides ed">' + SIDES.map(([v, t, c]) => '<button data-side="' + v + '" title="' + t + '" style="--c: var(--' + c + ')"><i></i></button>').join('') + '</span>' +
       '<select id="pl-type" class="ed" title="The unit\'s type (a group: all of them)"><option value="" hidden>MIXED TYPES</option>' + groups.map(([c, t]) => '<optgroup label="' + t + '">' +
         opts.filter((o) => groupOf(o) === c).map((o) => '<option value="' + o.key + '">' + o.name + '</option>').join('') + '</optgroup>').join('') + '</select>' +
@@ -1041,10 +1133,11 @@
       '<label class="ed solo" title="Heading">HDG <input id="pl-hdg" type="number" min="0" max="359" step="5">°</label>' +
       '<button id="pl-ccw" class="ed solo" title="Turn left 15°">⟲</button><button id="pl-cw" class="ed solo" title="Turn right 15°">⟳</button>' +
       '<input id="pl-label" class="one" maxlength="24" placeholder="CALLSIGN" title="A name to show on it (a group: one name, and each gets a number after it)">' +
-      '<button id="pl-del" class="any" title="Remove the picked unit, or group (Delete)">DELETE</button></div>' +
+      '<button id="pl-copy" class="one" title="Another of what\'s picked, put down beside it (or Ctrl+C, then Ctrl+V at the pointer)">COPY</button><button id="pl-del" class="one" title="Remove the picked unit, or group (Delete)">DELETE</button></div>' +
       '<div class="row xtra any"><label id="pl-seeby">SEEN BY <select id="pl-see" title="Who sees the picked unit, group or drawing when the plan is presented: everyone, one side\'s briefing, or only you while planning">' + SEES.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('') + '</select></label>' +
       '<button id="pl-card" title="The picked squadron\'s (or unit\'s) flight card: its waypoints, distances, headings and times">FLIGHT CARD</button>' +
-      '<button id="pl-last" class="many" title="The picked unit, or line, arrow or zone, is gone after this step (click again to keep it)">LAST STEP</button></div>' +
+      '<button id="pl-last" class="many" title="The picked unit, or line, arrow or zone, is gone after this step: it left, or no longer matters (click again to keep it)">LAST STEP</button>' +
+      '<button id="pl-dead" class="many one" title="The picked unit or group is destroyed after this step, and seen to be on the way to the next (click again to undo it)">DESTROYED</button></div>' +
       '<div class="hint" id="pl-hint"></div></div>' +
       '<div class="panel box" id="pl-guide" hidden></div>';
     el.classList.toggle('more', !!app.store.get('planMore', false)); $('pl-more').classList.toggle('on', el.classList.contains('more'));
@@ -1076,6 +1169,11 @@
     $('pl-label').onchange = () => { const v = $('pl-label').value.trim(); if (!picked() && pickedAll().length) nameAll(v); else edit({ label: v }); };
     $('pl-del').onclick = () => { if (pickedAll().length) del(); else if (Tools.dropPicked()) app.say('DRAWING DELETED · CTRL+Z BRINGS IT BACK'); };
     $('pl-last').onclick = toggleLast;
+    $('pl-dead').onclick = () => { $('pl-dead').blur(); toggleDead(); };
+    $('pl-copy').onclick = () => { $('pl-copy').blur(); if (copy()) paste(true); };
+    $('pl-notesbtn').onclick = () => { $('pl-notesbtn').blur(); notesOpen = !notesOpen; showNotes(); if (notesOpen) $('pl-notes').focus(); };
+    $('pl-notes').oninput = () => { const v = $('pl-notes').value.slice(0, NOTES), st = plan.steps[cur()]; if (v.trim()) st.notes = v; else delete st.notes; save(); showNotes(); };
+    $('pl-notes').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') $('pl-notes').blur(); };
     $('pl-see').onchange = () => {
       const v = $('pl-see').value || undefined, ls = Tools.picked();
       $('pl-see').blur();
@@ -1084,6 +1182,7 @@
     };
     $('pl-card').onclick = () => { $('pl-card').blur(); cardOpen = !cardOpen; cardSig = ''; card(); };
     $('pl-view').onclick = () => { $('pl-view').blur(); setView(); };
+    $('pl-seeview').onclick = () => { $('pl-seeview').blur(); seeView(); };
     $('pl-noview').onclick = () => { delete plan.steps[cur()].view; save(); sync(true); };
     $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
     $('pl-for').value = plan.side || '';
@@ -1186,12 +1285,13 @@
     for (const t of plan.tokens) { const k = /^(.*?)(\d+)$/.exec(t.label || ''); if (k && k[1] === m[1]) n = Math.max(n, +k[2]); }
     return m[1] + (n + 1);
   }
-  function paste() {
+  function paste(beside) {   // (beside: by the button, so the pointer's nowhere in particular)
     if (!clip || !clip.length) return;
     const i = cur(), mid = [clip.reduce((a, c) => a + c.lon, 0) / clip.length, clip.reduce((a, c) => a + c.lat, 0) / clip.length];
     pastes++;
     let to = [mid[0] + pastes * 1000 / DEG, mid[1]];   // (no pointer: a kilometre aside each time)
-    if (pointerAt && lastEnv) {   // drawn under the pointer, at their height (as a drag keeps them)
+    if (beside) to = [mid[0] + Math.max(1000 / DEG, 60 * 360 / (512 * 2 ** app.map.getZoom())), mid[1]];   // (far enough to see, at any zoom)
+    else if (pointerAt && lastEnv) {   // drawn under the pointer, at their height (as a drag keeps them)
       const g = app.unproject(pointerAt[0], pointerAt[1]);
       if (g) {
         const air = clip.some((c) => flies(c.type)), agl = clip.reduce((a, c) => a + c.agl, 0) / clip.length, alt = (app.groundAt(g.lng, g.lat) || 0) + (air ? agl : 0);
@@ -1212,7 +1312,7 @@
     if (made.length > 1) { app.state.selected = null; app.state.group = made.map((tk) => ({ planTok: tk })); }
     else { app.state.group = []; app.state.selected = { planTok: made[0] }; }
     rebuild(); sync(true);
-    app.say((made.length > 1 ? made.length + ' UNITS' : 'UNIT') + ' PASTED');
+    app.say((made.length > 1 ? made.length + ' UNITS' : 'UNIT') + (beside ? ' COPIED · DRAG ' + (made.length > 1 ? 'THEM' : 'IT') + ' WHERE YOU WANT' : ' PASTED'));
   }
   function del() {
     const toks = pickedAll(); if (!toks.length) return;
@@ -1221,15 +1321,26 @@
     app.select(null); rebuild(); sync(true);
     app.say((toks.length > 1 ? toks.length + ' UNITS' : 'UNIT') + (d ? ' AND ' + d + (d > 1 ? ' DRAWINGS' : ' DRAWING') : '') + ' DELETED · CTRL+Z BRINGS ' + (toks.length + d > 1 ? 'THEM' : 'IT') + ' BACK');
   }
+  // The notes' box: open or not, for this visit; lit while the step has some
+  const NOTES = 600;
+  let notesOpen = false;
+  function showNotes() {
+    const st = plan.steps[cur()];
+    $('pl-notesrow').hidden = !notesOpen;
+    $('pl-notesbtn').classList.toggle('on', notesOpen); $('pl-notesbtn').textContent = st.notes ? 'NOTES ✓' : 'NOTES';
+    if (document.activeElement !== $('pl-notes') && $('pl-notes').value !== (st.notes || '')) $('pl-notes').value = st.notes || '';
+  }
   // The panel shows the picked unit, or what the next one gets
   let lastStep = -1;
   function sync(force) {
     if (!plan || $('planpanel').hidden) return;
     const tk = picked(), i = cur();
     // LAST STEP: on what's picked, a unit or a line (picking a line doesn't come through here)
-    const all = pickedAll().concat(Tools.picked()), last = $('pl-last'), on = !!all.length && all.every((x) => x.until === plan.steps[i].id), off = plan.steps.length < 2 || !all.some((x) => !ktOf(x.type));
+    const all = pickedAll().concat(Tools.picked()), last = $('pl-last'), on = !!all.length && all.every((x) => x.until === plan.steps[i].id && !x.dead), off = plan.steps.length < 2 || !all.some((x) => !ktOf(x.type));
     if (last.disabled !== off) last.disabled = off;
     if (last.classList.contains('on') !== on) last.classList.toggle('on', on);
+    const die = mortal(), dead = $('pl-dead');
+    dead.disabled = !die.length; dead.classList.toggle('on', !!die.length && die.every((x) => x.until === plan.steps[i].id && x.dead));
     shape(); guide();
     // who sees it: what's picked, a unit, a group or a drawing
     const seers = all, see = $('pl-see');
@@ -1238,13 +1349,14 @@
     if (document.activeElement !== see && (sv === null ? see.selectedIndex !== -1 : see.value !== sv)) { if (sv === null) see.selectedIndex = -1; else see.value = sv; }
     $('pl-one').hidden = plan.steps.length < 2 || !plan.steps.some((x) => x.aims);
     $('pl-still').classList.toggle('on', !plan.still);
-    $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = !plan.steps[i].view;
+    $('pl-view').classList.toggle('on', !!plan.steps[i].view); $('pl-noview').hidden = $('pl-seeview').hidden = !plan.steps[i].view;
     $('pl-card').classList.toggle('on', cardOpen); card();
     if (i !== lastStep || force) {
       if (i !== lastStep) Tools.stepChanged();
       lastStep = i;
       $('pl-step').textContent = 'STEP ' + (i + 1) + '/' + plan.steps.length;
       if (document.activeElement !== $('pl-steptitle')) $('pl-steptitle').value = plan.steps[i].title || '';
+      showNotes();
       if (document.activeElement !== $('pl-phase')) {
         // its own phase's name, or the one it carries on in, as a hint
         const ph = phaseAt(i);
@@ -1291,11 +1403,14 @@
     const o = app.state.selected, n = o && app.squadOf(o);
     return !!n && app.state.rec.objects.some((q) => q !== o && q.side === o.side && app.squadOf(q) === n && ACMI.stateAt(q, app.state.t));
   }
+  let drawnSig = '';
   // The unit box shows only what applies: what to place, or what's picked
   function shape() {
     const u = $('pl-unit'); if (!u) return;
-    const n = pickedAll().length, d = Tools.picked().length;
-    for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasd', !!d], ['hasany', !!(n || d)]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
+    const n = pickedAll().length, ds = Tools.picked(), d = ds.length;
+    const what = d ? ds.map((L) => (L.kind || 'line') + (L.name || '')).join() : '';
+    if (what !== drawnSig) { drawnSig = what; mark(); }   // (a drawing picked or let go: the line under the buttons)
+    for (const [c, on] of [['placing', placing], ['has1', n === 1], ['hasn', n > 1], ['hasany', !!(n || d)], ['idle', !placing && !n && !d]]) if (u.classList.contains(c) !== on) u.classList.toggle(c, on);
   }
   // A first plan, a line at a time: each ticked off as it's done. Up until it's shared
   // once, or shut; SHOW ME HOW in the help brings it back
@@ -1304,12 +1419,14 @@
     const el = $('pl-guide'); if (!el) return;
     const off = app.store.get('planGuided', false);
     if (off) { if (!el.hidden) el.hidden = true; guideSig = ''; return; }
-    const did = [plan.tokens.length > 0, plan.steps.length > 1, plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), app.store.get('planShown', false), false], at = did.indexOf(false), sig = did.join() + placing;
+    // (yours, not the mission's: what it brings is numbered t1, s1 and on. There's nothing to place in one)
+    const skip = plan.mission ? 1 : 0, mine = (x) => !/^[ts]\d{1,4}$/.test(x.id);
+    const did = [plan.tokens.length > 0, plan.steps.some(mine), plan.tokens.some((t) => t.keys && Object.keys(t.keys).length), app.store.get('planShown', false), false].slice(skip), at = did.indexOf(false), sig = did.join() + placing;
     if (sig === guideSig) return;
     guideSig = sig; el.hidden = false;
-    const how = [placing ? 'Choose a side and a unit above, then click the map. Esc when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: Space moves on, Esc ends', 'Press EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK (best for small briefings) or SAVE THE FILE' : 'SAVE THE FILE')];
+    const how = [placing ? 'Choose a side and a unit above, then click the map. + PLACE again when you have enough' : 'Press + PLACE, then click the map', 'Press + STEP: the units start it where they are', 'At the new step, drag a unit to where it goes next', 'Press PRESENT: a click moves on, and END is in the buttons that come up as you move the mouse', 'Press MORE, then EXPORT, choose who it\'s for, then ' + (PlanLink.can ? 'COPY A LINK (best for small briefings) or SAVE THE FILE' : 'SAVE THE FILE')].slice(skip);
     el.innerHTML = '<div class="row"><b>YOUR FIRST PLAN</b><span class="gap"></span><button id="pl-noguide" title="Shut this (? then PLAN brings it back)">×</button></div><ol>' +
-      ['Place a unit', 'Add a step', 'Move it', 'Show it', 'Share it'].map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
+      ['Place a unit', 'Add a step', 'Move it', 'Show it', 'Share it'].slice(skip).map((t, j) => '<li class="' + (did[j] ? 'done' : j === at ? 'now' : '') + '">' + t + (j === at ? '<small>' + how[j] + '</small>' : '') + '</li>').join('') + '</ol>';
     $('pl-noguide').onclick = () => { app.store.set('planGuided', true); guide(); };
   }
   function showGuide() {   // from the help
@@ -1331,11 +1448,12 @@
     shape(); guide();
     $('pl-place').classList.toggle('on', placing);
     const tk = picked(), n = tk ? 1 : pickedAll().length;
-    $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · ESC TO STOP' :
+    $('pl-hint').textContent = placing ? 'CLICK THE MAP TO PLACE ' + (typeOf(next.type).name || 'A UNIT').toUpperCase() + ' · + PLACE AGAIN TO STOP' :
       tk && ktOf(tk.type) ? strikeOf(tk) + (fromIdx(tk) ? ' · GOES OFF ON THE WAY INTO STEP ' + (fromIdx(tk) + 1) : ' · HAS JUST GONE OFF AS THE PLAN OPENS') + ' · HGT IS HOW HIGH IT BURSTS · DRAG IT TO MOVE · DELETE REMOVES IT' :
-      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · DELETE REMOVES IT · ESC LETS GO' :
-      n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · ESC LETS GO' :
-      !plan.tokens.length ? '' : 'CLICK A UNIT TO EDIT IT · DRAG ONE TO MOVE IT' + (plan.steps.length > 1 ? ' · SPACE PLAYS THE NEXT STEP' : '');
+      tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · CLICK THE MAP TO LET GO' :
+      !n && Tools.picked().length ? (Tools.picked().length > 1 ? Tools.picked().length + ' DRAWINGS PICKED' : Tools.nameOf(Tools.picked()[0]) + ' PICKED') + ' · ITS COLOURS ARE BESIDE IT · CLICK THE MAP TO LET GO' :
+      n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · CLICK THE MAP TO LET GO' : '';
+    $('pl-tip').textContent = plan.tokens.length ? 'CLICK A UNIT TO EDIT IT · DRAG IT TO MOVE IT' : '';
     $('pl-saved').classList.toggle('bad', diskBad);
     $('pl-saved').textContent = bare ? 'UNCHANGED' : diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }
@@ -1378,7 +1496,7 @@
     // from moving, so it wouldn't otherwise
     addEventListener('pointerdown', (e) => {
       const a = document.activeElement;
-      if (plan && a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && a.closest('#planpanel, #plcard') && a.closest('#planpanel, #plcard') !== e.target.closest('#planpanel, #plcard')) a.blur();
+      if (plan && a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA') && a.closest('#planpanel, #plcard') && a.closest('#planpanel, #plcard') !== e.target.closest('#planpanel, #plcard')) a.blur();
     }, true);
     // right-dragging a unit: no menu after it
     c.addEventListener('contextmenu', (e) => { if (plan && !presenting && (turning || app.unitAt(e))) e.preventDefault(); }, true);
@@ -1482,16 +1600,28 @@
       dragged = true;
       // each unit moved (a group's, all of them); moved at a later step, each turns to face
       // the way it went
+      const parked = [];
       for (const u of [{ o: d.o, k: d.k }].concat(d.m || [])) {
         const tk = u.o.planTok, to = { lon: u.o.slon[u.k], lat: u.o.slat[u.k] };
         const was = d.st > fromIdx(tk) && poseAt(tk, d.st - 1);
+        if (was && flies(tk.type) && (was.agl || 0) < 60 && !(tk.keys && tk.keys[plan.steps[d.st].id]) && Math.hypot(to.lon - was.lon, to.lat - was.lat) * DEG > 1000) parked.push(tk);
         if (was) { const dx = to.lon - was.lon, dy = to.lat - was.lat; if (Math.hypot(dx, dy) * DEG > 200) to.hdg = Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360); }
         setPose(tk, to, d.st);
         if (tk.bend && tk.bend[plan.steps[d.st].id]) faceAlong(tk, d.st);   // (a bent way: along its end)
       }
+      const up = parked.filter((tk) => !onDeck(tk, d.st));
+      for (const tk of up) setPose(tk, { agl: typeOf(tk.type).cat === 'heli' ? 150 : 1500 }, d.st);
       if (!d.m) app.select(d.o, false);   // (a group stays a group)
       rebuild();
+      if (up.length) { sync(true); app.say((up.length > 1 ? up.length + ' UNITS HAVE' : 'IT HAS') + ' TAKEN OFF · HGT SETS HOW HIGH'); }
     });
+  }
+  // An aircraft at a step, by an airfield or on a ship: somewhere it could have landed, so a
+  // drag from its parking place to there leaves it on the ground. Anywhere else, it's flying
+  function onDeck(tk, i) {
+    const p = poseAt(tk, i), near = (lon, lat, m) => Math.hypot(lon - p.lon, lat - p.lat) * DEG < m, map = Game.maps()[plan.map] || {};
+    if ((map.bases || []).some((b) => near(b.x / DEG, b.z / DEG, 2500))) return true;
+    return plan.tokens.some((t) => { const q = t !== tk && typeOf(t.type).cat === 'ship' && i <= untilIdx(t) && poseAt(t, i); return !!q && near(q.lon, q.lat, 300); });
   }
   // ---------- the picked unit's way into this step, and its handle to bend it ----------
   // Drawn dashed from where it stood at the step before; the ring in its middle drags
@@ -1864,7 +1994,7 @@
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
-      const i = cur(), until = performance.now() + 2500 + 45 * (plan.steps[i].title || '').length, toured = !!back;
+      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + (notesOff ? '' : plan.steps[i].notes || '')).length, toured = !!back;
       while (presenting && (back || performance.now() < until) && !cut()) await wait(50);
       if (toured && presenting && !cut()) await wait(300);   // (a moment back where it was)
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
@@ -2134,14 +2264,15 @@
       if (anyHidden()) rebuild();
       sync(true);
     }
-    counter(); mark();
+    counter(); mark(); notes();
+    if (!on && $('plnav')) $('plnav').classList.remove('up');
   }
   // The first step, brought up in the look's own way (opening.js), and then how to drive it, for a few seconds
   function openUp() {
     const done = () => {
       if (presenting) strike(0);   // (the first phase has no title of its own: the caption comes up now)
       if (!presenting || filming === 'auto' || window.EMBED) return;   // (that has buttons)
-      const h = $('plkeys'); h.textContent = 'CLICK, SPACE OR → NEXT · ← BACK · ' + (filming ? 'ESC SAVES THE VIDEO' : 'O OPENING AGAIN · F11 FULL SCREEN · ESC ENDS'); h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+      const h = $('plkeys'); h.textContent = filming ? 'CLICK, SPACE OR → NEXT · ← BACK · ESC SAVES THE VIDEO' : 'CLICK FOR THE NEXT STEP · MOVE THE MOUSE FOR THE BUTTONS · ESC ENDS'; h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
     Opening.start({ title: plan.title, steps: plan.steps.length, film: !!filming, done });
     goStep(0, false); app.snapFollow();   // (the opening starts from where the camera is)
@@ -2230,7 +2361,7 @@
   async function show(p, fill) { await importPlan(p, p.title, true); fill(); opened = viewNow(); }
   function lookBack() { back = null; app.select(null); app.state.follow = false; camTo(viewFor(cur(), false) || opened, 700, true); }
   function noLink(why) {
-    const el = $('planpick'); app.closeMenus(); history.replaceState(null, '', location.pathname);
+    const el = $('planpick'); app.onlyOpen('planpick'); history.replaceState(null, '', location.pathname);
     el.querySelector('.inner').innerHTML = '<h2>THAT PLAN LINK DIDN\'T OPEN</h2><p class="hint">' + esc(why) + '</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>';
     el.hidden = false; el.onclick = null;
     $('pp-close').onclick = () => { el.hidden = true; if (!app.state.rec && !app.loading()) app.showPicker(); };
@@ -2251,7 +2382,7 @@
     app.store.set('lastPlan', null); open(); return true;   // (gone since: the list, to choose another)
   }
   function open() {
-    app.closeMenus();
+    app.onlyOpen('planpick');
     if (plan && !$('planpick').hidden) { $('planpick').hidden = true; return; }   // pressed again: shut the list
     const el = $('planpick');
     if (!Game.ready()) {
@@ -2273,13 +2404,20 @@
       '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
       '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
       '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
-      '<h2 class="sub">A MISSION</h2>' + (Game.small() ? '<p class="hint">To start from one of the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label></div>' : '') + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
-      '<h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div><div class="row" id="pp-folders"></div>' +
-      '<div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
+      '<h2 class="sub" id="pp-game">A MISSION FROM THE GAME</h2>' + (Game.small() ? '<p class="hint">To start from one of the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label></div>' : '') + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
+      '<div id="pp-customs"><h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div><div class="row" id="pp-folders"></div></div>' +
+      '<div class="row" id="pp-end"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
     el.hidden = false;
     $('pp-find').oninput = findIn;
-    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
-    el.onclick = (e) => {
+    $('pp-find').onkeydown = (e) => {
+      if (e.key === 'Escape') el.hidden = true;
+      // Enter opens what's found, once there's only the one (a plan's row, or its button)
+      if (e.key !== 'Enter' || !$('pp-find').value.trim()) return;
+      const hits = [...el.querySelectorAll(FOUND)].filter((x) => !x.hidden && !(x.closest('details') && x.closest('details').hidden));
+      if (hits.length === 1) hits[0].click(); else app.say(hits.length ? hits.length + ' FOUND: CLICK THE ONE YOU WANT' : 'NOTHING OF THAT NAME');
+    };
+    if (window.matchMedia && matchMedia('(pointer: fine)').matches) $('pp-find').focus({ preventScroll: true });   // (not on a phone, whose keyboard would cover the list)
+    el.onclick = async (e) => {
       const b = e.target.closest('[data-back],[data-del],[data-dup],[data-over],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom],[data-folder],[data-mpick],[data-mallow],[data-mforget]');
       if (!b) return;
       if (b.dataset.back) { putBack(b.dataset.back === '*' ? lost().map((x) => x.id) : [b.dataset.back]).then(relist); return; }
@@ -2290,7 +2428,7 @@
         // only in this browser is
         const id = b.dataset.del, li = b.closest('li'), t = li.querySelector('span').textContent.replace(/ · OPEN$/, '');
         const f = disk && disk.files[id];
-        if (!f && !confirm('Delete ' + t + '?\n\nIt\'s kept only in this browser: deleted, it\'s gone.')) return;
+        if (!f && !await Ask.yes('Delete ' + t + '?\n\nIt\'s kept only in this browser: deleted, it\'s gone.', 'DELETE')) return;
         if (plan && plan.id === id) leave();   // (the one open: nothing's open after)
         remove(id);
         if (disk) disk.list = disk.list.filter((x) => x.id !== id);
@@ -2313,7 +2451,7 @@
       if (b.dataset.mallow) { Missions.allow(b.dataset.mallow).catch(() => false).then((ok) => { if (ok) customList(); else app.say('THE BROWSER SAID NO: CLICK TO BE ASKED AGAIN'); }); return; }
       if (b.dataset.mforget) { Missions.forget(b.dataset.mforget).then(customList); return; }
       if (b.dataset.folder) { showFolder(b.dataset.folder); return; }
-      if (b.dataset.custom) openCustom(b.dataset.custom, b.textContent);
+      if (b.dataset.custom) openCustom(b.dataset.custom, b.dataset.name);
     };
     customList();
     const relist = async () => {   // the plans/ folder: your plans as files, and the demos
@@ -2339,15 +2477,23 @@
     return '<div class="mgroup"><b>' + esc(title).toUpperCase() + '</b>' + plain.filter((n) => !side(n)).map(one).join('') +
       (more.length ? '<details><summary>TUTORIALS AND FREE FLIGHT</summary>' + more.map(one).join('') + '</details>' : '') + '</div>';
   }
+  const FOUND = 'li[data-plan], li[data-demo], button[data-blank], button[data-mission], button[data-custom]';
   // FIND: only what has the words in it, and no headings over nothing
   function findIn() {
     const box = $('planpick').querySelector('.inner'), f = $('pp-find'); if (!f) return;
     const q = f.value.trim().toLowerCase(), hit = (x) => !q || (x.textContent + ' ' + (x.dataset.mission || '')).toLowerCase().includes(q);
-    for (const x of box.querySelectorAll('li[data-plan], li[data-demo], button[data-blank], button[data-mission], button[data-custom]')) x.hidden = !hit(x);
+    for (const x of box.querySelectorAll(FOUND)) x.hidden = !hit(x);
     for (const x of box.querySelectorAll('button[data-folder]')) x.hidden = x.previousElementSibling.hidden;   // (goes with its mission)
     for (const x of box.querySelectorAll('[data-mforget], [data-mallow]')) x.hidden = !!q;
     for (const d of box.querySelectorAll('.mgroup details')) { d.hidden = !d.querySelector('button:not([hidden])'); d.open = !!q && !d.hidden; }
     for (const g of box.querySelectorAll('.mgroup')) g.hidden = !!q && !g.querySelector('button:not([hidden])');
+    for (const s of box.querySelectorAll('.mset')) s.hidden = !!q && ![...s.querySelectorAll(FOUND)].some((x) => !x.hidden);
+    // a heading goes, with the note under it, when there's nothing left before the next one
+    for (const h of box.querySelectorAll('h2.sub')) {
+      const under = []; for (let x = h.nextElementSibling; x && x.tagName !== 'H2' && x.id !== 'pp-end' && x.id !== 'pp-customs'; x = x.nextElementSibling) under.push(x);
+      const none = !!q && !under.some((x) => (x.matches(FOUND) ? !x.hidden : [...x.querySelectorAll(FOUND)].some((y) => !y.hidden)));
+      h.hidden = none; for (const x of under) if (x.matches('.hint, .row')) x.hidden = none;
+    }
   }
 
   // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
@@ -2375,14 +2521,17 @@
   // The server finds them (server.py: the game's save folder and its Workshop downloads), and
   // you can choose folders of them too (missions.js), which is all there is without it
   let looking = 0;
+  const mapTitle = (k) => { const m = Game.maps()[mapKey(k)]; return (m && m.name) || k; };
   async function customList() {
     const el = $('pp-custom'), me = ++looking;
     let list = [], server = false;
     const ask = async () => { try { const r = window.HOSTED ? {} : await fetch('api/missions'); if (r.ok) { list = (await r.json()).missions || []; server = true; } } catch (e) { /* no server */ } };
     const [mine] = await Promise.all([Missions.list().catch(() => []), ask()]);
     if (!el || !el.isConnected || me !== looking) return;
-    const but = (m, folder) => '<button data-custom="' + esc(m.id) + '">' + esc(m.name) + '</button>' + (folder ? '<button class="co" data-folder="' + esc(m.id) + '" title="Open the folder this mission is in" aria-label="Open the folder of ' + esc(m.name) + '">FOLDER</button>' : '');
+    const but = (m, folder) => '<button data-custom="' + esc(m.id) + '" data-name="' + esc(m.name) + '">' + esc(m.name) + (server && m.map !== undefined ? '<small>' + esc(mapTitle(m.map)) + '</small>' : '') + '</button>' + (folder ? '<button class="co" data-folder="' + esc(m.id) + '" title="Open the folder this mission is in" aria-label="Open the folder of ' + esc(m.name) + '">FOLDER</button>' : '');
     const forget = (f) => ' <button class="co" data-mforget="' + esc(f.id) + '" title="Take this folder off the list: nothing in it is touched" aria-label="Forget the folder ' + esc(f.name) + '">FORGET</button>';
+    // yours come before the game's, once there are some
+    const all = $('pp-customs'), game = $('pp-game'); if (all && game && (list.length || mine.length)) game.before(all);
     el.innerHTML = ['mine', 'workshop'].map((k) => { const l = list.filter((m) => m.kind === k); return l.length ? '<b>' + (k === 'mine' ? 'YOURS' : 'FROM THE WORKSHOP') + '</b>' + l.map((m) => '<span class="mset">' + but(m, true) + '</span>').join('') : ''; }).join('') +
       mine.map((f) => '<b>IN ' + esc(f.name.toUpperCase()) + (f.live ? '' : ' · AS IT WAS WHEN CHOSEN') + (f.gone ? ' · COULDN\'T BE READ: IT MAY HAVE BEEN MOVED' : !f.ask && !f.missions.length ? ' · NO MISSIONS YET' : '') + forget(f) + '</b>' +
         (f.ask ? '<button data-mallow="' + esc(f.id) + '" title="The browser asks before this page can read it again">SHOW ITS MISSIONS</button>' : f.missions.map((m) => but(m)).join(''))).join('') +
@@ -2432,14 +2581,32 @@
   // A copy of the plan for one side (who: a faction), with nothing in it
   // that they aren't to see: not hidden, as when presenting, but never written. Only what's
   // named here goes in, so anything added to plans later stays out until it's thought about
+  // A custom mission's briefing, for people who haven't got the mission: its objectives, bases and
+  // weather, and what its author wrote if it's their side it was written for. (who: a side, or '*'
+  // for all of it.) The game's own missions come with the game, so nothing of theirs goes along
+  function briefFor(who) {
+    const m = plan.mission && Game.missions()[plan.mission.toLowerCase()], b = m ? m.custom && m : plan.brief;
+    if (!b) return undefined;
+    const all = who === '*', side = m ? missionSide(m) : b.side;
+    return PlanLink.brief(Object.assign({}, b, { side: side || undefined, description: all || !side || side === who ? b.description : '',
+      objectives: (b.objectives || []).filter((o) => all || (!o.hidden && (!FACTION[o.faction] || o.faction === who))) }));
+  }
+  // ...and as one that came with a plan, for the tools (as game.js reads a mission)
+  function brief() {
+    const b = plan && plan.brief;
+    return b ? Object.assign({ messages: [], routes: [], start: [], factions: [], custom: true, name: plan.mission || plan.title, description: '', env: {} }, b) : null;
+  }
+  const whole = () => Object.assign({}, plan, { lines: app.store.get(linesKey(plan), []), brief: briefFor('*') });
+  // Its steps' notes may say more than a side should know: a side's copy goes without, unless asked for
+  let noteToo = false;
   function copyFor(who) {
     const kept = (it) => !it.see || it.see === who, lines = app.store.get(linesKey(plan), []);
-    const m = plan.mission && Game.missions()[plan.mission.toLowerCase()], aims = m && new Map((m.objectives || []).map((o) => [o.id, o.faction]));
+    const m = plan.mission && Game.missions()[plan.mission.toLowerCase()], known = m || plan.brief, aims = known && new Map((known.objectives || []).map((o) => [o.id, o.faction]));
     const out = { app: 'After Action plan', id: newId(), title: plan.title, map: plan.map, mission: plan.mission || '', side: who, created: new Date().toISOString(), v: plan.v };   // (an id of its own: opened here, it mustn't replace the whole one)
     if (plan.still) out.still = true;
     out.steps = plan.steps.map((s) => {
       const t = {};
-      for (const k of ['id', 'title', 'phase', 'show', 'view', 'aims', 'holds', 'sky']) if (s[k] !== undefined) t[k] = s[k];
+      for (const k of ['id', 'title', 'phase', 'notes', 'show', 'view', 'aims', 'holds', 'sky']) if (s[k] !== undefined && (k !== 'notes' || noteToo)) t[k] = s[k];
       if (t.aims) { if (aims) t.aims = t.aims.filter((id) => !FACTION[aims.get(id)] || aims.get(id) === who); else delete t.aims; }   // (not what the enemy is after)
       return t;
     });
@@ -2447,10 +2614,11 @@
     const there = (tk, moves) => Object.fromEntries(plan.steps.filter((s, i) => i > fromIdx(tk) && i <= untilIdx(tk) && moves[s.id]).map((s) => [s.id, moves[s.id]]));
     out.tokens = plan.tokens.filter(kept).map((tk, n) => {
       const t = { id: 't' + (n + 1) };   // (numbered afresh: a gap would say something was there)
-      for (const k of ['type', 'cat', 'side', 'label', 'lon', 'lat', 'msl', 'agl', 'hdg', 'from', 'until', 'seen', 'pace']) if (tk[k] !== undefined) t[k] = tk[k];
+      for (const k of ['type', 'cat', 'side', 'label', 'lon', 'lat', 'msl', 'agl', 'hdg', 'from', 'until', 'dead', 'seen', 'pace']) if (tk[k] !== undefined) t[k] = tk[k];
       for (const k of ['keys', 'bend']) if (tk[k]) { const v = there(tk, tk[k]); if (Object.keys(v).length) t[k] = v; }
       return t;
     });
+    out.brief = briefFor(who);
     out.lines = lines.filter(kept).map((L) => { const q = Object.assign({}, L); delete q.see; return q; });
     return JSON.parse(JSON.stringify(out));
   }
@@ -2470,6 +2638,7 @@
     if (presenting) return;
     const el = $('planpick'), lines = app.store.get(linesKey(plan), []);
     let who = FACTION[plan.side] ? plan.side : '*';
+    noteToo = false;
     const unit = (t) => t.label || typeOf(t.type).name, drawn = (L) => L.name || (L.kind === 'axis' ? 'an arrow' : L.kind === 'zone' ? 'a zone' : 'a line');
     // names, the same ones counted ("Linebreaker × 4"); past the first few, the rest unfold
     const names = (l) => {
@@ -2491,10 +2660,15 @@
         if (foe.length) h += part(them + ' UNITS ' + us + ' WILL SEE (' + foe.length + ')', names(foe) + '<small>To hide one, pick it on the map and change SEEN BY, under MORE.</small>', true);
         h += part('TITLES AND NAMES ' + us + ' WILL SEE', [...new Set(said)].map(esc).join(' · ') + '<small>These are never hidden, so check that none of them gives ' + them + '\'s plans away.</small>');
       }
+      const b = briefFor(who), noted = plan.steps.filter((s) => s.notes).length;
+      if (noted) h += part('NOTES (' + noted + (noted > 1 ? ' STEPS' : ' STEP') + ')', full ? '<small>They go with the plan, for whoever opens it to read.</small>' : '<label><input type="checkbox" data-notes' + (noteToo ? ' checked' : '') + '> Include them</label><small>' + (noteToo ? 'Whoever opens it can read them, so check that none of them gives ' + them + '\'s plans away.' : 'Left out of a copy for one side, in case they say more than it should know.') + '</small>', !full && noteToo);
+      if (b) h += part('THE MISSION\'S BRIEFING', b.objectives.length + (b.objectives.length === 1 ? ' objective' : ' objectives') + (b.description ? ' and its briefing text' : '') + '<small>They go with the file or the link, so people who haven\'t got the mission see them too.</small>');
+      else if (plan.mission) h += part('THE MISSION\'S BRIEFING', '<small>Not in the file or the link: its objectives show for anyone who has the mission in their own game.</small>');
       el.querySelector('.inner').innerHTML = '<div class="xport">' + h + '<div class="row"><button class="btn" data-save="1">SAVE THE FILE</button>' + (PlanLink.can ? '<button class="btn" data-link="1" title="A link with the plan inside it: whoever opens it sees the plan, with no file to send">COPY A LINK</button><button class="btn" data-embed="1" title="For whoever runs a website: pasted into a page, it shows this plan there as a briefing to step through">COPY EMBED CODE</button>' : '') + '<button class="btn" data-shut="1">CLOSE</button></div><p class="hint" id="xp-link"></p></div>';
       const mine = $('xp-link'); if (PlanLink.can) linkSize(who, () => $('xp-link') === mine && !mine.textContent);
     };
     el.onclick = (e) => {
+      if (e.target.matches('[data-notes]')) { noteToo = e.target.checked; show(); return; }
       const b = e.target.closest('[data-for],[data-save],[data-link],[data-embed],[data-shut]');
       if (!b) return;
       if (b.dataset.for) { who = b.dataset.for; show(); return; }
@@ -2503,14 +2677,15 @@
       el.hidden = true;
       if (!b.dataset.save || !plan) return;
       save(true); shared();
-      if (who === '*') saveFile(Object.assign({ app: 'After Action plan' }, plan, { lines: app.store.get(linesKey(plan), []) }), plan.title);
+      if (who === '*') saveFile(Object.assign({ app: 'After Action plan' }, whole()), plan.title);
       else saveFile(copyFor(who), plan.title.slice(0, 48) + ' (' + FOR.find((f) => f[0] === who)[2] + ')');
     };
     show(); el.hidden = false;
   }
   function shared() { if (app.store.get('planShown', false) && !app.store.get('planGuided', false)) { app.store.set('planGuided', true); guide(); } }   // (the guide's last step)
   const DISCORD = 2000;   // the most characters in a message there
-  const linkFor = (who) => PlanLink.pack(who === '*' ? Object.assign({}, plan, { lines: app.store.get(linesKey(plan), []) }) : copyFor(who));
+  // (on a web page there's no briefing to open, so its code goes without: page)
+  const linkFor = (who, page) => PlanLink.pack(Object.assign(who === '*' ? whole() : copyFor(who), page ? { brief: undefined } : {}));
   async function linkSize(who, still) {   // under the buttons, before one's pressed: is a link a good idea for this one?
     const link = await linkFor(who).catch(() => null), el = $('xp-link');
     if (!el || !still()) return;
@@ -2526,7 +2701,7 @@
     let link;
     try { link = await linkFor(who); }
     catch (e) { console.warn('Plan link:', e); say('Couldn\'t make a link: save the file instead.'); return; }
-    try { await navigator.clipboard.writeText(link); } catch (e) { prompt('Copy this link:', link); }
+    try { await navigator.clipboard.writeText(link); } catch (e) { Ask.copy('Copy this link:', link); }
     shared();
     say('Link copied' + (name ? ', for ' + name : ', with everything in it') + ': ' + link.length.toLocaleString() + ' characters. ' +
       (link.length > DISCORD ? 'That\'s too long for an ordinary Discord message (' + DISCORD.toLocaleString() + '): send the file instead, or put the link behind a button on a web page. ' : '') +
@@ -2538,10 +2713,10 @@
     save(true);
     const el = $('xp-link'), look = app.state.look;
     let link;
-    try { link = await linkFor(who); }
+    try { link = await linkFor(who, true); }
     catch (e) { console.warn('Embed code:', e); el.textContent = 'Couldn\'t make the code: save the file instead.'; return; }
     const code = Embed.code(link, plan.title, look, app.state.ground);
-    try { await navigator.clipboard.writeText(code); } catch (e) { prompt('Copy this code:', code); }
+    try { await navigator.clipboard.writeText(code); } catch (e) { Ask.copy('Copy this code:', code); }
     shared();
     el.textContent = 'Embed code copied: paste it into a web page\'s HTML, and the plan is a briefing there, for people without the game too. It\'s drawn on a simpler map, in contours or wireframe' + (plan.mission ? ', without the mission\'s own objectives' : '') + '. Anyone who can see the page can get the whole plan out of it, so choose above who it\'s for. ';
     const a = document.createElement('a'); a.href = location.pathname + new URL(Embed.address(link, look, app.state.ground)).hash; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'SEE HOW IT LOOKS ↗';
@@ -2566,9 +2741,10 @@
     p.id = String(p.id || newId()); p.created = p.created || new Date().toISOString(); p.title = String(p.title || f.name);
     p.tokens = p.tokens.filter((t) => t && isFinite(t.lon) && isFinite(t.lat) && t.type);
     for (const t of p.tokens) { t.type = String(t.type); if (t.label != null) t.label = String(t.label).replace(/[\x00-\x1f]+/g, ' '); }
-    if (Array.isArray(p.steps)) { p.steps = p.steps.filter((s) => s && s.id); for (const s of p.steps) for (const k of ['title', 'phase']) if (s[k] != null) s[k] = String(s[k]); }
+    if (Array.isArray(p.steps)) { p.steps = p.steps.filter((s) => s && s.id); for (const s of p.steps) for (const k of ['title', 'phase', 'notes']) if (s[k] != null) s[k] = String(s[k]).slice(0, k === 'notes' ? NOTES : undefined); }
     normalise(p);
     delete p.app;
+    if (p.brief) { p.brief = PlanLink.brief(p.brief); if (!p.brief) delete p.brief; }   // (from anyone: only what a briefing can have)
     let apart = false;
     if (file) {
       // The one you have isn't written over by the one in the file: that opens as a plan of
@@ -2612,9 +2788,16 @@
     document.body.appendChild(cnt);
     const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
     document.body.appendChild(keys);
+    const said = document.createElement('div'); said.id = 'plnotes'; said.className = 'panel'; said.hidden = true;
+    document.body.appendChild(said);
+    const nav = document.createElement('div'); nav.id = 'plnav'; nav.className = 'panel';
+    nav.innerHTML = '<button id="pn-back" title="The step before (←)">◀ BACK</button><button id="pn-on" title="The next step (Space or →)">NEXT ▶</button><button id="pn-notes" title="Show or hide the notes" hidden>NOTES</button><button id="pn-full" title="Full screen, or out of it (F11)">FULL SCREEN</button><button id="pn-end" title="Stop presenting (Esc)">END</button>';
+    nav.onclick = (e) => { const b = e.target.closest('button'); if (b) navigate(b); };
+    document.body.appendChild(nav);
+    addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, click, cursor, key, sync, reliefReady, importFile, leave };

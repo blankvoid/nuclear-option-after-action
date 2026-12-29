@@ -275,7 +275,9 @@
   // enough that it's the unit you notice. (o.units: where they are on the screen, [x, y, named])
   const THIN = 0.75;
   let layer = null, hole = null;
-  function over(ctx, o, paint) {
+  // boxes: [left, top, right, bottom] of each cloud, so those with none by them are left alone
+  function over(ctx, o, paint, boxes) {
+    const near = (x0, y0, x1, y1) => !boxes || boxes.some((b) => x0 < b[2] + 2 && x1 > b[0] - 2 && y0 < b[3] + 2 && y1 > b[1] - 2);
     const at = o.units ? o.units() : [];
     if (!at.length) { paint(ctx); return; }
     if (!layer) layer = document.createElement('canvas');
@@ -284,7 +286,10 @@
     if (!hole) { hole = document.createElement('canvas'); hole.width = hole.height = 64; const h = hole.getContext('2d'), g = h.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#000'); g.addColorStop(0.6, 'rgba(0,0,0,.85)'); g.addColorStop(1, 'rgba(0,0,0,0)'); h.fillStyle = g; h.fillRect(0, 0, 64, 64); }
     paint(c);
     c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = THIN; const b = o.big || 1;
-    for (const [x, y, named] of at) { c.drawImage(hole, x - 24 * b, y - 24 * b, 48 * b, 48 * b); if (named) c.drawImage(hole, x - 22 * b, y - 34 * b, 240 * b, 68 * b); }
+    for (const [x, y, named] of at) {
+      if (near(x - 24 * b, y - 24 * b, x + 24 * b, y + 24 * b)) c.drawImage(hole, x - 24 * b, y - 24 * b, 48 * b, 48 * b);
+      if (named && near(x - 22 * b, y - 34 * b, x + 218 * b, y + 34 * b)) c.drawImage(hole, x - 22 * b, y - 34 * b, 240 * b, 68 * b);
+    }
     c.restore();
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(layer, 0, 0); ctx.restore();
   }
@@ -310,14 +315,15 @@
     // (one of the big ones you can see, out from under the panels if there is one; the same one for the whole of a strike)
     const clear = (c) => (c.p[0] > innerWidth * 0.1 && c.p[0] < innerWidth * 0.76 && c.p[1] > innerHeight * 0.3 && c.p[1] < innerHeight * 0.85 ? 0 : MOST);
     const f = flash(sky.weather, o.clock), hit = f && all.filter((c) => c.big).sort((x, y) => (x.i * 7 + f.k * 11) % MOST + clear(x) - (y.i * 7 + f.k * 11) % MOST - clear(y))[0];
-    const put = (ctx, cv, x, y, r, f) => { const w = r * HALF / R * SPAN[f.size || 0]; ctx.drawImage(cv, x - w, y - w, w * 2, w * 2); };
+    const half = (r, f) => r * HALF / R * SPAN[f.size || 0];
+    const put = (ctx, cv, x, y, r, f) => { const w = half(r, f); ctx.drawImage(cv, x - w, y - w, w * 2, w * 2); };
     ctx.save();
     for (const c of all) if (c.q) { ctx.globalAlpha = c.a; put(ctx, shadow(look, style, c.f.kind, b, o.pitch), c.q[0], c.q[1], c.r, c.f); }
     ctx.restore();
     over(ctx, o, (ctx) => { ctx.save(); for (const c of all) {
       ctx.globalAlpha = c.a * (style.alpha || 1); put(ctx, solid(look, style, c.f.kind, c.dark, b, o.pitch), c.p[0], c.p[1], c.r, c.f);
       if (c === hit) { ctx.globalAlpha = c.a * f.bright * Math.min(1, style.glow || 0.7); put(ctx, lit(look, style, solid(look, style, c.f.kind, c.dark, b, o.pitch), f.k), c.p[0], c.p[1], c.r, c.f); ctx.globalAlpha = c.a * Math.min(1, f.bright * 1.2); bolt(ctx, style, style.flash(look.ui), c.p[0], c.p[1], c.r, f.k, o.big || 1); }
-    } ctx.restore(); });
+    } ctx.restore(); }, hit ? null : all.map((c) => { const w = half(c.r, c.f); return [c.p[0] - w, c.p[1] - w, c.p[0] + w, c.p[1] + w]; }));   // (lightning goes outside its cloud)
   }
 
   function draw(env, sky, o) {
@@ -347,7 +353,7 @@
       if (o.strike) seen.push({ i, x: p[0], y: p[1], r, lie, a: alpha });
       all.push([alpha, st, p[0] - r, p[1] - r * lie, r * 2, r * 2 * lie]);
     }
-    if (all.length) over(ctx, o, (c) => { c.save(); for (const [alpha, ...at] of all) { c.globalAlpha = alpha; c.drawImage(...at); } c.restore(); });
+    if (all.length) over(ctx, o, (c) => { c.save(); for (const [alpha, ...at] of all) { c.globalAlpha = alpha; c.drawImage(...at); } c.restore(); }, all.map(([, , x, y, w, h]) => [x, y, x + w, y + h]));
     if (seen.length) o.strike(seen, sky.weather);   // (a look that sees to its own lightning)
   }
 

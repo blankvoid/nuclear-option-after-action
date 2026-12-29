@@ -4,6 +4,7 @@
   --bg: #02040a; --ui: #8fd4ff; --ui-hi: #e6f7ff; --dim: #47708a;
   --blue: #96dcff; --red: #ff508c; --green: #6effa0; --orange: #ffdc6e; --violet: #c58bff; --neutral: #dcebf5;
   --panel: rgba(4, 12, 24, .82); --font: 'Share Tech Mono', monospace; --head: 'Rajdhani', sans-serif;
+  --low: 0px;   /* how much taller than usual the bar is (it takes more rows in a narrow window) */
   --scan: 0; --grain: .08; --vignette: .7;
   --line: color-mix(in srgb, var(--ui) 28%, transparent);
   --wash: color-mix(in srgb, var(--ui) 8%, transparent); --wash-hi: color-mix(in srgb, var(--ui) 18%, transparent);
@@ -52,7 +53,7 @@ body.ink #fx-vignette { background: radial-gradient(ellipse at center, transpare
 body.light:not(.ink) #fx-vignette { background: radial-gradient(ellipse at center, transparent 60%, #26384a 150%); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0 24px rgba(0, 0, 0, .5); backdrop-filter: blur(2px); }
-body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint, body.bare #toolrail { display: none !important; }
+body.bare #planpanel, body.bare #squads, body.bare #head, body.bare #roster, body.bare #card, body.bare #feed, body.bare #bar, body.bare #status, body.bare #brief, body.bare #toolhint, body.bare #toolrail, body.bare #drawbar, body.presenting #drawbar, body.embed #drawbar { display: none !important; }
 
 /* in the tilted looks the far edge of the map rises behind the title and status: a fade under them */
 body.tilted::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 150px; z-index: 4; pointer-events: none;
@@ -70,7 +71,7 @@ body.light #head { text-shadow: none; }
 #lookcard b { display: block; font: 700 46px var(--head); letter-spacing: .3em; color: var(--ui-hi); text-shadow: 0 0 18px var(--bg), 0 0 4px var(--bg); }
 #lookcard small { display: block; margin-top: 6px; font: 13px var(--font); letter-spacing: .2em; color: var(--ui); text-shadow: 0 0 8px var(--bg); }
 body.bare #lookcard { display: none; }
-#ckey { position: absolute; left: 64px; bottom: 64px; z-index: 5; pointer-events: none; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); font: 11px var(--font); letter-spacing: .08em; color: var(--ui); display: grid; gap: 3px; }
+#ckey { position: absolute; left: 64px; bottom: calc(64px + var(--low)); z-index: 5; pointer-events: none; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); font: 11px var(--font); letter-spacing: .08em; color: var(--ui); display: grid; gap: 3px; }
 #ckey[hidden] { display: none; }
 #ckey b, #ckey em { font: 600 11px var(--head); letter-spacing: .18em; color: var(--ui-hi); }
 #ckey em { margin-top: 5px; }
@@ -82,7 +83,7 @@ body.bare #lookcard { display: none; }
 #ckey i.s { border-top: 2px solid var(--coastc); }
 #ckey i.p { border: 0; height: auto; text-align: center; font-style: normal; font-size: 9px; line-height: 1; color: var(--ui-hi); }
 body.bare #ckey, body.presenting #ckey { display: none; }
-#gridref { position: absolute; right: 22px; bottom: 64px; z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
+#gridref { position: absolute; right: 22px; bottom: calc(64px + var(--low)); z-index: 5; color: var(--ui-hi); font: 15px var(--font); letter-spacing: .06em; pointer-events: none; }
 body.bare #gridref { display: none; }
 #status { position: absolute; right: 22px; top: 16px; z-index: 5; text-align: right; color: var(--dim); font-size: 11px; line-height: 1.6; }
 
@@ -118,6 +119,12 @@ body.bare #gridref { display: none; }
 #brief .for .emb { width: 22px; height: 22px; }
 #roster h3.blue { color: var(--blue); } #roster h3.red { color: var(--red); }
 #roster h3.green { color: var(--green); } #roster h3.orange { color: var(--orange); } #roster h3.violet { color: var(--violet); } #roster h3.neutral { color: var(--neutral); }
+#roster { user-select: none; }
+#roster div.u .add { display: none; margin: -3px 0 -3px auto; width: 20px; height: 18px; padding: 0; font: 600 14px/16px var(--head); color: var(--ui-hi); background: none; border: 1px solid var(--line); cursor: pointer; }
+#roster.adding div.u:not(.sel):hover .add { display: block; }
+#roster.adding div.u .add:hover { border-color: var(--sel); color: var(--sel); }
+#roster div.u.grp .add { font-size: 0; } #roster div.u.grp .add::before { content: '−'; font-size: 14px; }
+#card .k.wide { display: block; width: auto; }
 #roster div.u.you span:first-child::after { content: ' ◀ YOU'; color: var(--ui-hi); }
 #roster div.u.wing span:first-child::before { content: '◆ '; }
 #card .lives button.wingbtn.on, #card .lives button.sqbtn.on { color: var(--squad); border-color: var(--squad); background: none; }
@@ -154,14 +161,14 @@ body.bare #gridref { display: none; }
 #card .lives button.on { color: var(--sel); border-color: var(--sel); background: var(--wash-hi); }
 #card .lives button.lost { text-decoration: line-through; }
 
-#feed { position: absolute; left: 22px; bottom: 84px; z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
-#ckey:not([hidden]):not(.folded) ~ #feed { bottom: calc(76px + var(--keyh, 90px)); } #ckey.folded:not([hidden]) ~ #feed { bottom: 102px; }   /* (over the heights key, in the flat looks) */
+#feed { position: absolute; left: 22px; bottom: calc(84px + var(--low)); z-index: 5; margin: 0; padding: 0; list-style: none; max-width: min(520px, calc(100% - 300px)); pointer-events: none; }
+#ckey:not([hidden]):not(.folded) ~ #feed { bottom: calc(76px + var(--keyh, 90px) + var(--low)); } #ckey.folded:not([hidden]) ~ #feed { bottom: calc(102px + var(--low)); }   /* (over the heights key, in the flat looks) */
 #feed li { padding: 2px 8px; margin-top: 3px; background: var(--panel); border-left: 2px solid var(--ui); }
 #feed li.kill { border-color: var(--red); }
 #feed li.ally-kill { border-color: var(--blue); }
 #feed li .t { color: var(--dim); margin-right: 8px; }
 
-#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 0 18px;
+#bar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(64px + var(--low)); box-sizing: border-box; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 0 18px;
   background: linear-gradient(to top, color-mix(in srgb, var(--bg) 95%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)); border-top: 1px solid var(--line); }
 button, .btn { background: var(--wash); color: var(--ui); border: 1px solid var(--line); padding: 6px 12px; font-size: 14px; cursor: pointer; }
 button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
@@ -169,7 +176,9 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #clock { width: 96px; display: flex; flex-direction: column; }
 #elapsed { font-size: 18px; color: var(--ui-hi); }
 #clock small, #len { color: var(--dim); }
-#track { flex: 1; position: relative; height: 28px; }
+#track { flex: 1; min-width: 0; position: relative; height: 28px; }
+#ticktip { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 8; padding: 3px 8px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); white-space: nowrap; pointer-events: none; }
+#ticktip[hidden] { display: none; }
 #scrub { position: absolute; inset: 0; width: 100%; margin: 0; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; }
 #scrub::-webkit-slider-runnable-track { height: 4px; background: var(--line); }
 #scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 24px; margin-top: -10px; background: var(--ui-hi); box-shadow: 0 0 8px var(--ui); }
@@ -185,7 +194,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks i.phase b { position: absolute; left: 5px; bottom: 14px; font: 600 10px var(--head); letter-spacing: .14em; color: var(--sel); white-space: nowrap; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
 #ticks i.phase.end b { left: auto; right: 5px; }
 /* a plan's phase and step, over the map, as a briefing captions them */
-#plcaption { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }
+#plcaption { position: absolute; left: 50%; bottom: calc(118px + var(--low)); transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }
 #plcaption small { display: block; font: 600 12px var(--head); letter-spacing: .4em; color: var(--sel); }
 #plcaption b { display: block; font: 700 30px var(--head); letter-spacing: .24em; color: var(--ui-hi); line-height: 1.1; }
 #plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
@@ -194,7 +203,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 @keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } #plcaption { transition: none; } }
 /* the squadron list: bottom right, under the unit list, and up while presenting too */
-#squads { position: absolute; right: 16px; bottom: 76px; width: 240px; z-index: 5; padding: 4px 0 6px; max-height: 30vh; overflow: auto; }
+#squads { position: absolute; right: 16px; bottom: calc(76px + var(--low)); width: 240px; z-index: 5; padding: 4px 0 6px; max-height: 30vh; overflow: auto; }
 #squads[hidden] { display: none; }
 #squads .sqtop { padding: 4px 12px; font: 600 12px var(--head); letter-spacing: .16em; color: var(--ui-hi); }
 #squads button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 12px; background: none; border: 0; color: var(--ui-hi); font: 13px var(--font); letter-spacing: .08em; text-align: left; cursor: pointer; }
@@ -229,8 +238,8 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 body.titled #plcaption { visibility: hidden; }
 #plcount i b.done { background: var(--ui); opacity: .9; }
 #plcount i b.now { background: var(--sel); opacity: 1; }
-#plkeys { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; font: 12px var(--font); letter-spacing: .14em; color: var(--ui); background: var(--panel); border: 1px solid var(--line); pointer-events: none; transition: opacity 1s; }
-#plkeys.gone { opacity: 0; }
+#plkeys { position: absolute; left: 50%; bottom: 18px; white-space: nowrap; transform: translateX(-50%); z-index: 6; padding: 5px 12px; font: 12px var(--font); letter-spacing: .14em; color: var(--ui); background: var(--panel); border: 1px solid var(--line); pointer-events: none; transition: opacity 1s; }
+#plkeys.gone, body:has(#plnav.up) #plkeys { opacity: 0; }   /* (its place is the buttons', once they're up) */
 #ticks i.mine { top: 1px; height: 14px; opacity: 1; }
 #ticks i.you { top: -2px; width: 3px; height: 18px; background: var(--ui-hi); opacity: 1; }
 /* a unit picked: its kills and losses stand out, the rest step back */
@@ -244,6 +253,7 @@ body.titled #plcaption { visibility: hidden; }
 #lookbtn, #groundbtn { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 .menuwrap { position: relative; }
 .menu { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; padding: 4px; z-index: 7; }
+.menu { max-height: calc(100vh - 100px - var(--low)); overflow-y: auto; }
 .menu[hidden] { display: none; }
 .menu button { min-width: 64px; white-space: nowrap; border-color: transparent; text-align: center; }
 .menu button.on { color: var(--ui-hi); border-color: var(--ui); background: var(--wash-hi); }
@@ -301,6 +311,7 @@ body.titled #plcaption { visibility: hidden; }
 #help td:first-child { color: var(--ui-hi); }
 /* the debrief: a scoreboard, so far */
 #debrief { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; padding: 16px 22px; max-height: calc(100vh - 160px); overflow-y: auto; }
+#debrief { max-width: calc(100vw - 16px); box-sizing: border-box; overflow-x: auto; }
 #debrief h2 { margin: 0 0 2px; color: var(--ui-hi); font-size: 20px; }
 #debrief .when { color: var(--dim); margin-bottom: 10px; }
 #debrief table { border-collapse: collapse; }
@@ -333,10 +344,23 @@ body.titled #plcaption { visibility: hidden; }
 #toolrail button.armed { color: var(--red); border-color: var(--red); background: var(--wash-hi); }
 #toolrail kbd { position: absolute; right: 2px; bottom: 0; font: 9px var(--font); color: var(--dim); }
 #toolrail hr { width: 70%; margin: 3px auto; border: 0; border-top: 1px solid var(--line); }
-#toolhint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
+/* beside the drawing picked */
+#drawbar { position: absolute; z-index: 8; display: flex; align-items: center; gap: 4px; padding: 5px; white-space: nowrap; }
+#drawbar [hidden], #drawbar[hidden], #railtip[hidden] { display: none; }
+#drawbar .cols { display: flex; gap: 3px; }
+#drawbar .cols button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent; }
+#drawbar .cols button:hover { background: var(--wash-hi); }
+#drawbar .cols button.on { border-color: var(--ui-hi); }
+#drawbar i { width: 15px; height: 15px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+/* what a tool's icon is, beside it */
+#railtip { position: absolute; z-index: 8; max-width: 290px; padding: 6px 10px; color: var(--ui); font: 12px/1.45 var(--font); pointer-events: none; }
+#railtip b { font: 600 12px var(--head); letter-spacing: .08em; color: var(--ui-hi); text-transform: uppercase; }
+#railtip.ask { border-color: var(--red); } #railtip.ask b { color: var(--red); }
+#status.said { color: var(--ui-hi); }
+#toolhint { position: absolute; left: 50%; bottom: calc(76px + var(--low)); transform: translateX(-50%); z-index: 8; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: normal; width: max-content; max-width: min(calc(100vw - 24px), 760px); box-sizing: border-box; text-align: center; pointer-events: none; }
 #toolhint[hidden] { display: none; }
 /* (it waits a moment, so the tour's first; .busy, over the picker too, is how the reading's going) */
-#noground { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 7; box-sizing: border-box; width: min(560px, 92vw); padding: 12px 16px; line-height: 1.5; animation: nogrd .3s 1.4s both; }
+#noground { position: absolute; left: 50%; bottom: calc(84px + var(--low)); transform: translateX(-50%); z-index: 7; box-sizing: border-box; width: min(560px, 92vw); padding: 12px 16px; line-height: 1.5; animation: nogrd .3s 1.4s both; }
 #noground.busy { z-index: 11; animation: none; }
 #noground[hidden], body:has(#tourtip) #noground, body.bare #noground, body.presenting #noground { display: none; }
 #noground b { font: 600 15px var(--head); letter-spacing: .1em; color: var(--ui-hi); }
@@ -345,7 +369,7 @@ body.titled #plcaption { visibility: hidden; }
 #noground .row { display: flex; gap: 8px; }
 #noground .btn.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
 @keyframes nogrd { from { opacity: 0; } }
-#brief { position: absolute; left: 72px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
+#brief { position: absolute; left: 72px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px - var(--low)); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
 #brief[hidden] { display: none; }
 #brief h2 { margin: 0 0 4px; font: 700 16px var(--head); color: var(--ui-hi); letter-spacing: .08em; }
 #brief h3 { margin: 12px 0 4px; font: 700 12px var(--head); color: var(--dim); letter-spacing: .12em; }
@@ -371,13 +395,14 @@ body.chipround #brief ol.obj i { border-radius: 50%; }
 #axispick { position: absolute; left: calc(100% + 6px); display: flex; gap: 3px; padding: 4px; }
 #axispick[hidden] { display: none; }
 #axispick button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent; cursor: pointer; }
+#axispick button[hidden] { display: none; }
 #axispick button.on { border-color: var(--ui-hi); }
 #axispick button:hover { background: var(--wash-hi); }
 #axispick #zshape { display: flex; gap: 3px; padding-right: 4px; margin-right: 1px; border-right: 1px solid var(--line); }
 #axispick #zshape[hidden] { display: none; }
 #axispick #zshape button { color: var(--ui-hi); }
 #axispick i { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
-#axwidth { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; border-left: 1px solid var(--line); font: 600 11px var(--head); letter-spacing: .14em; color: var(--ui); }
+#axwidth { display: flex; align-items: center; gap: 6px; padding: 0 8px; font: 600 11px var(--head); letter-spacing: .14em; color: var(--ui); }
 #axwidth[hidden] { display: none; }
 #axwidth input { width: 110px; accent-color: var(--ui-hi); }
 #axwidth b { min-width: 38px; font: 11px var(--font); color: var(--ui-hi); }
@@ -389,12 +414,15 @@ body.planning #bar { justify-content: flex-end; }
 /* a plan in steps: the timeline back, its ticks the steps, play going on to the next */
 body.planning.stepped #play, body.planning.stepped #track { display: revert; }
 body.planning.stepped #bar { justify-content: revert; }
+body.planning #bar #play { margin-left: 0; }
 /* replay or plan: a pair, the one you're in lit */
 .modes { display: flex; }
 .modes button + button { margin-left: -1px; }
 body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-color: var(--sel); background: var(--wash-hi); position: relative; z-index: 1; }
 #planpick { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); }
 #planpick[hidden], #planpanel[hidden] { display: none; }
+#planpick [hidden] { display: none !important; }
+#planpick .mgroup button small { margin-left: 8px; color: var(--dim); font-size: 11px; }
 #planpick .inner { width: min(760px, 92vw); max-height: 84vh; overflow: auto; padding: 18px 22px; }
 #planpick h2 { margin: 0 0 8px; color: var(--ui-hi); font-size: 20px; }
 #planpick h2.sub { margin-top: 18px; font-size: 15px; }
@@ -445,7 +473,7 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 #planpanel .sides button i { width: 12px; height: 12px; background: var(--c); }
 #planpanel .sides button.on { background: var(--wash-hi); border-color: var(--ui-hi); }
 #planpanel #pl-unit.editing { box-shadow: inset 0 3px 0 var(--sel), 0 0 24px rgba(0, 0, 0, .5); }
-#plcard { position: absolute; left: 76px; bottom: 84px; z-index: 8; padding: 10px 14px; max-width: calc(100vw - 360px); max-height: 45vh; overflow: auto; }
+#plcard { position: absolute; left: 76px; bottom: calc(84px + var(--low)); z-index: 8; padding: 10px 14px; max-width: calc(100vw - 360px); max-height: 45vh; overflow: auto; }
 #plcard h2 { margin: 0 0 6px; font-size: 16px; color: var(--ui-hi); }
 #plcard .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 #plcard label { color: var(--dim); font-size: 12px; }
@@ -470,14 +498,36 @@ body:not(.planning) #open, body.planning #planbtn { color: var(--ui-hi); border-
 body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none; }
 #pl-unit:not(.placing):not(.has1):not(.hasn) .ed, #pl-unit.hasn .solo, #pl-unit:not(.has1):not(.hasn) .one, #pl-unit:not(.hasany) .any { display: none; }
 #planpanel [hidden] { display: none; }
+/* MORE's row comes last, so the ones above it stay where they are under the pointer */
+#planpanel #pl-plan > .row.xtra { order: 1; }
+body:has(#brief:not([hidden])) #planpanel #pl-guide { display: none; }
+#planpanel .draws[hidden] { display: none !important; }
+#toolhint button { margin: -2px -6px -2px 12px; padding: 2px 9px; font: 600 11px var(--head); letter-spacing: .1em; pointer-events: auto; }
+#pl-unit.idle { display: none; }
+#planpanel #pl-tip { min-width: 0; flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; color: var(--dim); font-size: 12px; letter-spacing: .04em; }
+#planpanel textarea { flex: 1; box-sizing: border-box; resize: vertical; min-height: 58px; max-height: 40vh; background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 13px/1.45 var(--font); padding: 5px 7px; }
+#barebtn { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; opacity: 0; pointer-events: none; transition: opacity .3s; background: var(--panel); }
+#barebtn.up { opacity: 1; pointer-events: auto; } body:not(.bare) #barebtn, body.presenting #barebtn, body.embed #barebtn { display: none; }
+/* a step's notes, presenting: down the left, under the title */
+#plnotes { position: absolute; left: 22px; top: calc(96px * var(--big, 1)); z-index: 6; width: calc(300px * var(--big, 1)); max-width: 40vw; max-height: 56vh; overflow: auto; padding: 10px 14px; box-sizing: border-box; box-shadow: inset 3px 0 0 var(--sel); }
+#plnotes p { margin: 0; font: calc(14px * var(--big, 1))/1.5 var(--font); color: var(--ui-hi); white-space: pre-wrap; overflow-wrap: anywhere; }
+body:not(.presenting) #plnotes, body.opening #plnotes, body.titled #plnotes, #plnotes[hidden] { display: none; }
+/* and the buttons to present by, up while the mouse moves */
+#plnav { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; display: flex; gap: 4px; padding: 4px; opacity: 0; pointer-events: none; transition: opacity .3s; }
+#plnav.up { opacity: 1; pointer-events: auto; }
+#plnav button { padding: 5px 12px; font: 600 12px var(--head); letter-spacing: .12em; white-space: nowrap; } #plnav button.on { color: var(--sel); border-color: var(--sel); }
+#plnav button[hidden], body:not(.presenting) #plnav, body.embed #plnav { display: none; }
+/* planning, the panel says which phase and step it is: over the map it would only be in the way */
+body.planning:not(.presenting):has(#planpanel:not(.folded):not([hidden])) #plcaption { display: none; }
 /* folded: one line, with its name, the steps and PRESENT */
 #planpanel #pl-fold { padding: 4px 6px; border-color: transparent; background: none; }
 #planpanel.folded { min-width: 0; }
 #planpanel.folded #pl-plan { flex-direction: row; align-items: center; }
 #planpanel.folded #pl-plan .row { flex-wrap: nowrap; } #planpanel.folded #pl-plan .row:first-child { flex: 1; min-width: 0; } #planpanel.folded #pl-title { min-width: 60px; }
-#planpanel.folded :is(#pl-unit, .row.xtra, .row.many, .gap, #pl-saved:not(.bad), #pl-for, #pl-more, #pl-exit, #pl-addstep, #pl-delstep, #pl-undo, #pl-redo) { display: none; }
+#planpanel.folded :is(#pl-unit, .row.xtra, .row.many, .gap, #pl-place, #pl-notesbtn, #pl-notesrow, #pl-saved:not(.bad), #pl-for, #pl-more, #pl-exit, #pl-addstep, #pl-delstep, #pl-undo, #pl-redo) { display: none; }
 #planpanel #pl-guide b { font: 600 13px var(--head); letter-spacing: .12em; color: var(--ui-hi); }
-#planpanel #pl-guide { position: fixed; left: 76px; bottom: 84px; width: 270px; box-sizing: border-box; }
+#planpanel #pl-guide { position: fixed; left: 76px; bottom: calc(84px + var(--low)); width: 270px; box-sizing: border-box; }
+@media (min-height: 821px) { body:has(#ckey:not([hidden]):not(.folded)) #planpanel #pl-guide { bottom: calc(92px + var(--keyh, 90px) + var(--low)); } }   /* (above the heights key, where that leaves the unit's card room) */
 body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
 #planpanel #pl-guide ol { margin: 0; padding: 0; list-style: none; counter-reset: g; }
 #planpanel #pl-guide li { counter-increment: g; padding: 4px 8px; border-left: 3px solid var(--line); color: var(--dim); font-size: 14px; line-height: 1.35; }
@@ -498,7 +548,7 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
 /* ---------- the tour (tour.js) ---------- */
 #tourbox { position: fixed; z-index: 40; pointer-events: none; border: 2px solid var(--sel); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 18px var(--sel); transition: all .25s ease; }
 #tourbox[hidden] { display: none; }
-#tourtip { position: fixed; z-index: 41; width: 360px; padding: 12px 14px; transition: left .25s ease, top .25s ease; }
+#tourtip { position: fixed; z-index: 41; width: 360px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 12px 14px; transition: left .25s ease, top .25s ease; }
 #tourtip small { color: var(--dim); letter-spacing: .1em; }
 #tourtip h3 { margin: 4px 0 6px; color: var(--ui-hi); font: 600 16px var(--head); letter-spacing: .06em; }
 #tourtip p { margin: 0 0 10px; line-height: 1.5; color: var(--ui); }
@@ -512,7 +562,7 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
 #help td { vertical-align: top; } #help td:first-child { white-space: nowrap; }
 #help a { color: var(--ui-hi); }
 #help .foot { margin: 10px 0 0; font-size: 12px; }
-#looks { max-height: calc(100vh - 110px); overflow-y: auto; }
+#looks { max-height: calc(100vh - 110px - var(--low)); overflow-y: auto; }
 #bar:has(.menu:not([hidden])) { z-index: 9; }   /* over the plan's panel */
 #shares button { color: var(--ui); }
 #lookx { display: flex; flex-direction: column; gap: 2px; }
@@ -525,6 +575,19 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
   #planpanel { left: 300px; right: 440px; width: auto; min-width: 0; max-width: none; }
   body.planning:not(.presenting) #head :is(.kicker, h1, #sub) { max-width: calc(268px - var(--mark, 0px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* (the panel has the whole title) */
 }
+/* the panel's left edge is 300px in (or more): what's to the side of it stays there */
+@media (min-width: 1181px) {
+  body.planning:not(.presenting) #card { min-width: 0; max-width: 212px; box-sizing: border-box; overflow-wrap: anywhere; }
+  body.planning:not(.presenting) #brief { max-width: 380px; }
+  body.planning:not(.presenting) #status { max-width: 400px; }
+}
+/* a laptop's width: the buttons a little smaller, so each row stays one row */
+@media (min-width: 1181px) and (max-width: 1450px) {
+  #planpanel { right: 384px; }
+  #planpanel button { padding: 4px 7px; font-size: 12px; letter-spacing: .05em; }
+  #planpanel #pl-tip { display: none; }
+  #planpanel #pl-title { min-width: 120px; }
+}
 /* too narrow for that gap: beside the tool rail, over the unit list, and in the title's place */
 @media (max-width: 1180px) {
   #planpanel { left: 76px; right: auto; width: min(560px, calc(100vw - 96px)); }
@@ -534,7 +597,91 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
    it (and down, clear of the planning panel) */
 @media (max-height: 900px) {
   #card { left: 76px; top: 160px; }
+  #feed { left: 76px; }   /* (and the kills) */
 }
+
+/* The bar in a narrower window. First its buttons draw in; then the timeline has a row of its
+   own over them; and on a phone the buttons take two. (--low: what that adds to its height,
+   which everything standing on it is raised by) */
+@media (max-width: 1500px) {
+  #bar { gap: 8px; padding: 0 12px; }
+  #bar button { padding-left: 8px; padding-right: 8px; letter-spacing: .06em; }
+  #bar #speed, #bar #helpbtn, #bar #north, #bar .skip { padding-left: 0; padding-right: 0; }
+  #bar #speed { width: 54px; } #clock { width: 80px; }
+  #lookbtn, #groundbtn { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 1180px) {
+  body:not(.embed):not(.planning), body.planning.stepped { --low: 34px; }
+  #bar { flex-wrap: wrap; align-content: center; justify-content: space-between; row-gap: 4px; }
+  #track { order: -1; flex: 1 0 100%; }
+  #toolhint, #ticktip { max-width: calc(100vw - 24px); box-sizing: border-box; white-space: normal; width: max-content; }
+}
+@media (min-width: 721px) and (max-width: 1180px) { .menu { bottom: calc(100% + 10px + var(--low)); } }   /* (clear of the timeline) */
+@media (max-width: 900px) {
+  #bar { gap: 4px 5px; padding: 0 8px; }
+  #bar button { font-size: 12px; padding-left: 5px; padding-right: 5px; }
+  #lookbtn, #groundbtn { max-width: 84px; }
+  #clock { width: 66px; } #len { display: none; }
+}
+@media (max-width: 720px) {
+  body.planning { --low: 12px; }
+  body:not(.embed):not(.planning), body.planning.stepped { --low: 70px; }
+  #bar { justify-content: flex-start; }
+  #bar::after { content: ''; order: 2; flex: 0 0 100%; height: 0; }   /* the break between the two rows */
+  #bar > :is(.skip, #play, #clock, #north, #helpbtn, .menuwrap:has(#speed)) { order: 1; }
+  #bar > .menuwrap, #bar > .modes { order: 3; flex: 1 1 auto; }
+  #bar > .menuwrap:has(#speed) { flex: none; }
+  #bar > #helpbtn { margin-left: auto; }
+  #bar .menuwrap { position: static; min-width: 0; }
+  #bar .menuwrap > button { width: 100%; } #bar #speed { width: 54px; }
+  #bar .modes button { flex: 1; }
+  #bar button { min-height: 32px; }
+  #lookbtn, #groundbtn { max-width: 74px; }
+  .menu, .menu.view { left: 8px; right: auto; bottom: calc(100% + 6px); transform: none; max-width: calc(100vw - 16px); box-sizing: border-box; max-height: calc(100vh - 90px - var(--low)); overflow-y: auto; }
+  /* and the panels, each with a place: the title over the lists, the card over the bar */
+  #head { left: 12px; top: 10px; max-width: calc(100vw - 24px); box-sizing: border-box; }
+  #head :is(.kicker, h1, #sub) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #head h1 { font-size: 19px; }
+  #head.marked { padding-left: 46px; } #headmark, #headmark .emb { width: 38px; height: 38px; }
+  #status { left: 12px; right: 12px; top: 74px; text-align: left; } #status.idle { display: none; }
+  #gridref, #ckey { display: none; }
+  #bookcap { left: 58px; right: 8px; max-width: none; transform: none; }
+  #toolrail { left: 6px; }
+  #roster { right: 8px; margin-top: 12px; max-height: 32vh !important; }
+  #card { left: 58px; right: 8px; top: auto; bottom: calc(76px + var(--low)); max-width: none; max-height: 34vh; overflow: auto; }
+  #feed { left: 58px; right: 8px; max-width: none; }
+  #card:not([hidden]) ~ #feed, body:has(#card:not([hidden])) #squads { display: none; }
+  #squads { right: 8px; }
+  #brief { left: 58px; right: 8px; width: auto; z-index: 6; }
+  #plcard { left: 8px; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 8; }
+  #planpanel { left: 58px; right: 8px; width: auto; }
+  #files li { flex-wrap: wrap; gap: 2px 12px; }
+}
+@media (max-width: 370px) {   /* the smallest phones */
+  #bar { gap: 4px 3px; padding: 0 5px; }
+  #bar button { font-size: 11px; letter-spacing: 0; padding-left: 3px; padding-right: 3px; }
+  #lookbtn, #groundbtn { max-width: 62px; }
+  #bar #play { width: 36px; } #bar #speed { width: 42px; } #bar #north { width: 34px; } #clock { width: 58px; }
+}
+/* a phone on its side, or any short window: the tools scroll rather than run off */
+@media (max-height: 640px) {
+  #toolrail { top: 8px; bottom: calc(72px + var(--low)); transform: none; overflow-y: auto; scrollbar-width: none; }
+}
+@media (max-height: 460px) and (min-width: 721px) {
+  #head { left: 76px; top: 8px; } #head h1 { font-size: 20px; }
+  #card { top: 74px; max-height: calc(100vh - 176px - var(--low)); overflow: auto; }
+  #card:not([hidden]) ~ #feed { display: none; }
+}
+
+body.embed { --low: 0px !important; }   /* (it has a bar of its own) */
+
+/* a question over the page (ask.js) */
+.ask { width: min(420px, calc(100vw - 24px)); box-sizing: border-box; padding: 16px 18px; color: var(--ui); }
+.ask::backdrop { background: rgba(0, 0, 0, .55); }
+.ask p { margin: 0 0 12px; line-height: 1.5; white-space: pre-line; color: var(--ui-hi); }
+.ask input { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 7px 9px; color: var(--ui-hi); background: var(--wash); border: 1px solid var(--line); font: 14px var(--font); }
+.ask .row { justify-content: flex-end; }
+.ask .btn.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
 
 #folders details { margin: 6px 0; }
 #folders summary { cursor: pointer; letter-spacing: .06em; }

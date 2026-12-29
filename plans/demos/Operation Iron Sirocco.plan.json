@@ -388,6 +388,7 @@
    "agl": 6000,
    "hdg": 162,
    "until": "s2",
+   "dead": true,
    "keys": {
     "s2": {
      "lon": 0.148,
@@ -408,6 +409,7 @@
    "agl": 6000,
    "hdg": 159,
    "until": "s2",
+   "dead": true,
    "keys": {
     "s2": {
      "lon": 0.16,
@@ -427,7 +429,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 0,
-   "until": "s3"
+   "until": "s3",
+   "dead": true
   },
   {
    "id": "t14",
@@ -439,7 +442,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 200,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t15",
@@ -451,7 +455,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 200,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t16",

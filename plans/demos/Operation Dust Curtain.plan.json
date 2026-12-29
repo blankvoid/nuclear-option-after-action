@@ -54,7 +54,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 0,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t2",
@@ -66,7 +67,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 0,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t3",
@@ -78,7 +80,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 0,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t4",
@@ -90,7 +93,8 @@
    "msl": null,
    "agl": 0,
    "hdg": 0,
-   "until": "s4"
+   "until": "s4",
+   "dead": true
   },
   {
    "id": "t5",
@@ -146,6 +150,7 @@
    "hdg": 195,
    "from": "s3",
    "until": "s5",
+   "dead": true,
    "keys": {
     "s4": {
      "lon": 0.1398,
@@ -173,6 +178,7 @@
    "hdg": 193,
    "from": "s3",
    "until": "s5",
+   "dead": true,
    "keys": {
     "s4": {
      "lon": 0.1548,

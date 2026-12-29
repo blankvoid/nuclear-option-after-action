@@ -44,7 +44,8 @@
     const hint = document.createElement('div');
     hint.id = 'toolhint';
     document.body.appendChild(hint);
-    buildMenu();
+    for (const id of ['drawbar', 'railtip']) { const d = document.createElement('div'); d.id = id; d.className = 'panel'; d.hidden = true; document.body.appendChild(d); }
+    buildMenu(); buildBar(); railTips(rail);
     rail.onclick = (e) => { const b = e.target.closest('button'); if (!b || !b.dataset.v) return;   // (the app's own buttons below them handle themselves)
     app.closeMenus(); pick(b.dataset.v); b.blur(); };
     listen();
@@ -54,64 +55,130 @@
     ['select', 'Select: drag a box round units to make a group', 'Z', '<path d="M2.5 2.5h10v6" stroke-dasharray="2 2"/><path d="M2.5 2.5v10h6" stroke-dasharray="2 2"/><path d="M10 10l7.5 3-3.2 1.2-1.2 3.3z" fill="currentColor"/>'],
     '-',
     ['measure', 'Measure: click two points or units', 'S', '<path d="M2.5 14.5 14.5 2.5l3 3-12 12z"/><path d="M5.5 11.5l1.6 1.6M8 9l2.2 2.2M10.5 6.5l1.6 1.6M13 4l2.2 2.2"/>'],
-    ['pen', 'Lines and curves', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
-    ['axis', 'Axis: a big arrow for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
-    ['zone', 'Zone: drag a box (or, picked beside it, a circle) for an area; drag its corners or rim to reshape it, double-click inside to name it', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
+    ['pen', 'Line: a line or a curve, through the points you click', 'P', '<path d="M3 16C6 4 13 17 17 4"/><circle cx="3" cy="16" r="1.6" fill="currentColor"/><circle cx="17" cy="4" r="1.6" fill="currentColor"/><circle cx="10" cy="10.3" r="1.6"/>'],
+    ['axis', 'Arrow: a big one, for a direction of approach', 'A', '<path d="M2.5 13.2 11 11.6V15l6.5-6.2L11 2.6v3.4L2.5 7.6z"/>'],
+    ['zone', 'Zone: drag a box, or a circle, round an area', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
     '-',
-    ['rings', 'Range rings about the selected unit', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
-    ['radar', 'Radar and visual ranges', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
+    ['rings', 'Range rings: circles round the unit picked, at 5, 10, 20 and 40 km', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
+    ['radar', 'Radar: how far each side sees, by radar and by eye', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
     '-',
-    ['brief', 'Mission briefing and objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
+    ['brief', 'Briefing: the mission\'s, and its objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
     '-',
-    ['del', 'Delete the picked line or arrow (click one of its points to pick it)', 'Del', '<path d="M4 16 16 4"/><path d="M11 3.5h5.5V9"/><path d="M6 11l3 3"/><path d="M3 9.5l1.5-1.5M8.5 15l1.5-1.5"/>'],
-    ['clear', 'Clear everything drawn: press twice', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
+    ['del', 'Delete: the drawing picked', 'Del', '<path d="M4 16 16 4"/><path d="M11 3.5h5.5V9"/><path d="M6 11l3 3"/><path d="M3 9.5l1.5-1.5M8.5 15l1.5-1.5"/>'],
+    ['clear', 'Clear: everything drawn. Press twice', 'X', '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5 5.5l1 11.5h8l1-11.5"/><path d="M8.5 8.5v6M11.5 8.5v6"/>'],
   ];
+  const swatchHTML = () => AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('');
+  // What can be done to the drawing picked, right beside it: its colour, an arrow's width, its name
+  let barHeld = false, barAt = '';   // barHeld: pressed (it stays put, so the slider isn't pulled from under the pointer); barAt: where it was put
+  function buildBar() {
+    const bar = $('drawbar');
+    bar.innerHTML = '<span class="cols">' + swatchHTML() + '</span>' +
+      '<label id="axwidth" title="How wide the arrow is: all of it, or at one of its points once you\'ve clicked that">WIDTH <input type="range" min="25" max="300" step="5"><b></b></label>' +
+      '<button data-b="name" title="Give it a name, shown on the map">NAME</button><button data-b="del" title="Delete it (Del)">DELETE</button>';
+    const wr = bar.querySelector('input');
+    wr.oninput = () => {
+      const L = picked()[0], v = +wr.value / 100;
+      if (!L || L.kind !== 'axis') return;
+      if (!L.w) L.w = L.pts.map(() => 1);
+      if (nodePick >= 0) L.w[nodePick] = v;
+      else { const by = v / Math.max(...L.w); L.w = L.w.map((x) => Math.max(0.25, Math.min(3, x * by))); }   // (all of it, in the shape it has)
+      bar.querySelector('b').textContent = wr.value + '%';
+    };
+    wr.onchange = () => { const L = picked()[0]; if (L) { widths(L, 0, 0); save(); } };
+    bar.addEventListener('pointerdown', () => { barHeld = true; });
+    for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { barHeld = false; });
+    bar.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      b.blur();
+      if (b.dataset.c) recolour(b.dataset.c);
+      else if (b.dataset.b === 'name') rename();
+      else if (dropPicked()) app.say(Plan.active() ? 'DRAWING DELETED · UNDO BRINGS IT BACK' : 'DRAWING DELETED · CTRL+Z BRINGS IT BACK');
+    };
+  }
+  function markBar() {
+    const bar = $('drawbar'), l = Plan.presenting() ? [] : picked(), L = l[0];
+    barAt = '';
+    if (bar.hidden !== !L) bar.hidden = !L;
+    if (!L) return;
+    const c = l.every((x) => (x.color || 'ink') === (L.color || 'ink')) && (L.color || 'ink');
+    for (const b of bar.querySelectorAll('button[data-c]')) b.classList.toggle('on', b.dataset.c === c);
+    bar.querySelector('[data-b=name]').hidden = l.length > 1;
+    const w = $('axwidth'); w.hidden = l.length > 1 || L.kind !== 'axis';
+    if (!w.hidden && !barHeld) {
+      const v = Math.round((!L.w ? 1 : nodePick >= 0 ? L.w[nodePick] || 1 : Math.max(...L.w)) * 100);
+      w.querySelector('input').value = v; w.querySelector('b').textContent = v + '%';
+    }
+    swatches(lastEnv);
+  }
+  // Kept above the drawing as the map moves (below it, or inside it, where there's no room)
+  function placeBar() {
+    const bar = $('drawbar');
+    if (!touched && bar.hidden) return;
+    const l = Plan.presenting() ? [] : picked();
+    if (bar.hidden !== !l.length) markBar();
+    if (!l.length || barHeld) return;
+    const q = l.flatMap(shapeOf).filter((p) => p[2]), W = innerWidth, xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), low = $('bar').getBoundingClientRect().top || innerHeight;
+    if (edit || !q.length || x1 < 0 || x0 > W || y1 < 0 || y0 > low) { if (barAt !== 'off') { barAt = 'off'; bar.style.visibility = 'hidden'; } return; }   // (being dragged, or off the screen)
+    const w = bar.offsetWidth, h = bar.offsetHeight, top = Plan.active() ? $('planpanel').getBoundingClientRect().bottom + 8 : 70, end = low - 62 - h;
+    const x = Math.max(70, Math.min(W - w - 12, (Math.max(x0, 0) + Math.min(x1, W)) / 2 - w / 2));
+    const y = y0 - h - 16 >= top ? Math.min(end, y0 - h - 16) : y1 + 16 <= end ? Math.max(top, y1 + 16) : top;
+    const at = Math.round(x) + ',' + Math.round(y);
+    if (at === barAt) return;
+    barAt = at; bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px'; bar.style.visibility = '';
+  }
+  function shapeOf(L) {   // a drawing's outline, or its line, on the screen
+    const sh = L.kind === 'axis' && axisShape(L.pts, L.w), z = sh ? axisZ(L) : 0;
+    return sh ? sh.pts.map((p) => app.P()(p[0], p[1], z)) : (L.kind === 'zone' ? outline(L) : curve(L.pts)).map((p) => screenOf(p[0], p[1]));
+  }
+  // The icons have no words: what each is, beside it, as soon as it's pointed at
+  function railTips(rail) {
+    const tip = $('railtip');
+    let on = null;
+    const off = () => { if (on) { on.title = on.dataset.tip; on = null; } tip.hidden = true; };
+    rail.addEventListener('mouseover', (e) => {
+      const b = e.target.closest('button');
+      if (b === on) return;
+      off();
+      if (!b || !b.title || b.closest('#axispick')) return;
+      on = b; b.dataset.tip = b.title; b.title = '';   // (or the browser's own would come up over it)
+      const [what, how] = b.dataset.tip.split(/: (.*)/s), s = document.createElement('b'); s.textContent = what;
+      tip.replaceChildren(s); if (how || b.disabled) tip.append(document.createElement('br'), b.disabled ? OFF[b.dataset.v] || how : how[0].toUpperCase() + how.slice(1));
+      const r = b.getBoundingClientRect(), wide = tool === b.dataset.v && !$('axispick').hidden ? $('axispick').offsetWidth + 6 : 0;
+      tip.hidden = false; tip.style.left = r.right + 12 + wide + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, r.top + r.height / 2 - tip.offsetHeight / 2) + 'px';
+    });
+    rail.addEventListener('mouseleave', off);
+    rail.addEventListener('click', off);
+  }
+  const OFF = { brief: 'This one has no mission, so no briefing', del: 'Nothing\'s picked: click a drawing first (a zone by its edge)' };
   function buildMenu() {
     $('toolrail').innerHTML = TOOLS.map((x) => x === '-' ? '<hr>' :
       '<button data-v="' + x[0] + '" title="' + x[1] + ' (' + x[2] + ')"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + x[3] + '</svg><kbd>' + x[2] + '</kbd></button>').join('') +
       '<div id="axispick" class="panel" hidden>' +
       '<span id="zshape"><button data-shape="box" title="Zones as boxes"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.5 5h13v10h-13z"/></svg></button>' +
       '<button data-shape="circle" title="Zones as circles, dragged out from the middle"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="6.5"/></svg></button></span>' +
-      AXIS_COLOURS.map(([v, t]) => '<button data-c="' + v + '" title="' + t + '"><i></i></button>').join('') +
-      '<label id="axwidth" title="How wide the arrow is at the point picked: 100% is its own width for its length" hidden>WIDTH <input type="range" min="25" max="300" step="5"><b></b></label></div>';
-    const wr = $('axwidth').querySelector('input');
-    wr.oninput = () => {   // the picked point's width, as it's moved
-      const L = touched;
-      if (!L || L.kind !== 'axis' || nodePick < 0) return;
-      if (!L.w) L.w = L.pts.map(() => 1);
-      L.w[nodePick] = +wr.value / 100;
-      $('axwidth').querySelector('b').textContent = wr.value + '%';
-    };
-    wr.onchange = () => { if (touched) { widths(touched, 0, 0); save(); } };
-    $('axwidth').onmousedown = (e) => e.stopPropagation();
+      swatchHTML() + '</div>';
     $('axispick').onclick = (e) => {
       e.stopPropagation();
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.shape) { zoneShape = b.dataset.shape; app.store.set('tool.zoneShape', zoneShape); mark(); return; }
-      axisColour = b.dataset.c; app.store.set('tool.axisColour', axisColour);
-      if (touched && lines.includes(touched)) { for (const L of many().length ? many() : [touched]) L.color = axisColour === 'ink' ? undefined : axisColour; save(); }
-      mark();
+      recolour(b.dataset.c);
     };
     mark();
   }
   function mark() {
-    // the arrow colours, beside the axis button while it's in use
-    const pick = $('axispick'), ab = $('toolrail').querySelector('button[data-v=' + (tool === 'zone' ? 'zone' : 'axis') + ']');
-    pick.hidden = tool !== 'axis' && tool !== 'zone';
+    // the colours for what's drawn next, beside the tool in use (what's picked has its own, beside it)
+    const pick = $('axispick'), ab = $('toolrail').querySelector('button[data-v=' + (DRAWS.includes(tool) ? tool : 'axis') + ']');
+    const any = picked().length;
+    pick.hidden = !DRAWS.includes(tool);
     if (!pick.hidden) {
       pick.style.top = ab.offsetTop + 'px';
-      for (const b of pick.querySelectorAll('button[data-c]')) b.classList.toggle('on', b.dataset.c === axisColour);
+      for (const b of pick.querySelectorAll('button[data-c]')) { b.hidden = !!any; b.classList.toggle('on', b.dataset.c === axisColour); }
       $('zshape').hidden = tool !== 'zone';
       for (const b of pick.querySelectorAll('button[data-shape]')) b.classList.toggle('on', b.dataset.shape === zoneShape);
       swatches(lastEnv);
     }
-    // the width of the arrow at the point picked
-    const aw = $('axwidth'), onArrow = tool === 'axis' && touched && touched.kind === 'axis' && lines.includes(touched) && nodePick >= 0 && nodePick < touched.pts.length;
-    aw.hidden = !onArrow;
-    if (onArrow) {
-      const v = Math.round(((touched.w && touched.w[nodePick]) || 1) * 100);
-      aw.querySelector('input').value = v; aw.querySelector('b').textContent = v + '%';
-    }
+    markBar();
     for (const b of $('toolrail').querySelectorAll('button[data-v]')) {
       const v = b.dataset.v;
       b.classList.toggle('on', v === tool || (v === 'rings' && opts.rings) || (v === 'radar' && at('radar', opts.radar)) || (v === 'brief' && !$('brief').hidden));
@@ -328,7 +395,7 @@
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   function toggleBrief() {
-    if (!mission) { app.say('NO MISSION FOUND FOR THIS RECORDING'); return; }
+    if (!mission) { app.say(Plan.active() ? 'THIS PLAN HAS NO MISSION BRIEFING: IT\'S ON A BLANK MAP, OR ITS MISSION ISN\'T ON THIS COMPUTER' : 'NO MISSION FOUND FOR THIS RECORDING'); return; }
     $('brief').hidden = !$('brief').hidden;
     if (!$('brief').hidden) renderBrief();
     mark();
@@ -343,7 +410,8 @@
   let hover = null;                // the unit under the pointer, if any
   // an arrow's colour: the tools' amber, or either side's; new arrows take the one picked,
   // and picking one recolours the arrow whose point was last clicked or dragged
-  const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'Violet side'], ['orange', 'Orange side']];
+  const AXIS_COLOURS = [['ink', 'Planning amber'], ['violet', 'BDF\'s colour'], ['orange', 'PALA\'s colour']];
+  const DRAWS = ['pen', 'axis', 'zone'];
   let axisColour = 'ink', touched = null, armed = 0, nodePick = -1;   // touched: the line or arrow last picked (its point clicked or dragged), nodePick: which of its points; armed: when clear was first pressed
   let lines = [];                  // [{ pts: [[lon, lat], ...], kind: 'axis' for an arrow, 'zone' for an area (its corners; name: what it's called) }]
   let zoneDrag = null;             // a zone being dragged out: { x0, y0, x1, y1 } on the canvas (a circle: from its middle)
@@ -375,6 +443,24 @@
   function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v == null ? d : v; }
   function stepChanged() { if (!$('brief').hidden) renderBrief(); mark(); }
 
+  // A colour chosen: what's picked takes it; and with a tool in use, so does what's drawn next
+  function recolour(c) {
+    const l = picked();
+    if (l.length) { for (const L of l) { if (c === 'ink') delete L.color; else L.color = c; } save(); }
+    if (tool || !l.length) { axisColour = c; app.store.set('tool.axisColour', c); }
+    mark();
+  }
+  function rename(L = picked()[0]) {
+    if (!L) return;
+    const mine = lines, what = L.kind === 'axis' ? 'arrow' : L.kind === 'zone' ? 'zone' : 'line';
+    Ask.text('Name this ' + what + ' (leave it empty for none)', L.name || '', { max: 40 }).then((v) => {
+      if (window.Sign) Sign.heard(v);
+      if (v === null || lines !== mine || !lines.includes(L)) return;   // (called off, or something else was opened meanwhile)
+      if (v.trim()) L.name = v.trim().slice(0, 40); else delete L.name;
+      touched = L; save(); mark();
+    });
+  }
+
   function pick(v) {
     if (v === 'brief') return toggleBrief();
     if (v === 'del') { delPicked(); return; }
@@ -382,15 +468,36 @@
       const n = lines.length + (measure ? 1 : 0);
       if (!n) { app.say('NOTHING DRAWN TO CLEAR'); return; }
       // twice to clear: the first press only asks, for a few seconds
-      if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); return; }
-      armed = 0; lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED · CTRL+Z BRINGS THEM BACK'); mark(); return;
+      if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); askClear(n); return; }
+      armed = 0; $('railtip').hidden = true; $('railtip').classList.remove('ask'); lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED · CTRL+Z BRINGS THEM BACK'); mark(); return;
     }
     if (v === 'radar' && stepNow()) { Plan.setFlag('radar', !at('radar', opts.radar)); mark(); return; }   // in a plan, from this step on
+    if (v === 'rings' && !opts.rings && !unitSig()) app.say('RANGE RINGS ON: PICK A UNIT TO SEE THEM');
     if (v === 'rings' || v === 'radar') { opts[v] = !opts[v]; app.store.set('tool.' + v, opts[v]); mark(); return; }
     if (tool === v) { stop(); return; }
     stop(); tool = v;
+    // another kind of drawing's tool lets go of the one picked, or a colour chosen for the next would go to that
+    if (touched && ['pen', 'axis', 'zone'].includes(v) && (touched.kind || 'pen') !== v) setPicks([]);
     mark();
   }
+  // the second press it wants, said where the first one was
+  function askClear(n) {
+    const tip = $('railtip'), r = $('toolrail').querySelector('[data-v=clear]').getBoundingClientRect(), s = document.createElement('b');
+    s.textContent = 'PRESS AGAIN TO CLEAR ' + (n === 1 ? 'THE DRAWING' : 'ALL ' + n + ' DRAWINGS');
+    tip.replaceChildren(s); tip.classList.add('ask'); tip.hidden = false;
+    tip.style.left = r.right + 12 + 'px'; tip.style.top = r.top + r.height / 2 - tip.offsetHeight / 2 + 'px';
+    setTimeout(() => { if (Date.now() - armed >= 3500) { tip.hidden = true; tip.classList.remove('ask'); } }, 3600);
+  }
+  // A drawing done: its tool is put away, so the next click doesn't start another, and it's
+  // left picked, with its colours and the rest beside it
+  function finish(L) {
+    drawing = null; tool = null; edit = null;
+    lines.push(L); take(L); save(); mark();
+  }
+  function finishPen() {
+    if (drawing && drawing.pts.length > 1) { if (axisColour !== 'ink') drawing.color = axisColour; finish(stamp(drawing)); } else { drawing = null; mark(); }
+  }
+  function take(L, i = -1) { if (Plan.active()) app.select(null); setPicks([L]); nodePick = i; mark(); }   // (over a replay, the unit you're following stays)
   function stop() {
     if (drawing && drawing.pts.length > 1) { lines.push(stamp(drawing)); save(); }
     drawing = null; tool = null; edit = null;
@@ -413,14 +520,14 @@
   }
   function setPicks(list) { picks = list; touched = list[list.length - 1] || null; nodePick = -1; pickSig = unitSig(); mark(); }
   function dropPicked() { const l = picked(); if (l.length) { lines = lines.filter((L) => !l.includes(L)); picks = []; touched = null; save(); mark(); } return l.length; }
-  const nameOf = (L) => (L.kind === 'axis' ? 'ARROW' : L.kind === 'zone' ? 'ZONE' + (L.name ? ' · ' + L.name.toUpperCase() : '') : 'LINE');
+  const nameOf = (L) => (L.kind === 'axis' ? 'ARROW' : L.kind === 'zone' ? 'ZONE' : 'LINE') + (L.name ? ' · ' + L.name.toUpperCase() : '');
   // A click on a drawing picks it. Without the select tool a zone is picked by its edge
   // only: its inside is most of the map to someone zoomed in on it
   function pickAt(e, edges) {
     const r = app.map.getCanvas().getBoundingClientRect(), L = drawingAt(e.clientX - r.left, e.clientY - r.top, edges);
     if (!L) { if (touched) setPicks([]); return false; }
     app.select(null); setPicks([L]);
-    app.say(nameOf(L) + ' PICKED · DELETE REMOVES IT · ESC LETS GO');
+    app.say(nameOf(L) + ' PICKED · DELETE REMOVES IT · CLICK ELSEWHERE TO LET GO');
     return true;
   }
   function over(e) { const r = app.map.getCanvas().getBoundingClientRect(); return !!rec && !!drawingAt(e.clientX - r.left, e.clientY - r.top, true); }
@@ -461,9 +568,19 @@
     return false;
   }
   function active() { return !!tool; }
+  // the one drawing picked, while no drawing tool is out: it can be moved and reshaped as it is
+  function lone() { const l = (!tool || tool === 'select') && !Plan.presenting() ? picked() : []; return l.length === 1 ? l[0] : null; }
+  const handy = (L) => (DRAWS.includes(tool) ? (L.kind || 'pen') === tool : lone() === L);   // are its points out?
+  // what a press here would take hold of, of the drawing picked: a point of it, or all of it
+  function grip(e) {
+    const L = lone(); if (!L) return null;
+    const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, hit = nearNode(x, y);
+    return hit || (!app.unitAt(e) && drawingAt(x, y, true) === L ? { line: L, all: true } : null);
+  }
   // What the pointer should look like over the map (null: the map's own grab hand)
   function cursor(e, near) {
     hover = near || null;
+    if ((!tool || tool === 'select') && touched) { const g = grip(e); if (g) return 'move'; }
     if (!tool) return near ? 'pointer' : null;
     if (tool === 'measure' || tool === 'select') return near || (tool === 'select' && over(e)) ? 'pointer' : 'crosshair';
     const r = app.map.getCanvas().getBoundingClientRect();
@@ -473,25 +590,28 @@
   function hint() {
     const h = $('toolhint');
     const say = {
-      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG ADDS, ARROWS AND OTHER DRAWINGS TOO · SHIFT-CLICK ADDS OR TAKES AWAY A UNIT · CLICK ONE TO PICK IT ALONE, OR AN ARROW, LINE OR ZONE (THEN DELETE REMOVES IT) · Z OR ESC TO STOP',
-      measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT · S OR ESC TO STOP' :
-        'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT · S OR ESC TO STOP',
-      axis: drawing ? 'AXIS · CLICK WHERE IT POINTS TO' : 'AXIS · CLICK WHERE THE ARROW STARTS, THEN WHERE IT POINTS · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · CLICK A POINT, THEN A COLOUR, TO RECOLOUR IT · A OR ESC TO STOP',
-      zone: 'ZONE · DRAG A BOX, OR A CIRCLE OUT FROM ITS MIDDLE (THE SHAPE BESIDE Y) · DRAG A CORNER OR THE RIM TO RESHAPE IT, THE MIDDLE TO MOVE IT · DOUBLE-CLICK INSIDE TO NAME IT · Y OR ESC TO STOP',
-      pen: drawing ? 'LINES · CLICK TO ADD POINTS · DOUBLE-CLICK OR ENTER TO FINISH · BACKSPACE TAKES THE LAST' :
-        'LINES · CLICK TO START ONE · DRAG A POINT TO MOVE IT, A MIDDLE TO BEND IT · DOUBLE-CLICK A POINT TO REMOVE IT · P OR ESC TO STOP',
-    }[tool];
-    h.textContent = say || '';
+      select: 'SELECT · DRAG A BOX ROUND UNITS TO MAKE A GROUP · SHIFT-DRAG ADDS, ARROWS AND OTHER DRAWINGS TOO · SHIFT-CLICK ADDS OR TAKES AWAY A UNIT · CLICK ONE TO PICK IT ALONE, OR AN ARROW, LINE OR ZONE (THEN DELETE REMOVES IT)',
+      measure: measure && !measure.b ? 'MEASURE · NOW THE OTHER END: A POINT OR A UNIT' :
+        'MEASURE · CLICK A POINT OR A UNIT, THEN ANOTHER · A UNIT\'S END MOVES WITH IT',
+      axis: drawing ? 'ARROW · NOW CLICK WHERE IT POINTS TO' : 'ARROW · CLICK WHERE IT STARTS, THEN WHERE IT POINTS',
+      zone: zoneShape === 'circle' ? 'ZONE · DRAG OUT FROM THE MIDDLE OF THE AREA' : 'ZONE · DRAG FROM ONE CORNER OF THE AREA TO THE OTHER',
+      pen: drawing ? 'LINE · CLICK TO ADD POINTS · DOUBLE-CLICK TO FINISH' : 'LINE · CLICK WHERE IT STARTS',
+    }[lone() ? '' : tool] || (lone() ? lone().shape === 'circle' ? 'DRAG ITS EDGE TO MOVE IT, THE POINT ON IT TO RESIZE IT' : (lone().kind === 'zone' ? 'DRAG ITS EDGE TO MOVE IT, A CORNER TO RESHAPE IT' : 'DRAG IT TO MOVE IT, A DOT TO RESHAPE IT, A RING TO BEND IT') + ' · DOUBLE-CLICK A ' + (lone().kind === 'zone' ? 'CORNER' : 'DOT') + ' TO REMOVE IT' : '');
+    if (h.dataset.said !== (say || '')) {   // (the button stays as it is while it's being pressed)
+      h.dataset.said = h.textContent = say || '';
+      const b = document.createElement('button'); b.textContent = 'DONE'; b.title = 'Done with it (Esc)';
+      b.onclick = () => { if (tool === 'pen' && drawing) finishPen(); else if (lone()) setPicks([]); else stop(); }; h.append(b);
+    }
     h.hidden = !say;
   }
   function key(e) {
     const k = e.key;
-    if (k === 'Escape' && !drawing && many().length && picked().length && unitSig()) { setPicks([]); app.select(null); app.say(''); return true; }   // units and drawings picked together go together
+    if (k === 'Escape' && !drawing && many().length && picked().length && unitSig()) { setPicks([]); if (Plan.active()) app.select(null); app.say(''); return true; }   // units and drawings picked together go together
     if (k === 'Escape' && tool === 'select' && touched && !app.state.selected) { touched = null; app.say(''); mark(); return true; }   // the drawing picked goes first, then the tool
     if (k === 'Escape' && tool) { stop(); return true; }
     if (k === 'Escape' && measure) { measure = null; return true; }
     if (k === 'Escape' && touched && !app.state.selected) { touched = null; mark(); return true; }   // then lets go of the picked drawing
-    if (tool === 'pen' && drawing && (k === 'Enter')) { stop(); tool = 'pen'; mark(); return true; }
+    if (tool === 'pen' && drawing && (k === 'Enter')) { finishPen(); return true; }
     if (tool === 'pen' && drawing && k === 'Backspace') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }
     if (tool === 'pen' && drawing && (e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { drawing.pts.pop(); if (!drawing.pts.length) drawing = null; hint(); e.preventDefault(); return true; }   // (undo, in a line being drawn: its last point)
     // Delete: the picked line or arrow, while drawing (else a planned unit, or nothing, comes first)
@@ -518,7 +638,7 @@
     let best = null, bd = 9;
     for (const L of lines) {
       if (!seen(L)) continue;
-      if ((L.kind || 'pen') !== tool) continue;
+      if (!handy(L)) continue;
       L.pts.forEach((p, i) => { const s = nodeScreen(L, p); const d = Math.hypot(s[0] - x, s[1] - y); if (s[2] && d < bd) { bd = d; best = { line: L, i }; } });
       const z = L.kind === 'zone', n = L.shape === 'circle' ? 0 : z ? L.pts.length : L.pts.length - 1;
       for (let i = 0; i < n; i++) {   // the middles of its stretches, to bend them (a zone's, to add a corner)
@@ -551,6 +671,8 @@
         const q = sh.pts.map((p) => app.P()(p[0], p[1], z));
         if (q.every((p) => p[2]) && (inPoly(q) || near(q, true) < 9)) return L;
       } else if (L.kind === 'zone') {
+        const tab = tabs.get(L);
+        if (tab && x > tab[0] && x < tab[2] && y > tab[1] && y < tab[3]) return L;   // (by its name)
         const q = outline(L).map((p) => screenOf(p[0], p[1]));
         if (!zone && q.every((p) => p[2]) && ((!edges && inPoly(q)) || near(q, true) < 7)) zone = L;   // (under any arrow or line in it)
       } else {
@@ -590,6 +712,7 @@
     const c = app.map.getCanvasContainer();
     c.addEventListener('mousedown', (e) => {
       boxed = false;
+      if (e.button === 0 && rec && !e.shiftKey && !drawing && (!tool || tool === 'select')) { const g = grip(e); if (g) { hold(g, e); return; } }
       // a zone: off its corners, a drag draws a new one
       if (tool === 'zone' && e.button === 0 && rec) {
         const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -613,11 +736,17 @@
       if ((tool !== 'pen' && tool !== 'axis' && tool !== 'zone') || e.button !== 0 || drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (!hit) return;
-      if (hit.insert) { hit.line.pts.splice(hit.i, 0, hit.insert.slice()); widths(hit.line, hit.i, 0, true); }
-      picks = []; touched = hit.line; nodePick = hit.i; mark();
-      edit = { line: hit.line, i: hit.i, moved: false, z: hit.line.kind === 'axis' ? axisZ(hit.line) : null };   // an arrow holds its height while it's dragged
-      e.preventDefault(); e.stopPropagation();
+      hold(hit, e);
     }, true);
+    // a drag of a drawing's point, or of all of it
+    function hold(hit, e) {
+      const L = hit.line, z = L.kind === 'axis' ? axisZ(L) : null, r = app.map.getCanvas().getBoundingClientRect();   // an arrow holds its height while it's dragged
+      if (hit.insert) { L.pts.splice(hit.i, 0, hit.insert.slice()); widths(L, hit.i, 0, true); }
+      take(L, hit.all ? -1 : hit.i);
+      edit = { line: L, i: hit.i, moved: false, added: !!hit.insert, z, x: e.clientX, y: e.clientY };
+      if (hit.all) { edit.base = L.pts.map((p) => p.slice()); edit.from = z !== null ? atHeight(e.clientX - r.left, e.clientY - r.top, z) : ground(e); }
+      e.preventDefault(); e.stopPropagation();
+    }
     addEventListener('mousemove', (e) => {
       if (!rec) return;
       if (zoneDrag) { const r = app.map.getCanvas().getBoundingClientRect(); zoneDrag.x1 = e.clientX - r.left; zoneDrag.y1 = e.clientY - r.top; }
@@ -627,11 +756,12 @@
         showBox(r);
       }
       pointer = ground(e);
-      if (edit) {
+      if (edit && (edit.moved || Math.hypot(e.clientX - edit.x, e.clientY - edit.y) > 3)) {   // (a shaky click isn't a drag)
         const r = app.map.getCanvas().getBoundingClientRect();
         const to = edit.z !== null ? atHeight(e.clientX - r.left, e.clientY - r.top, edit.z) : pointer;
         if (to) {
-          const L = edit.line;
+          const L = edit.line, b = edit.from;
+          if (edit.base) { if (b) { L.pts = edit.base.map((p) => [p[0] + to[0] - b[0], p[1] + to[1] - b[1]]); edit.moved = true; } return; }
           if (L.shape === 'circle' && edit.i === 0) { const c = L.pts[0]; L.pts[1] = [L.pts[1][0] + to[0] - c[0], L.pts[1][1] + to[1] - c[1]]; }
           L.pts[edit.i] = to; edit.moved = true;
         }
@@ -648,27 +778,33 @@
       setPicks(e.shiftKey ? [...new Set(had.concat(drawingsIn(...at)))] : []);
       if (picks.length) {
         const s = app.state, n = s.selected ? 1 : (s.group || []).length, d = picks.length;
-        app.say((n ? n + (n > 1 ? ' UNITS' : ' UNIT') + ' AND ' : '') + d + (d > 1 ? ' DRAWINGS' : ' DRAWING') + ' PICKED · DELETE REMOVES ' + (n && !Plan.active() ? 'THE DRAWINGS' : n + d > 1 ? 'THEM' : 'IT') + ' · ESC LETS GO');
+        app.say((n ? n + (n > 1 ? ' UNITS' : ' UNIT') + ' AND ' : '') + d + (d > 1 ? ' DRAWINGS' : ' DRAWING') + ' PICKED · DELETE REMOVES ' + (n && !Plan.active() ? 'THE DRAWINGS' : n + d > 1 ? 'THEM' : 'IT') + ' · CLICK ELSEWHERE TO LET GO');
       }
     });
     // the box as dragged, its corners on the ground: square to the screen, as it was drawn
     addEventListener('mouseup', () => {
       if (!zoneDrag) return;
-      const b = zoneDrag; zoneDrag = null; lastEdit = { justDragged: true };   // the click that follows isn't a pick
+      const b = zoneDrag; zoneDrag = null; boxed = true;   // the click that follows isn't a pick
       const circle = zoneShape === 'circle';
-      if (circle ? Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 8 : Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8) { lastEdit = null; return; }
+      if (circle ? Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 8 : Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8) { boxed = false; return; }
       const pts = (circle ? [[b.x0, b.y0], [b.x1, b.y1]] : [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]).map(([x, y]) => app.unproject(x, y));
       if (pts.some((p) => !p)) return;
       const Z = stamp({ pts: pts.map((p) => [p.lng, p.lat]), kind: 'zone' });
       if (circle) Z.shape = 'circle';
       if (axisColour !== 'ink') Z.color = axisColour;
-      lines.push(Z); touched = Z; save(); mark();
+      finish(Z);
     });
-    addEventListener('mouseup', () => { if (edit) { save(); edit.justDragged = edit.moved; lastEdit = edit; edit = null; } });
+    addEventListener('mouseup', () => {
+      if (!edit) return;
+      const ed = edit; edit = null;
+      if (ed.moved || ed.added) save();
+      if (DRAWS.includes(tool)) { ed.justDragged = ed.moved; lastEdit = ed; } else boxed = true;   // (the click that follows is part of it)
+      mark();
+    });
     c.addEventListener('dblclick', (e) => {
-      if (tool !== 'pen' && tool !== 'axis' && tool !== 'zone') return;
+      if (!DRAWS.includes(tool) && !grip(e)) return;
       e.preventDefault(); e.stopPropagation();
-      if (tool === 'zone') {
+      if (tool === 'zone' || (!tool || tool === 'select') && lone().kind === 'zone') {
         const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
         if (hit && !hit.insert && hit.line.shape !== 'circle') {   // a corner off; under three, the zone goes
           hit.line.pts.splice(hit.i, 1);
@@ -677,13 +813,10 @@
         }
         const at = ground(e), Z = at && zoneAt(at);
         if (!Z) return;
-        const v = prompt('Name this zone (leave it empty for none)', Z.name || ''); if (window.Sign) Sign.heard(v);
-        if (v === null) return;
-        if (v.trim()) Z.name = v.trim().slice(0, 40); else delete Z.name;
-        touched = Z; save(); mark();
+        rename(Z);
         return;
       }
-      if (drawing && tool === 'pen') { stop(); tool = 'pen'; mark(); return; }
+      if (drawing && tool === 'pen') { finishPen(); return; }
       if (drawing) return;
       const r = app.map.getCanvas().getBoundingClientRect(), hit = nearNode(e.clientX - r.left, e.clientY - r.top);
       if (hit && !hit.insert) {
@@ -735,11 +868,11 @@
       const r = app.map.getCanvas().getBoundingClientRect();
       if (!drawing && nearNode(e.clientX - r.left, e.clientY - r.top)) return true;
       if (!drawing) { drawing = { pts: [at], kind: 'axis' }; touched = null; hint(); return true; }
-      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); drawing.color = axisColour; lines.push(stamp(drawing)); save(); }
+      if (metres(drawing.pts[0], at) > 50) { drawing.pts.push(at); if (axisColour !== 'ink') drawing.color = axisColour; finish(stamp(drawing)); return true; }
       drawing = null; hint();
       return true;
     }
-    if (tool === 'zone') { lastEdit = null; return true; }   // its drags draw; a click picks nothing
+    if (tool === 'zone') { if (!lastEdit) pickAt(e); lastEdit = null; return true; }   // its drags draw; a click picks a zone, or lets go of it
     if (tool === 'pen') {
       if (lastEdit && lastEdit.justDragged) { lastEdit = null; return true; }
       lastEdit = null;
@@ -801,6 +934,7 @@
     drawLines(env);
     drawAxes(env);
     drawPicked(env);
+    placeBar();
     drawWing(env);
     drawMeasure(env);
     updateBrief(false);
@@ -809,21 +943,31 @@
   // a path along the ground, following its rise and fall
   // cut: leave out what's off the screen (for a plain line only: a dash would start again
   // where it comes back, and a filled shape needs all its corners)
-  function groundPath(env, pts, step, cut) {
-    const { ctx, P } = env, W = innerWidth + 8, H = innerHeight + 8;
-    let first = true, last = null;
+  function groundPath(env, pts, step, cut) { alongGround(env, laid(env, pts, step), cut); }
+  // Its points, as [across, down, height] one after another (see Wire.across): the same
+  // from one frame to the next, wherever it's seen from
+  function laid(env, pts, step) {
+    const out = [];
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[i + 1];
       const n = b ? Math.max(1, Math.ceil(metres(a, b) / (step || 400))) : 1;
       for (let s = 0; s < n; s++) {
         const lon = b ? a[0] + (b[0] - a[0]) * s / n : a[0], lat = b ? a[1] + (b[1] - a[1]) * s / n : a[1];
-        const p = P(lon, lat, gz(env, lon, lat));
-        if (!p[2]) { first = true; last = null; continue; }
-        if (cut && last && ((p[0] < -8 && last[0] < -8) || (p[1] < -8 && last[1] < -8) || (p[0] > W && last[0] > W) || (p[1] > H && last[1] > H))) { first = true; last = p; continue; }
-        if (first && cut && last) { ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); }   // (from the point before, so the line runs in from the edge)
-        else if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
-        first = false; last = p;
+        out.push(Wire.across(lon), Wire.down(lat), env.raised ? env.gh(lon, lat) : 0);
       }
+    }
+    return out;
+  }
+  function alongGround(env, at, cut) {
+    const { ctx, P, E } = env, W = innerWidth + 8, H = innerHeight + 8;
+    let first = true, last = null;
+    for (let i = 0; i < at.length; i += 3) {
+      const p = P.at(at[i], at[i + 1], at[i + 2] * E);
+      if (!p[2]) { first = true; last = null; continue; }
+      if (cut && last && ((p[0] < -8 && last[0] < -8) || (p[1] < -8 && last[1] < -8) || (p[0] > W && last[0] > W) || (p[1] > H && last[1] > H))) { first = true; last = p; continue; }
+      if (first && cut && last) { ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); }   // (from the point before, so the line runs in from the edge)
+      else if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+      first = false; last = p;
     }
   }
   function ringPts(lon, lat, r, n) {
@@ -831,9 +975,17 @@
     for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; out.push([lon + Math.sin(a) * r / DEG, lat + Math.cos(a) * r / DEG]); }
     return out;
   }
+  const rings = new Map();
+  let ringsOn;   // the ground they were laid on
   function ring(env, lon, lat, r, cut) {
+    // Most are round something that stays put (a base, a radar), so they're kept: laying
+    // them out was over half of all that a frame of a big recording had to put on the screen
+    if (ringsOn !== env.ground || rings.size > 300) { rings.clear(); ringsOn = env.ground; }
+    const key = lon + ',' + lat + ',' + r + (env.raised ? '' : ',flat');
+    let at = rings.get(key);
+    if (!at) rings.set(key, at = laid(env, ringPts(lon, lat, r, 96), Math.max(200, r / 20)));
     env.ctx.beginPath();
-    groundPath(env, ringPts(lon, lat, r, 96), Math.max(200, r / 20), cut);
+    alongGround(env, at, cut);
   }
   function label(env, text, x, y, col, align) {
     const { ctx } = env;
@@ -1097,6 +1249,7 @@
   }
   // Zones: an area washed in its colour, edged, and named at its top, as a briefing marks
   // airspace or a target area. While the tool's in use, its corners and the middles of its sides
+  const tabs = new WeakMap();   // where each zone's name is on the screen
   function drawZones(env) {
     const { ctx, P } = env, shown = lines.filter((L) => L.kind === 'zone' && seen(L));
     const circle = zoneShape === 'circle', zd = zoneDrag;
@@ -1114,12 +1267,14 @@
       // its name: inside, centred just under its top, where the zone is wide enough there
       // on screen; else just above it, so a small zone isn't covered by its own name
       const ss = ol.map((p) => P(p[0], p[1], gz(env, p[0], p[1])));
+      tabs.delete(L);
       if (L.name && ss.every((q) => q[2])) {
         const text = L.name.toUpperCase();
         ctx.font = env.type || env.look.label;
         const w = ctx.measureText(text).width, top = Math.min(...ss.map((q) => q[1])), bottom = Math.max(...ss.map((q) => q[1]));
         // a tab in the zone's colour, hung from its top edge, so the name reads over the map's own
         const H = 17 * (env.big || 1), tab = (x, y0) => {
+          tabs.set(L, [x - w / 2 - 6, y0, x + w / 2 + 6, y0 + H]);
           ctx.globalAlpha = 0.9; ctx.fillStyle = col; ctx.fillRect(x - w / 2 - 6, y0, w + 12, H);
           ctx.globalAlpha = 1; ctx.fillStyle = (env.look.ui && env.look.ui.bg) || '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(text, x, y0 + H / 2 + 1); ctx.textBaseline = 'alphabetic';
@@ -1131,7 +1286,7 @@
           tab(x, top - H);
         }
       }
-      if (tool === 'zone' && !L.live) {
+      if (!L.live && handy(L)) {
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], gz(env, p[0], p[1]));
           if (s[2]) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.rect(s[0] - 3.5, s[1] - 3.5, 7, 7); ctx.fill(); }
@@ -1145,20 +1300,20 @@
     ctx.restore();
   }
   function drawLines(env) {
-    const { ctx, P } = env, col = inkOf(env);
+    const { ctx, P } = env;
     ctx.save();
     const shown = lines.filter(seen);
     const all = drawing && tool === 'pen' ? shown.concat([{ pts: drawing.pts.concat(pointer ? [pointer] : []), live: true }]) : shown;
     for (const L of all) {
       if (L.pts.length < 2 || L.kind) continue;
-      const c = curve(L.pts), part = Opening.reveal(ctx, L, () => c.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))));
+      const col = colourFor(env, L.live ? axisColour : L.color), c = curve(L.pts), part = Opening.reveal(ctx, L, () => c.map((p) => P(p[0], p[1], gz(env, p[0], p[1]))));
       ctx.beginPath(); groundPath(env, c, 150);
       ctx.strokeStyle = casingOf(env); ctx.globalAlpha = 1; ctx.lineWidth = 4.5; ctx.stroke();   // a casing, against what's under it
       ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = 2.2; ctx.stroke();
       // its length, at its end, and each stretch's while it's being worked on
       const end = L.pts[L.pts.length - 1], pe = P(end[0], end[1], gz(env, end[0], end[1]));
       if (pe[2]) label(env, fmtLen(lengthOf(c)), pe[0] + 8, pe[1] - 8, col, 'left');
-      if (tool === 'pen') {
+      if (L.live || handy(L)) {
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], gz(env, p[0], p[1]));
           if (!s[2]) return;
@@ -1319,12 +1474,13 @@
     return [lon, lat];
   }
   // the picker's swatches in this look's colours (kept up as the look changes)
+  const SIDE = { violet: 'BDF', orange: 'PALA' };
   function swatches(env) {
-    const pick = $('axispick');
-    if (!pick || pick.hidden) return;
+    const at = [$('axispick'), $('drawbar')].filter((x) => x && !x.hidden);
+    if (!at.length) return;
     const named = { blue: 'Friendly (yours)', red: 'Hostile (theirs)' };
-    for (const b of pick.querySelectorAll('button[data-c]')) {
-      if (b.dataset.c !== 'ink') { const d = dispOf(b.dataset.c); b.title = named[d] ? named[d] + ': the ' + b.dataset.c + ' side' : b.dataset.c[0].toUpperCase() + b.dataset.c.slice(1) + ' side'; }
+    for (const b of at.flatMap((x) => [...x.querySelectorAll('button[data-c]')])) {
+      if (b.dataset.c !== 'ink') { const d = dispOf(b.dataset.c); b.title = named[d] ? named[d] + ': ' + SIDE[b.dataset.c] : SIDE[b.dataset.c] + '\'s colour'; }
       const c = colourFor(env, b.dataset.c); if (b.firstChild.dataset.c !== c) { b.firstChild.style.background = c; b.firstChild.dataset.c = c; } }
   }
   function drawAxes(env) {
@@ -1357,8 +1513,8 @@
       ctx.lineJoin = 'round'; ctx.strokeStyle = casing; ctx.lineWidth = 4.5; ctx.stroke();
       ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.globalAlpha = L.live ? 0.7 : 1; ctx.stroke();
       // which way it comes in: the head's bearing, by the tail
-      label(env, 'AXIS ' + fmtBrg(bearingOf(shape.neck, L.pts[L.pts.length - 1])), tail[0], tail[1] + 18, col);
-      if (tool === 'axis' && !L.live) {   // its points, and the middles to bend it by
+      label(env, (L.name ? L.name.toUpperCase() + ' · ' : '') + 'AXIS ' + fmtBrg(bearingOf(shape.neck, L.pts[L.pts.length - 1])), tail[0], tail[1] + 18, col);
+      if (!L.live && handy(L)) {   // its points, and the middles to bend it by
         L.pts.forEach((p, i) => {
           const s = P(p[0], p[1], z);
           ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill();
@@ -1373,5 +1529,5 @@
   }
 
   window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
-    picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyBits, markOf, objectives: () => objectives, mission: () => mission };
+    recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();

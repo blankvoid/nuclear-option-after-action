@@ -21,7 +21,7 @@
 
   const MAX = 4096;                 // the layers' longest side, in pixels
   const DEG = 111319.49;            // metres to a degree, the game's own figure, the same both ways
-  const VERSION = 13;                // bump to rebuild everyone's cache when the recipe changes: what a mission gives, too
+  const VERSION = 14;                // bump to rebuild everyone's cache when the recipe changes: what a mission gives, too
 
   // ---------- the browser's own storage ----------
   function idb() {
@@ -413,7 +413,8 @@
   // A mission is a chain: an objective met (or a timer run out) starts others, and brings
   // units on or takes them off. This plays the chain through as its side would have it,
   // each aim met in turn and none of the enemy's, and gives what's new at each stage:
-  // [{ title, aims: ids under way, on: units that arrive, off: units gone, maybe, holds }].
+  // [{ title, aims: ids under way, on: units that arrive, off: units gone, dead: those of them
+  // your side was sent to destroy (the rest the mission just takes away), maybe, holds }].
   // holds: the bases not as they began, by id ({ faction, off, capturable }: what's changed),
   // as the mission hands them over or its side takes them. seen: the other side's units it
   // reveals; sky: the time and weather, once they're not as it began (as m.env has them).
@@ -442,7 +443,7 @@
     const late = (o) => o.Type === 'WaitSeconds' && [...run.keys()].some((k) => { const a = objs.get(k); return ours(a) && ready(a) && does(a).some((x) => x.type === 'StopOrCompleteObjective' && !x.complete && x.who.includes(o.UniqueName)); });
     // its targets are there to be met, and aren't our own (losing those isn't the aim)
     const ready = (o) => { const t = arr(o.targetUnits).filter((n) => units.has(n)); return !t.some((n) => away.has(n)) && !(side && t.length && t.every((n) => units.get(n).faction === side)); };
-    let clock = 0, fresh = { aims: [], on: [], off: [], by: '' };
+    let clock = 0, fresh = { aims: [], on: [], off: [], dead: [], by: '' };
     // a base handed over, opened or closed; what's not said, or is as it was, isn't a change
     const holds = {};
     let handed = [];   // bases with a new owner since the last phase
@@ -516,14 +517,14 @@
       const news = fresh.on.length || handed.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
       if (out.length && fresh.aims.length && !news) out[out.length - 1].aims.push(...fresh.aims.map((o) => o.UniqueName).filter((n) => !out[out.length - 1].aims.includes(n)));
       for (const o of fresh.aims) told.add(name(o).toLowerCase());
-      if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], by: '' }, aims: [], seen: [], sky: null });
+      if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], dead: [], by: '' }, aims: [], seen: [], sky: null });
       else if (!news) { fresh.aims = []; if (!cut) put(out[out.length - 1]); return; }   // (units gone wait for the next)
       const p = out[out.length - 1], f = p.fresh;
-      f.aims.push(...fresh.aims); f.on.push(...fresh.on); f.off.push(...fresh.off); f.by = f.by || fresh.by;
+      f.aims.push(...fresh.aims); f.on.push(...fresh.on); f.off.push(...fresh.off); f.dead.push(...fresh.dead); f.by = f.by || fresh.by;
       f.handed = (f.handed || []).concat(handed); handed = [];
       p.holds = JSON.parse(JSON.stringify(holds)); put(p);
       p.aims = [...run.keys()].filter((id) => !QUIET.has(objs.get(id).Type));
-      fresh = { aims: [], on: [], off: [], by: '' }; last = clock; cut = false;
+      fresh = { aims: [], on: [], off: [], dead: [], by: '' }; last = clock; cut = false;
     };
     for (const o of objs.values()) if (o.UniqueName === 'Mission Start') begin(o.UniqueName);
     note();
@@ -542,7 +543,7 @@
       } else {
         clock = met = Math.max(clock, at); cut = true;
         // what it was to destroy is gone (where it's all of them, and the plan is for one side)
-        if (side && ours(aim) && aim.Type === 'DestroyUnits') { const t = arr(aim.targetUnits); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') fresh.off.push(...t.filter((n) => units.has(n) && units.get(n).faction !== side)); }
+        if (side && ours(aim) && aim.Type === 'DestroyUnits') { const t = arr(aim.targetUnits); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') { const hit = t.filter((n) => units.has(n) && units.get(n).faction !== side); fresh.off.push(...hit); fresh.dead.push(...hit); } }
         // ...or to take is ours, likewise
         if (side && ours(aim) && aim.Type === 'CaptureAirbase') { const t = arr(aim.targetAirbases); if (t.length === 1 || aim.completeOrder !== 'CompleteAny') for (const n of t) hand(n, { faction: side }); }
         const last = ends(aim);
@@ -551,9 +552,9 @@
       }
       note();
     }
-    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off, holds: p.holds, seen: p.seen, sky: p.sky }));
+    const phs = out.map((p, i) => ({ title: titleOf(p.fresh) || (i ? '' : 'Start'), aims: p.aims, on: p.fresh.on, off: p.fresh.off, dead: p.fresh.dead, holds: p.holds, seen: p.seen, sky: p.sky }));
     const missed = [...objs.values()].filter((o) => ours(o) && !begun.has(o.UniqueName)).map((o) => o.UniqueName);
-    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], maybe: true, holds: phs.length ? phs[phs.length - 1].holds : {}, seen: [], sky: phs.length ? phs[phs.length - 1].sky : null });
+    if (away.size) phs.push({ title: 'May also arrive', aims: (phs.length ? phs[phs.length - 1].aims : []).concat(missed), on: [...away], off: [], dead: [], maybe: true, holds: phs.length ? phs[phs.length - 1].holds : {}, seen: [], sky: phs.length ? phs[phs.length - 1].sky : null });
     return phs;
   }
 

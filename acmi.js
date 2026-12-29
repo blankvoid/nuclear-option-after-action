@@ -68,14 +68,14 @@
     const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
     if (isZip) bytes = await unzipFirst(bytes);
     const p = parser();
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) { p.feed(decodeText(bytes)); return p.finish(); }
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) { p.feed(decodeText(bytes)); return p.finish(true); }
     const dec = new TextDecoder('utf-8');
     for (let i = 0; i < bytes.length; i += PIECE) {
       p.feed(dec.decode(bytes.subarray(i, i + PIECE), { stream: true }));
       if (onProgress) { onProgress(Math.min(1, (i + PIECE) / bytes.length)); await yieldNow(); }
     }
     p.feed(dec.decode());
-    return p.finish();
+    return p.finish(true);
   }
   // Straight from the network, never holding the whole file: for a plain-text
   // recording (a zip has to arrive whole to be opened, so it goes to load()).
@@ -103,7 +103,7 @@
       chunk = r.done ? null : r.value;
     }
     p.feed(dec.decode());
-    return p.finish();
+    return p.finish(true);
   }
 
   // ---------- classification ----------
@@ -144,6 +144,7 @@
   // ---------- the parser ----------
   function parse(text) { const p = parser(); p.feed(text); return p.finish(); }
 
+  const TENS = Array.from({ length: 16 }, (_, n) => 10 ** n);
   // feed(text) as many times as it comes, then finish() for the recording
   function parser() {
     // A string cut from the text is kept by the engine as a view into the piece of
@@ -173,22 +174,43 @@
           // everything worked out later, here from the start, so all objects keep one
           // shape and the draw loop's reads of them stay quick
           name: '', side: '', turns: null, disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
-          shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _sx: 0, _sy: 0,
+          shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _spotAt: 0, _spot: null, _at: null,
         };
         objects.set(id, o);
       }
       return o;
     }
 
-    function applyT(o, value) {
-      const f = value.split('|');
-      const c = o.cur;
-      let map;
-      if (f.length === 3) map = [0, 1, 2];
-      else if (f.length === 5) map = [0, 1, 2, 6, 7];
-      else if (f.length === 6) map = [0, 1, 2, 3, 4, 5];
-      else map = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-      for (let i = 0; i < f.length && i < map.length; i++) if (f[i] !== '') c[map[i]] = +f[i];
+    // The numbers of a T, read where they stand in the line from i to end. Most of a
+    // recording is these, and cutting out a string for each took over half the time to open it.
+    // Fifteen digits or fewer, over a power of ten, come out exactly as + would have them;
+    // anything longer or odder is left to +
+    const got = new Float64Array(9), has = new Uint8Array(9);
+    const THREE = [0, 1, 2], FIVE = [0, 1, 2, 6, 7], ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    function applyT(o, line, i, end) {
+      let n = 0;
+      for (;;) {   // a field at a time, the last one ending the lot
+        const from = i;
+        let v = 0, digits = 0, point = -1, plain = true, ch = 0;
+        if (i < end && line.charCodeAt(i) === 45) i++;
+        for (; i < end && (ch = line.charCodeAt(i)) !== 124; i++) {
+          if (ch >= 48 && ch <= 57) { v = v * 10 + ch - 48; digits++; }
+          else if (ch === 46 && point < 0) point = digits;
+          else plain = false;
+        }
+        if (n < 9) {
+          has[n] = i > from ? 1 : 0;
+          if (i > from) {
+            if (!plain || !digits || digits > 15) got[n] = +line.slice(from, i);
+            else { if (point >= 0) v /= TENS[digits - point]; got[n] = line.charCodeAt(from) === 45 ? -v : v; }
+          }
+        }
+        n++;
+        if (i >= end) break;
+        i++;
+      }
+      const c = o.cur, map = n === 3 ? THREE : n === 5 ? FIVE : ALL;
+      for (let k = 0; k < n && k < map.length; k++) if (has[k]) c[map[k]] = got[k];
       let lon, lat;
       if (!isNaN(c[0]) && !isNaN(c[1])) { lon = refLon + c[0]; lat = refLat + c[1]; }
       else if (!isNaN(c[6]) && !isNaN(c[7])) {
@@ -196,10 +218,10 @@
         lon = refLon + c[6] / M_PER_DEG_LON; lat = refLat + c[7] / M_PER_DEG_LAT; o.flat = true;
       } else return;
       const hdg = !isNaN(c[8]) ? c[8] : c[5];
-      const n = o.st.length;
+      const last = o.st.length - 1;
       const roll = isNaN(c[3]) ? 0 : c[3];   // degrees, right wing down positive
       const pitch = isNaN(c[4]) ? 0 : c[4];   // nose up positive
-      if (n && o.st[n - 1] === t) { o.slon[n - 1] = lon; o.slat[n - 1] = lat; o.salt[n - 1] = c[2]; o.shdg[n - 1] = hdg; o.sroll[n - 1] = roll; o.spitch[n - 1] = pitch; return; }
+      if (last >= 0 && o.st[last] === t) { o.slon[last] = lon; o.slat[last] = lat; o.salt[last] = c[2]; o.shdg[last] = hdg; o.sroll[last] = roll; o.spitch[last] = pitch; return; }
       o.st.push(t); o.slon.push(lon); o.slat.push(lat); o.salt.push(isNaN(c[2]) ? 0 : c[2]); o.shdg.push(hdg); o.sroll.push(roll); o.spitch.push(pitch);
       if (t < tMin) tMin = t;
     }
@@ -229,6 +251,23 @@
       }
       if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); return; }
       if (line.startsWith('FileVersion=')) { meta.fileVersion = line.slice(12); return; }
+      const plain = line.indexOf('\\') < 0, comma = plain ? line.indexOf(',') : -1;
+      if (comma > 0 && !(comma === 1 && c0 === '0')) {   // a unit's line, with nothing escaped: read as it stands
+        const o = obj(own(line.slice(0, comma)));
+        let sided = false;
+        for (let i = comma + 1; i <= line.length;) {
+          let end = line.indexOf(',', i);
+          if (end < 0) end = line.length;
+          if (line.charCodeAt(i) === 84 && line.charCodeAt(i + 1) === 61 && end > i + 1) applyT(o, line, i + 2, end);
+          else {
+            const eq = line.indexOf('=', i);
+            if (eq >= 0 && eq < end && prop(o, own(line.slice(i, eq)), own(line.slice(eq + 1, end)))) sided = true;
+          }
+          i = end + 1;
+        }
+        if (sided) sideNow(o);
+        return;
+      }
       const fields = splitFields(line);
       const id = own(fields[0]);
       if (id === '0') {
@@ -256,26 +295,29 @@
         const eq = fv.indexOf('=');
         if (eq < 0) continue;
         const k = fv.slice(0, eq);
-        if (k === 'T') applyT(o, fv.slice(eq + 1));
-        else {
-          o.props[own(k)] = own(fv.slice(eq + 1));
-          if (SERIES.has(k)) {   // values that change in flight: keep their history
-            const s = o.series[k] || (o.series[k] = { t: [], v: [] });
-            // as numbers where they are (all but a locked target's id): a long game has millions
-            const raw = o.props[k], num = k === 'LockedTarget' || raw === '' ? raw : +raw;
-            s.t.push(t); s.v.push(Number.isNaN(num) ? raw : num);
-          }
-          if (k.charCodeAt(0) === 76 && k.startsWith('LockedTarget') && k !== 'LockedTargetMode') lockOn(o, +k.slice(12) || 0, o.props[k]);
-          if (k === 'Type') o.kind = kindOf(o.props.Type);
-          if (k === 'Color' || k === 'Coalition') sided = true;
-        }
+        if (k === 'T') applyT(o, fv, eq + 1, fv.length);
+        else if (prop(o, own(k), own(fv.slice(eq + 1)))) sided = true;
       }
-      // An airbase that's taken, or anything else that changes hands: [[when, side], ...]
-      if (sided) {
-        const s = sideOf(o.props);
-        if (o.side && s !== o.side) (o.turns || (o.turns = [[-Infinity, o.side]])).push([t, s]);
-        o.side = s;
+      if (sided) sideNow(o);
+    }
+    // Anything but where it is. Says whether it's to do with whose side it's on
+    function prop(o, k, raw) {
+      o.props[k] = raw;
+      if (SERIES.has(k)) {   // values that change in flight: keep their history
+        const s = o.series[k] || (o.series[k] = { t: [], v: [] });
+        // as numbers where they are (all but a locked target's id): a long game has millions
+        const num = k === 'LockedTarget' || raw === '' ? raw : +raw;
+        s.t.push(t); s.v.push(Number.isNaN(num) ? raw : num);
       }
+      if (k.charCodeAt(0) === 76 && k.startsWith('LockedTarget') && k !== 'LockedTargetMode') lockOn(o, +k.slice(12) || 0, raw);
+      if (k === 'Type') o.kind = kindOf(raw);
+      return k === 'Color' || k === 'Coalition';
+    }
+    // An airbase that's taken, or anything else that changes hands: [[when, side], ...]
+    function sideNow(o) {
+      const s = sideOf(o.props);
+      if (o.side && s !== o.side) (o.turns || (o.turns = [[-Infinity, o.side]])).push([t, s]);
+      o.side = s;
     }
     // Everything something is locked on to: LockedTarget, LockedTarget1 and so on. The game
     // writes the whole list again when any of it changes, and never says one was dropped:
@@ -285,11 +327,10 @@
       if (last < 0 || l.t[last] !== t || n === 0) { l.t.push(t); l.v.push(n && last >= 0 ? l.v[last].slice(0, n) : []); }
       l.v[l.v.length - 1][n] = id;
     }
-    function finish() {
+    // file: whether it came from one, rather than being made here (a plan may have nothing on it yet)
+    function finish(file) {
       if (rest) { take(rest); rest = ''; }
       if (carry !== null) { lineOf(carry); carry = null; }
-    if (!sawHeader && !objects.size) throw new Error('This does not look like a Tacview recording');
-
     // Destroyed events mark their target
     // Nuclear Option sometimes says so in a message instead: Event=Message|id|Has been destroyed.
     const killMessage = (e) => e.type === 'Message' && /destroyed/i.test(e.text);
@@ -320,6 +361,9 @@
       o.cur = null;   // not delete: that would turn every object into a slow dictionary one
       list.push(o);
     }
+    // Any line of any file reads as an object with no place, so it's places that tell: a
+    // photo has none, and nor has a recording that stopped before anything was in it
+    if (file && !list.length) throw new Error(sawHeader ? 'there is nothing in this recording' : 'this does not look like a Tacview recording');
 
     if (!isFinite(tMin)) tMin = 0;
 

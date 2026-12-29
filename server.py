@@ -229,7 +229,10 @@ def find_missions():
                 if ok is None:
                     try:
                         with open(full, 'rb') as fh:
-                            ok = b'"JsonVersion"' in fh.read()
+                            text = fh.read()
+                        # what the list says of it: the map it's on ('' for the default one)
+                        on = re.search(rb'"MapKey"\s*:\s*\{[^{}]*?"Path"\s*:\s*"([^"]*)"', text)
+                        ok = {'map': on.group(1).decode('utf-8', 'replace') if on else ''} if b'"JsonVersion"' in text else False
                     except OSError:
                         ok = False
                     _mission_cache[key] = ok
@@ -237,7 +240,7 @@ def find_missions():
                     name = os.path.splitext(f)[0]
                     if name.lower() in ('mission', 'missions'):
                         name = os.path.basename(d)   # a folder per mission: the folder names it
-                    found.append({'name': name, 'kind': kind, 'path': full, 'modified': st.st_mtime})
+                    found.append({'name': name, 'kind': kind, 'path': full, 'modified': st.st_mtime, 'map': ok['map']})
     found.sort(key=lambda m: m['name'].lower())
     for m in found:
         m['id'] = key_of(m['path'])
@@ -485,7 +488,7 @@ def make_handler(folders, game=None):
             if url.path == '/api/plans':   # the plans kept in the project's plans/ folder
                 return self._json(200, {'plans': project_plans(), 'demos': project_plans(os.path.join(PLANS, 'demos'))})
             if url.path == '/api/missions':   # custom missions: the editor's and the Workshop's
-                return self._json(200, {'missions': [{k: m[k] for k in ('id', 'name', 'kind', 'modified')} for m in find_missions()]})
+                return self._json(200, {'missions': [{k: m[k] for k in ('id', 'name', 'kind', 'modified', 'map')} for m in find_missions()]})
             if url.path == '/api/mission':
                 q = urllib.parse.parse_qs(url.query)
                 i = (q.get('id') or [''])[0]

@@ -4,7 +4,7 @@
  * A link can come from anyone, so nothing in one is taken as it is: read() builds the plan
  * afresh from what a plan can have, each part checked, and the rest is dropped.
  *
- * window.PlanLink = { can, pack(plan) -> Promise<link>, has(hash), read(hash) -> Promise<plan>, clean }
+ * window.PlanLink = { can, pack(plan) -> Promise<link>, has(hash), read(hash) -> Promise<plan>, clean, brief }
  */
 (function () {
   'use strict';
@@ -83,7 +83,7 @@
       num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
     }
     // (since 28 December 2026: who has the bases at each step, where a mission hands any over)
-    const later = p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
+    const dead = p.tokens.some((t) => t.dead), extra = dead || !!p.brief || p.steps.some((s) => s.notes), later = extra || p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
     if (later || p.steps.some((s) => s.holds)) for (const s of p.steps) {
       const held = Object.entries(s.holds || {}); num(s.holds ? held.length + 1 : 0);
       for (const [b, h] of held) { word(b); num(h.faction === undefined ? 0 : 1); if (h.faction !== undefined) word(h.faction); for (const k of ['off', 'capturable']) num(h[k] === undefined ? 0 : h[k] ? 2 : 1); }
@@ -93,6 +93,13 @@
       for (const s of p.steps) { num(s.sky ? 1 : 0); if (s.sky) for (const k of SKY) { num(s.sky[k] === undefined ? 0 : 1); if (s.sky[k] !== undefined) num(s.sky[k] * 1000); } }
       for (const t of p.tokens) nth(t.seen);
     }
+    // (and after that, 29 December: a step's notes, and a custom mission's briefing)
+    if (extra) {
+      for (const s of p.steps) word((s.notes || '').replace(/\n/g, '\r'));   // (a line ends a word)
+      num(p.brief ? 1 : 0); if (p.brief) word(JSON.stringify(p.brief));
+    }
+    // (and after that: the units destroyed as they go, rather than just gone)
+    if (dead) for (const t of p.tokens) num(t.dead ? 1 : 0);
     return w;
   }
   function unwrite(nums, words) {   // (what comes out still goes through clean)
@@ -131,6 +138,11 @@
       for (const s of p.steps) if (num()) { s.sky = {}; for (const k of SKY) if (num()) s.sky[k] = num() / 1000; }
       for (const t of p.tokens) t.seen = nth();
     }
+    if (r.more()) {
+      for (const s of p.steps) s.notes = word().replace(/\r/g, '\n');
+      if (num()) p.brief = JSON.parse(word());
+    }
+    if (r.more()) for (const t of p.tokens) if (num()) t.dead = true;
     return p;
   }
 
@@ -163,13 +175,29 @@
   const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const SEES = ['Boscali', 'Primeva', 'none'];
+  const NOTES = 600, notes = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').slice(0, NOTES).trim() : '');
+  // A custom mission's briefing, for those without the mission (see game.js's mission()): places to the metre
+  function brief(v) {
+    v = obj(v);
+    const spot = (a) => (Array.isArray(a) && a.length === 2 && a.every((n) => num(n) && Math.abs(n) < 1e7) ? a.map(Math.round) : undefined), size = (r) => (num(r) && r > 0 && r < 1e7 ? Math.round(r) : undefined);
+    const put = (o, q) => { for (const [k, x] of Object.entries(q)) if (x !== undefined && x !== '') o[k] = x; return o; }, env = obj(v.env);
+    const out = {
+      objectives: list(v.objectives, 200).map(obj).filter((o) => text(o.id, 120)).map((o) => put({ id: text(o.id, 120), name: text(o.name, 120), type: typeof o.type === 'number' ? o.type : text(o.type, 40), faction: text(o.faction, 40), spots:
+        list(o.spots, 500).map(obj).map((s) => { const at = spot(s.at); return put({}, at ? { at, unit: s.unit ? '1' : undefined, type: text(s.type, 80), r: size(s.r) } : { base: text(s.base, 120), unit: s.base ? undefined : text(s.unit, 160), r: size(s.r) }); }).filter((s) => s.at || s.base || s.unit) },
+      { hidden: o.hidden === true ? true : undefined, score: num(o.score) ? o.score : undefined })),
+      bases: list(v.bases, 200).map(obj).filter((b) => text(b.id, 120) && spot(b.at)).map((b) => put({ id: text(b.id, 120), name: text(b.name, 120) || text(b.id, 120), faction: text(b.faction, 40), at: spot(b.at), r: size(b.r) || 0, capturable: b.capturable === true }, { off: b.off === true ? true : undefined })),
+      env: Object.fromEntries(SKY.filter((k) => num(env[k])).map((k) => [k, env[k]])),
+    };
+    put(out, { description: typeof v.description === 'string' ? v.description.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').slice(0, 6000) : '', side: one(v.side, ['Boscali', 'Primeva']) });
+    return out.objectives.length || out.description ? out : undefined;
+  }
   function clean(p) {
     p = obj(p);
     if (!/^[\w .-]{1,60}$/.test(p.map || '') || !Array.isArray(p.tokens)) throw new Error('not a plan');
     const put = (o, k, v) => { if (v !== undefined && v !== '') o[k] = v; };
     const steps = list(p.steps, 300).map(obj).filter((s) => id(s.id)).map((s) => {
       const t = { id: s.id, title: text(s.title, 60) }, show = Object.entries(obj(s.show)).filter(([k, v]) => /^[a-z]{1,20}$/i.test(k) && typeof v === 'boolean'), v = obj(s.view);
-      put(t, 'phase', text(s.phase, 40));
+      put(t, 'phase', text(s.phase, 40)); put(t, 'notes', notes(s.notes));
       if (show.length) t.show = Object.fromEntries(show);
       if (Array.isArray(v.c) && v.c.length === 2 && v.c.every(place) && ['z', 'p', 'b', 'w', 'h'].every((k) => num(v[k]))) t.view = { c: v.c, z: v.z, p: v.p, b: v.b, w: v.w, h: v.h };
       if (Array.isArray(s.aims)) t.aims = list(s.aims, 200).map((a) => text(a, 120)).filter(Boolean);
@@ -190,7 +218,7 @@
       const q = { id: id(t.id) && !used.has(t.id) ? t.id : 'u' + n + '-' + steps.length, type: text(t.type, 80), side: one(t.side, ['Violet', 'Orange']) || 'Grey', label: text(t.label, 40), lon: t.lon, lat: t.lat, agl: num(t.agl) ? t.agl : 0, hdg: num(t.hdg) ? t.hdg : 0 };
       used.add(q.id);
       put(q, 'cat', one(t.cat, ['aircraft', 'vehicle', 'ship'])); if (num(t.msl)) q.msl = t.msl;
-      put(q, 'from', step(t.from)); put(q, 'until', step(t.until)); put(q, 'seen', step(t.seen)); put(q, 'see', one(t.see, SEES));
+      put(q, 'from', step(t.from)); put(q, 'until', step(t.until)); if (q.until && t.dead === true) q.dead = true; put(q, 'seen', step(t.seen)); put(q, 'see', one(t.see, SEES));
       const keys = each(t.keys, pose), bend = each(t.bend, (b) => (Array.isArray(b) && b.length === 2 && b.every(num) ? b : undefined)), c = obj(t.pace), pace = {};
       if (Object.keys(keys).length) q.keys = keys;
       if (Object.keys(bend).length) q.bend = bend;
@@ -208,7 +236,8 @@
     const out = { title: text(p.title, 60) || 'Plan', map: p.map, mission: text(p.mission, 120), v: 2, steps, tokens, lines };
     if (id(p.id)) out.id = p.id;
     put(out, 'side', one(p.side, ['Boscali', 'Primeva'])); if (p.still === true) out.still = true;
+    if (p.brief) put(out, 'brief', brief(p.brief));
     return out;
   }
-  window.PlanLink = { can, pack, has, read, clean };
+  window.PlanLink = { can, pack, has, read, clean, brief };
 })();

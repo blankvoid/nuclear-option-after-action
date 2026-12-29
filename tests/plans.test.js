@@ -49,7 +49,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Opening = { on: () => false, start() {}, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
   const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
-  const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
+  const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
     { get: (t, k) => (k in t ? t[k] : () => null) });
   w.Plan.init(app);
   return Object.assign(w, { state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
@@ -183,7 +183,10 @@ const readMission = (M) => {
 test("a mission's phases follow its side's aims, and leave what only the enemy brings to the end", () => {
   const m = readMission(scripted());
   assert.equal(m.side, 'Boscali');
-  assert.deepStrictEqual(m.phases.map((p) => [p.title, p.on, p.off]), [['Destroy Radar', [], []], ['Stop Tanks', ['Tank 1'], ['Radar 1']], ['May also arrive', ['Late'], []]]);
+  assert.deepStrictEqual(m.phases.map((p) => [p.title, p.on, p.off, p.dead]), [['Destroy Radar', [], [], []], ['Stop Tanks', ['Tank 1'], ['Radar 1'], ['Radar 1']], ['May also arrive', ['Late'], [], []]]);
+  // what the mission itself takes away is gone, not destroyed
+  const M = scripted(); M.outcomes.find((x) => x.UniqueName === 'tanks').Type = 'RemoveUnit'; M.outcomes.find((x) => x.UniqueName === 'tanks').UnitsToRemove = ['Tank 1'];
+  assert.ok(readMission(M).phases.every((p) => !p.dead.includes('Tank 1')));
   assert.ok(m.phases[1].aims.includes('Stop Tanks') && !m.phases[1].aims.includes('Destroy Radar'));
   // one both sides can fly has no one order; and one that goes round in circles still ends
   const both = scripted(); both.factions[1].preventJoin = false;
@@ -268,10 +271,10 @@ test("what's kept of a mission doesn't change without a new VERSION", () => {
   const m = readMission(M), keys = (o) => Object.keys(o).sort().join(' ');
   const version = +/const VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'))[1];
   assert.deepStrictEqual([version, keys(m), keys(m.phases[0]), keys(m.phases[2]), keys(m.bases[0]), keys(m.objectives[1])], [
-    13,
+    14,
     'bases custom description env factions map messages mode name objectives phases routes side start',
-    'aims holds off on seen sky title',
-    'aims holds maybe off on seen sky title',
+    'aims dead holds off on seen sky title',
+    'aims dead holds maybe off on seen sky title',
     'at capturable faction id name off r',
     'faction hidden id name spots type',
   ]);
