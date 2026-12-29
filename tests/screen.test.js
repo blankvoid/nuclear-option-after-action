@@ -112,3 +112,30 @@ test('peaks at the edge of having room, or of how many there may be, stay as the
   const got = slide(field, (s, f) => [s[0], s[1] - 200 + 60 * Math.sin(f / 9)], (p) => p[1] >= 0 && p[1] <= 690, 200);
   assert.equal(got.blinks, 0); assert.ok(got.n <= 50);
 });
+
+test("phases' names on the timeline never run over one another, however many there are", () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8'), from = src.indexOf('  function fitPhases()'), code = src.slice(from, src.indexOf("window.addEventListener('resize', fitPhases)", from));
+  const lay = (names, wide) => {   // (a letter 7 px wide; named to the left from three quarters along)
+    const all = names.map((name, i) => {
+      const x = i / names.length * wide, end = i / names.length > 0.75, b = { dataset: { n: String(i + 1), name: i + 1 + ' · ' + name }, textContent: '' };
+      b.parentNode = { classList: { contains: () => end }, getBoundingClientRect: () => ({ left: x, right: x + 2 }) };
+      b.getBoundingClientRect = () => { const w = b.textContent.length * 7; return end ? { left: x - 5 - w, right: x - 5 } : { left: x + 5, right: x + 5 + w }; };
+      return b;
+    });
+    new Function('$', code + ' fitPhases();')(() => ({ querySelectorAll: () => all }));
+    return all;
+  };
+  for (const [n, wide] of [[4, 900], [9, 900], [16, 900], [16, 640], [24, 700]]) {
+    const all = lay(Array.from({ length: n }, (_, i) => (i % 2 ? 'EXPLOIT' : 'SUPPRESS THE AIR DEFENCES')), wide), at = all.map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    at.slice(1).forEach((r, i) => assert.ok(r.left >= at[i].right, n + ' phases over ' + wide + ' px: ' + all.map((b) => b.textContent).join(' | ')));
+  }
+  assert.equal(lay(['IN', 'STRIKE', 'OUT'], 900).map((b) => b.textContent).join(), '1 · IN,2 · STRIKE,3 · OUT');
+});
+
+test('the end of a briefing with more phases than there is room for says how many, and still the last', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'opening.js'), 'utf8'), from = src.indexOf('  function ending(info)'), code = src.slice(from, src.indexOf('  const ended =', from));
+  const of = (n) => new Function('info', 'let T; const cv = {}, matchMedia = () => ({}), performance = { now: () => 0 };' + code + ' ending(info); return T.P;')({ title: 'x', phases: Array.from({ length: n }, (_, i) => 'p' + (i + 1)) });
+  assert.deepEqual(of(7).nos, ['1', '2', '3', '4', '5', '6', '7']); assert.deepEqual(of(0).phases, []);
+  assert.deepEqual(of(8).phases.slice(4), ['P5', '2 MORE', 'P8']); assert.deepEqual(of(8).nos.slice(4), ['5', '6\u20137', '8']);
+  assert.deepEqual(of(16).phases.slice(4), ['P5', '10 MORE', 'P16']); assert.deepEqual(of(16).nos.slice(4), ['5', '6\u201315', '16']);
+});

@@ -1986,10 +1986,13 @@
     const all = [...$('ticks').querySelectorAll('i.phase b')];
     for (const b of all) b.textContent = b.dataset.name;
     let edge = Infinity;
-    for (const b of all.reverse()) {
-      if (b.getBoundingClientRect().right > edge - 6) b.textContent = b.dataset.n;
+    all.reverse().forEach((b, i) => {
+      // (one near the end is named to its left, so it has the mark before it, and that one's number, to clear too)
+      const was = all[i + 1], clear = b.parentNode.classList.contains('end') && was ? was.parentNode.getBoundingClientRect().left + (was.parentNode.classList.contains('end') ? 4 : 24) : -Infinity;
+      if (b.getBoundingClientRect().right > edge - 6 || b.getBoundingClientRect().left < clear) b.textContent = b.dataset.n;
+      if (b.getBoundingClientRect().right > edge - 1) b.textContent = '';   // (not even room for that: its mark alone)
       edge = Math.min(b.getBoundingClientRect().left, b.parentNode.getBoundingClientRect().left);
-    }
+    });
   }
   window.addEventListener('resize', fitPhases);
   function buildTicks() {

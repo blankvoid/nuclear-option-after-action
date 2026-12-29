@@ -150,7 +150,7 @@ Looks.add('bdf', {
       line(g, 'BOSCALI DEFENSE FORCE // ORDER COMPLETE AS READ', x + 118 * s, y + 82 * s, { px: 15 * s, w: 400, face: ui.font, col: ui.ui, a: a * seg(t, 0.5, 0.9), space: s, room: pw - 140 * s });
       const row = (v, i, c) => { const from = 0.9 + i * 0.16; line(g, v, x + 30 * s, y + (146 + i * 30) * s, { px: 18 * s, w: 400, face: ui.font, col: c, a: a * seg(t, from, from + 0.15), space: s, room: pw - 60 * s }); };
       g.fillStyle = rgba(ui.ui, 0.4 * a); g.fillRect(x + 24 * s, y + 116 * s, (pw - 48 * s) * out(seg(t, 0.6, 1)), 1);
-      row('SUBJECT     ' + P.title, 0, ui.hi); P.phases.forEach((p, i) => row('PHASE ' + String(i + 1).padEnd(6) + p + (P.more && i === n - 1 ? '  (+' + P.more + ' MORE)' : ''), i + 1, ui.ui));
+      row('SUBJECT     ' + P.title, 0, ui.hi); P.phases.forEach((p, i) => row('PHASE ' + P.nos[i].padEnd(6) + p, i + 1, ui.ui));
       const end = y + (146 + (n + 1) * 30) * s, b = a * seg(t, 2.4, 2.8); g.fillStyle = rgba(ui.ui, 0.4 * b); g.fillRect(x + 24 * s, end, pw - 48 * s, 1);
       text(g, 'ACKNOWLEDGE', x + 30 * s, y + ph - 40 * s, { font: mono(18 * s), col, a: b, space: 3 * s }); g.strokeStyle = rgba(ui.ui, 0.7 * b); g.beginPath(); g.moveTo(x + 190 * s, y + ph - 30 * s); g.lineTo(x + pw - 30 * s, y + ph - 30 * s); g.stroke();
     },

@@ -2305,6 +2305,7 @@
     if (!presenting) return;
     const i = cur(), n = plan.steps.length, runs = [];   // (each phase's steps, together)
     plan.steps.forEach((st, j) => { if (st.phase || !j) runs.push([]); runs[runs.length - 1].push(j); });
+    el.classList.toggle('many', n > 24);
     el.innerHTML = '<span>' + (i + 1 === n ? 'LAST · ' : '') + 'STEP ' + (i + 1) + ' / ' + n + '</span><i>' +
       runs.map((r) => '<u' + (r.includes(i) ? ' class="on"' : '') + '>' + r.map((j) => '<b class="' + (j < i ? 'done' : j === i ? 'now' : '') + '"></b>').join('') + '</u>').join('') + '</i>';
   }

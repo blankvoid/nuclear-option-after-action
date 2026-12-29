@@ -147,7 +147,7 @@ Looks.add('flat', {
       const n = P.phases.length; if (!n) return;
       const step = Math.min(w * 0.88 / n, 220 * s), at = (i) => x + (i - (n - 1) / 2) * step, z = Math.min(h - 124 * s, y + r + 74 * s), run = out(seg(t, 1.2, 2.6));
       if (n > 1) { g.strokeStyle = rgba(ui.ui, 0.8 * a); g.setLineDash([9 * s, 6 * s]); g.beginPath(); g.moveTo(at(0), z); g.lineTo(at(0) + (at(n - 1) - at(0)) * run, z); g.stroke(); g.setLineDash([]); }
-      P.phases.forEach((p, i) => { const b = a * seg(run, i / n, Math.min(1, i / n + 0.2)), c = 9 * s; g.fillStyle = rgba(ui.bg, b); g.fillRect(at(i) - c, z - c, 2 * c, 2 * c); g.strokeStyle = rgba(ui.hi, b); g.lineWidth = 1.8; g.strokeRect(at(i) - c, z - c, 2 * c, 2 * c); label(g, p + (P.more && i === n - 1 ? ' +' + P.more : ''), at(i), z + 28 * s, { px: 16 * s, face: ui.head, col: ui.hi, align: 'center', a: b, space: 2 * s, room: step - 12 * s }); });
+      P.phases.forEach((p, i) => { const b = a * seg(run, i / n, Math.min(1, i / n + 0.2)), c = 9 * s; g.fillStyle = rgba(ui.bg, b); g.fillRect(at(i) - c, z - c, 2 * c, 2 * c); g.strokeStyle = rgba(ui.hi, b); g.lineWidth = 1.8; g.strokeRect(at(i) - c, z - c, 2 * c, 2 * c); label(g, p, at(i), z + 28 * s, { px: 16 * s, face: ui.head, col: ui.hi, align: 'center', a: b, space: 2 * s, room: step - 12 * s }); });
     },
   }),
   closing: ({ O, seg, out, rgba, W, H, text, head, size, LOST, losses }) => ({

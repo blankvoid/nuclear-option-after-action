@@ -221,7 +221,7 @@ Looks.add('retro', {
       g.fillStyle = 'rgba(232, 242, 255, ' + 0.8 * a + ')'; g.fillRect(x, y, bw, 22 * s); text(g, 'CHART 01 // END OF TAPE', x + 10 * s, y + 12 * s, { font: '400 ' + 14 * s + 'px ' + ui.font, col: ui.bg, a, space: 1 });
       let n = Math.floor(Math.max(0, t - 0.6) * Math.max(75, (P.title.length + P.phases.join('').length + n0 * 12 + 20) / 3.6)); const rows = [], type = (v, z, px, col) => { const on = n > 0 && n < v.length; if (n > 0) { g.save(); g.font = '400 ' + px * s + 'px ' + ui.font; if ('letterSpacing' in g) g.letterSpacing = 3 * s + 'px'; const f = Math.min(1, (bw - 72 * s) / g.measureText(v + '\u2588').width); g.restore(); text(g, v.slice(0, n) + (on ? '\u2588' : ''), x + 36 * s, y + z * s, { font: '400 ' + px * s * f + 'px ' + ui.font, col, a, space: 3 * s * f, glow: 4 }); } n -= v.length + 3; };
       type(ENDED, 82, 60, '#ffffff'); type(P.title, 136, 22, ui.ui);
-      P.phases.forEach((p, i) => { const z = 186 + i * 32, go = n > 0; type('PHASE ' + (i + 1) + '  ' + p + (P.more && i === n0 - 1 ? ' +' + P.more : ''), z, 20, '#e8f2ff'); if (go && n > -3) text(g, 'OK', x + bw - 36 * s, y + z * s, { font: '400 ' + 20 * s + 'px ' + ui.font, col: P.look.selected, align: 'right', a, space: 2 * s }); });
+      P.phases.forEach((p, i) => { const z = 186 + i * 32, go = n > 0; type('PHASE ' + P.nos[i] + '  ' + p, z, 20, '#e8f2ff'); if (go && n > -3) text(g, 'OK', x + bw - 36 * s, y + z * s, { font: '400 ' + 20 * s + 'px ' + ui.font, col: P.look.selected, align: 'right', a, space: 2 * s }); });
       if (n > 0) text(g, 'READY.' + (t > 6 || Math.floor(t * 2) % 2 ? '\u2588' : ''), x + 36 * s, y + bh - 44 * s, { font: '400 ' + 20 * s + 'px ' + ui.font, col: P.look.selected, a, space: 3 * s });
     },
   }),

@@ -156,25 +156,80 @@ Looks.add('slab', {
       words(g, P, x + 16 * s * (1 - k), { align: 'left', space: 6, small: '#ff8a3c', room: w - 2 * x, a: k });
     },
   }),
-  ending: ({ seg, out, rgba, W, H, line, label, ENDED }) => ({
-    // SLAB: a block of ground for each phase, each stood up higher than the last, and a flag on the top one
-    slab(g, t, P) {
-      const w = W(), h = H(), { s, ui, look } = P, a = P.a * seg(t, 0, 0.6), names = P.phases.length ? P.phases : ['COMPLETE'], n = names.length, hot = look.selected || ui.hi;
-      g.globalAlpha = a; g.fillStyle = rgba(ui.bg, 0.95); g.fillRect(0, 0, w, h); g.globalAlpha = 1;
-      line(g, ENDED, w / 2, h * 0.16, { px: 66 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.2, 0.7), space: 7 * s, room: w * 0.88 }); line(g, P.title, w / 2, h * 0.16 + 50 * s, { px: 21 * s, face: ui.head, col: ui.ui, align: 'center', a: a * seg(t, 0.5, 1), space: 4 * s, room: w * 0.8 });
-      const step = Math.min(w * 0.92 / n, 210 * s), r = Math.min(step * 0.44, 84 * s), e = r * 0.43, y = h * 0.76 - e, most = h * 0.3, poly = (c, ...q) => { g.fillStyle = c; g.beginPath(); for (const [u, v] of q) g.lineTo(u, v); g.closePath(); g.fill(); };
-      g.globalAlpha = a; names.forEach((p, i) => {
-        const x = w / 2 + (i - (n - 1) / 2) * step, k = out(seg(t, 0.5 + i * 0.2, 1.7 + i * 0.2)), z = y - (10 * s + most * (i + 1) / n * k), top = i === n - 1;
-        const heat = g.createRadialGradient(x, y + e, 0, x, y + e, r * 1.5); heat.addColorStop(0, rgba('#ff7a3c', 0.28 * k)); heat.addColorStop(1, rgba('#ff7a3c', 0)); g.save(); g.translate(0, (y + e) * 0.6); g.scale(1, 0.4); g.fillStyle = heat; g.fillRect(x - r * 2, y + e - r * 2, r * 4, r * 4); g.restore();
-        poly('#14181b', [x - r, z], [x, z + e], [x, y + e], [x - r, y]); poly('#22282c', [x + r, z], [x, z + e], [x, y + e], [x + r, y]);
-        g.strokeStyle = rgba('#b4c4d0', 0.13); g.lineWidth = 1; g.beginPath(); for (let c = y - 14 * s; c > z + 3; c -= 14 * s) { g.moveTo(x - r, c); g.lineTo(x, c + e); g.lineTo(x + r, c); } g.stroke();   // (its contours)
-        poly(top ? rgba(hot, 0.3) : '#2e363b', [x - r, z], [x, z - e], [x + r, z], [x, z + e]); g.strokeStyle = top ? hot : ui.ui; g.lineWidth = 1.5; g.beginPath(); for (const q of [[x - r, z], [x, z - e], [x + r, z], [x, z + e], [x - r, z]]) g.lineTo(...q); g.stroke();
-        if (top) { const f = out(seg(t, 1.6 + i * 0.2, 2.1 + i * 0.2)), m = 70 * s * f; if (f > 0) { g.strokeStyle = ui.hi; g.lineWidth = 2.2 * s; g.beginPath(); g.moveTo(x, z); g.lineTo(x, z - m); g.stroke(); poly(hot, [x, z - m], [x + 44 * s * f, z - m + 12 * s], [x, z - m + 25 * s * f]); } }
-        else line(g, String(i + 1), x, z, { px: r * 0.6, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * k, room: r });
-        label(g, p + (P.more && top ? ' +' + P.more : ''), x, y + e + 26 * s, { px: 18 * s, face: ui.head, col: top ? ui.hi : ui.ui, align: 'center', a: a * k, space: 2 * s, room: step - 10 * s });
-      });
-    },
-  }),
+  ending: ({ O, clamp, seg, out, rgba, W, H, line, label, ENDED }) => {
+    // the map itself, all of it, as the block of ground it's been all along, cut from the table and
+    // seen from the south at the look's own turn: drawn once for a map and a size
+    const PITCH = 54 * Math.PI / 180, TURN = -8 * Math.PI / 180, FAR = 3.2, THICK = 0.1, TALL = 3.6;   // (tall: how much its heights are drawn up)
+    const at = (x, y, z) => { const u = x * Math.cos(TURN) - y * Math.sin(TURN), v = x * Math.sin(TURN) + y * Math.cos(TURN), k = FAR / (FAR + v * Math.sin(PITCH) - z * Math.cos(PITCH)); return [u * k, -(v * Math.cos(PITCH) + z * Math.sin(PITCH)) * k]; };
+    let kept = null;
+    function block(wide, dpr, look) {
+      const R = O.app.relief(), m = O.app.terrain(), of = [wide, dpr].join();
+      if (kept && kept.R === R && kept.m === m && kept.of === of) return kept;
+      const size = (m && m.size) || [80000, 80000], most = Math.max(...size), hx = size[0] / most / 2, hy = size[1] / most / 2, c = document.createElement('canvas'), q = c.getContext('2d');
+      const all = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-THICK, 0.09].map((z) => at(a * hx, b * hy, z)))), x0 = Math.min(...all.map((p) => p[0])), y0 = Math.min(...all.map((p) => p[1])), x1 = Math.max(...all.map((p) => p[0])), y1 = Math.max(...all.map((p) => p[1]));
+      const k = wide / (x1 - x0), tall = (y1 - y0) * k, pt = (x, y, z) => { const p = at(x, y, z); return [(p[0] - x0) * k, (p[1] - y0) * k]; };
+      c.width = Math.ceil(wide * dpr); c.height = Math.ceil(tall * dpr); q.setTransform(dpr, 0, 0, dpr, 0, 0); q.lineJoin = 'round';
+      const poly = (fill, ps) => { q.fillStyle = fill; q.beginPath(); for (const p of ps) q.lineTo(p[0], p[1]); q.closePath(); q.fill(); }, path = (ps, col, w) => { q.strokeStyle = col; q.lineWidth = w; q.beginPath(); for (const p of ps) q.lineTo(p[0], p[1]); q.stroke(); };
+      // heights at a grid over it, north row first
+      const N = 140, z = new Float32Array((N + 1) * (N + 1)), X = (i) => (i / N * 2 - 1) * hx, Y = (j) => (1 - j / N * 2) * hy;
+      if (R) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const r = Math.round(j / N * (R.h - 1)), l = Math.round(i / N * (R.w - 1)), e = Math.max(1, Math.round(R.w / N * 0.6)); let sum = 0, of = 0;   // (evened out over what's round it, or slopes come out in stripes)
+        for (let a = -e; a <= e; a += Math.max(1, e >> 1)) for (let b = -e; b <= e; b += Math.max(1, e >> 1)) { const y = r + a, x = l + b; if (y >= 0 && x >= 0 && y < R.h && x < R.w) { sum += R.heights[y * R.w + x]; of++; } }
+        z[j * (N + 1) + i] = Math.max(0, sum / of);
+      }
+      const Z = (i, j) => z[j * (N + 1) + i], up = (v) => v / most * TALL, high = Math.max(1, ...z);
+      // its cut sides, in layers, and then the ground, the far rows first
+      const side = (from, to, fill) => {
+        poly(fill, [...from.map((p) => pt(p[0], p[1], p[2])), pt(to[0][0], to[0][1], -THICK), pt(to[1][0], to[1][1], -THICK)]);
+        for (const f of [0.25, 0.5, 0.75]) path([pt(to[1][0], to[1][1], -THICK * f), pt(to[0][0], to[0][1], -THICK * f)], 'rgba(180, 196, 208, .1)', 1);
+      };
+      const rim = (f) => Array.from({ length: N + 1 }, (_, n) => f(n));
+      side(rim((n) => [-hx, Y(n), up(Z(0, n))]), [[-hx, -hy], [-hx, hy]], '#0c0f12'); side(rim((n) => [hx, Y(n), up(Z(N, n))]), [[hx, -hy], [hx, hy]], '#0c0f12');
+      const ps = new Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) ps[j * (N + 1) + i] = pt(X(i), Y(j), up(Z(i, j)));
+      const step = high > 1200 ? 250 : 100, lines = new Path2D(), coast = new Path2D();
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const n = j * (N + 1) + i, e = [n, n + 1, n + N + 2, n + N + 1], h = e.map((v) => z[v]), mid = (h[0] + h[1] + h[2] + h[3]) / 4;
+        const i0 = Math.max(0, i - 1), i1 = Math.min(N, i + 2), j0 = Math.max(0, j - 1), j1 = Math.min(N, j + 2), lit = clamp(0.5 + ((Z(i1, j) + Z(i1, j1) - Z(i0, j) - Z(i0, j1)) * 0.5 + (Z(i, j1) + Z(i1, j1) - Z(i, j0) - Z(i1, j0)) * 0.35) / (high * 0.9)), g0 = mid > 0 ? 30 + 70 * mid / high + 96 * (lit - 0.5) : 9;   // (lit from the north-west)
+        const s0 = Math.max(8, Math.min(190, g0)); poly('rgb(' + [s0, s0 * 1.04 + 1, s0 * 1.1 + 3].map(Math.round).join() + ')', [ps[e[0]], ps[e[1]], [ps[e[2]][0], ps[e[2]][1] + 0.7], [ps[e[3]][0], ps[e[3]][1] + 0.7]]);
+        const low = Math.min(...h), top = Math.max(...h); if (top <= 0) continue;
+        for (let L = Math.floor(low / step) * step; L < top; L += step) {
+          const v = L || 1; if (v <= low) continue;
+          const on = []; for (let a = 0; a < 4; a++) { const b = (a + 1) % 4; if ((h[a] < v) !== (h[b] < v)) { const f = (v - h[a]) / (h[b] - h[a]), p = ps[e[a]], r = ps[e[b]]; on.push([p[0] + (r[0] - p[0]) * f, p[1] + (r[1] - p[1]) * f]); } }
+          for (let a = 0; a + 1 < on.length; a += 2) { const to = L ? lines : coast; to.moveTo(on[a][0], on[a][1]); to.lineTo(on[a + 1][0], on[a + 1][1]); }
+        }
+      }
+      q.strokeStyle = 'rgba(164, 173, 182, .3)'; q.lineWidth = 0.7; q.stroke(lines); q.strokeStyle = rgba(look.terrain.coast, 0.75); q.lineWidth = 1; q.stroke(coast);
+      side(rim((n) => [X(n), -hy, up(Z(n, N))]), [[hx, -hy], [-hx, -hy]], '#15191d');
+      const edge = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]].map(([x, y]) => pt(x, y, 0)); for (const [b, w] of [[0.08, 9], [0.2, 4], [0.9, 1.3]]) path(edge, rgba(look.frame, b), w);   // (the frame it's in)
+      // its front: along the top edge from f = 0 to 1, and down
+      const front = (f, d) => pt(-hx + 2 * hx * f, -hy, -THICK * d);
+      return (kept = { R, m, of, c, wide, tall, front });
+    }
+    return {
+      // SLAB: the ground the whole briefing was about, its phases along the cut face, lit as a line runs by them
+      slab(g, t, P) {
+        const w = W(), h = H(), { s, ui, look } = P, a = P.a * seg(t, 0, 0.6), n = P.phases.length, hot = '#ff8a3c';
+        g.fillStyle = rgba(ui.bg, 0.97 * a); g.fillRect(0, 0, w, h);
+        const y = h * 0.13; line(g, ENDED, w / 2, y, { px: 66 * s, w: 700, face: ui.head, col: ui.hi, align: 'center', a: a * seg(t, 0.2, 0.7), space: 7 * s, room: w * 0.88 }); line(g, P.title, w / 2, y + 48 * s, { px: 21 * s, face: ui.head, col: ui.ui, align: 'center', a: a * seg(t, 0.5, 1), space: 4 * s, room: w * 0.8 });
+        const top = y + 66 * s, room = h - Math.max(64, 50 * s) - top, B = block(Math.round(Math.min(w * 0.9, room * 1.45)), g.getTransform().a || 1, look), k = out(seg(t, 0.2, 1.5)), x = (w - B.wide) / 2, z = top + (room - B.tall) / 2 + 46 * s * (1 - k), on = (f, d) => { const p = B.front(f, d); return [x + p[0], z + p[1]]; };
+        const [bx, by] = on(0.5, 1), glow = g.createRadialGradient(0, 0, 0, 0, 0, B.wide * 0.55); glow.addColorStop(0, rgba('#ff7a3c', 0.2 * a * k)); glow.addColorStop(1, rgba('#ff7a3c', 0));
+        g.save(); g.translate(bx, by); g.scale(1, 0.13); g.fillStyle = glow; g.fillRect(-B.wide * 0.6, -B.wide * 0.6, B.wide * 1.2, B.wide * 1.2); g.restore();
+        g.save(); g.globalAlpha = a * k; g.drawImage(B.c, x, z, B.wide, B.tall); g.restore();
+        // the line, along the front's top edge
+        const run = seg(t, 1.3, 3.3), e = run * run * (3 - 2 * run), p0 = on(0, 0), p1 = on(e, 0); if (e <= 0) return;
+        const rule = g.createLinearGradient(p0[0], 0, Math.max(p1[0], p0[0] + 1), 0); rule.addColorStop(0, rgba(hot, 0.35 * a)); rule.addColorStop(1, rgba(hot, a)); g.strokeStyle = rule; g.lineWidth = 2.4 * s; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
+        for (const [r, b] of [[13, 0.2], [6, 0.5], [2.6, 1]]) { g.fillStyle = rgba(r < 3 ? '#fff1d8' : hot, b * a); g.beginPath(); g.arc(p1[0], p1[1], r * s, 0, 7); g.fill(); }
+        const c0 = on(0, 0), c1 = on(1, 0), tilt = (c1[1] - c0[1]) / (c1[0] - c0[0]), cell = (c1[0] - c0[0]) / Math.max(1, n);
+        P.phases.forEach((p, i) => {
+          const b = a * seg(e, (i + 0.25) / n, (i + 0.6) / n), u = on((i + 0.5) / n, 0), d = on((i + 0.5) / n, 1)[1] - u[1]; if (b <= 0) return;
+          const px = Math.min(20 * s, d * 0.2);
+          g.save(); g.transform(1, tilt, 0, 1, u[0], u[1]);   // (written on the face, along its slope)
+          line(g, P.nos[i], 0, d * 0.21, { px: px * 1.05, w: 700, face: ui.head, col: hot, align: 'center', a: b, room: cell }); label(g, p, 0, d * 0.45, { px, face: ui.head, col: ui.hi, align: 'center', a: b, space: 1.5 * s, room: cell - 12 * s }); g.restore();
+          if (i) { const q0 = on(i / n, 0.12), q1 = on(i / n, 0.88); g.strokeStyle = rgba(ui.ui, 0.3 * b); g.lineWidth = 1; g.beginPath(); g.moveTo(...q0); g.lineTo(...q1); g.stroke(); }
+        });
+      },
+    };
+  },
   closing: ({ O, seg, out, over_, rgba, W, H, text, head, size, losses }) => ({
     // each side's losses, stood up out of the ground as a block of it: the higher, the more
     slab: {

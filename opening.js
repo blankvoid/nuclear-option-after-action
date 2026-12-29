@@ -221,7 +221,7 @@
     const rows = ['']; for (const word of v.split(' ')) { const n = rows.length - 1, to = rows[n] ? rows[n] + ' ' + word : word; if (rows[n] && n < 2 && g.measureText(to).width > o.room) rows.push(word); else rows[n] = to; }
     g.restore(); rows.forEach((r, i) => line(g, r, x, y + i * o.px * 1.15, o));
   }
-  const ENDINGS = Looks.drawings('ending', { TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, line, label, emblem, corners, mono, head, ENDED });
+  const ENDINGS = Looks.drawings('ending', { O, TAU, clamp, seg, out, inOut, over_, hash, rgba, W, H, text, line, label, emblem, corners, mono, head, ENDED });
   ENDINGS.plain = (g, t, P) => {
     const a = P.a * seg(t, 0, 0.5), { s, ui } = P, x = W() / 2, y = H() * 0.45;
     g.fillStyle = rgba(ui.bg, 0.94 * a); g.fillRect(0, 0, W(), H());
@@ -229,8 +229,9 @@
     line(g, P.title, x, y + 52 * s, { px: 22 * s, face: ui.head, col: ui.ui, align: 'center', a, space: 3 * s, room: W() * 0.8 });
   };
   function ending(info) {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, up = (v) => String(v || '').toUpperCase(), all = (info.phases || []).map(up);
-    T = { P: Object.assign({}, info, { title: up(info.title) || 'BRIEFING', map: up(info.map), phases: all.slice(0, 7), more: Math.max(0, all.length - 7) }), end: true, how: calm ? 'plain' : '', t0: performance.now(), left: 0 };
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, up = (v) => String(v || '').toUpperCase(), all = (info.phases || []).map(up), n = all.length, list = all.map((p, i) => [String(i + 1), p]);
+    if (n > 7) list.splice(5, n - 6, ['6\u2013' + (n - 1), n - 6 + ' MORE']);   // (more than there's room for: the first five, how many more, and the last)
+    T = { P: Object.assign({}, info, { title: up(info.title) || 'BRIEFING', map: up(info.map), phases: list.map((x) => x[1]), nos: list.map((x) => x[0]) }), end: true, how: calm ? 'plain' : '', t0: performance.now(), left: 0 };
     cv.hidden = false;
   }
   const ended = () => !!T && !!T.end && !T.left;

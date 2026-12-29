@@ -230,9 +230,13 @@ body.presenting #plcaption span { font-size: calc(15px * var(--big, 1)); }
 #plcount { position: absolute; top: 18px; right: 22px; z-index: 6; text-align: right; pointer-events: none; text-shadow: 0 0 10px var(--bg); }
 #plcount span { display: block; font: 600 13px var(--head); letter-spacing: .3em; color: var(--ui-hi); }
 #plcount i { display: flex; gap: 4px; justify-content: flex-end; margin-top: 7px; align-items: flex-end; }
-#plcount i b { width: 14px; height: 3px; background: var(--dim); opacity: .6; }
-#plcount u { display: flex; gap: 4px; text-decoration: none; padding-bottom: 4px; border-bottom: 1px solid transparent; }
+#plcount i b { width: 14px; min-width: 2px; height: 3px; background: var(--dim); opacity: .6; }
+#plcount u { display: flex; flex: 0 1 auto; min-width: 0; gap: 4px; text-decoration: none; padding-bottom: 4px; border-bottom: 1px solid transparent; }
 #plcount u + u { margin-left: 10px; }
+/* (many steps: closer, and never across the title) */
+#plcount i { max-width: calc(46vw / var(--big, 1)); }
+#plcount.many :is(i, u) { gap: 2px; }
+#plcount.many u + u { margin-left: 5px; }
 #plcount u.on { border-color: var(--sel); }
 #plcount u.on b { opacity: 1; }
 body.titled #plcaption { visibility: hidden; }

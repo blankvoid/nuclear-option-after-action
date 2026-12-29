@@ -932,7 +932,9 @@
     g.restore();
   }
 
-  window.Carcosa = { SIGN, depth, fall, gone, bill, drapes, cord, shards, dress, under, strings, words, cue, thunder, night, aside, reopens, held, closing };
+  // its acts' numbers, however many there are
+  const roman = (n) => [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((v, [k, l]) => { while (n >= k) { v += l; n -= k; } return v; }, '');
+  window.Carcosa = { SIGN, roman, depth, fall, gone, bill, drapes, cord, shards, dress, under, strings, words, cue, thunder, night, aside, reopens, held, closing };
 })();
 
 // ---------- the look ----------
@@ -1092,16 +1094,16 @@ Looks.add('carcosa', {
   phase: ({ out, seg, rgba, W, words }) => ({
     // CARCOSA: it has acts
     carcosa(g, t, P) {
-      const { y, h, s, k, a, ui } = P, w = Math.min(W() * 0.92, 760 * s), x = (W() - w) / 2, ACTS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+      const { y, h, s, k, a, ui } = P, w = Math.min(W() * 0.92, 760 * s), x = (W() - w) / 2;
       g.fillStyle = rgba(ui.bg, 0.96 * a * k); g.fillRect(x, y - h / 2, w, h); g.strokeStyle = rgba(ui.hi, 0.9 * a * k);
       for (const [d, l] of [[5, 3], [11, 1]]) { g.lineWidth = l * s; g.strokeRect(x + d * s, y - h / 2 + d * s, w - 2 * d * s, h - 2 * d * s); }
-      words(g, P, W() / 2, { space: 3, small: ui.ui, room: w - 80 * s, a: out(seg(t, 0.2, 0.9)), say: (n) => 'ACT ' + (ACTS[n - 1] || n) });
+      words(g, P, W() / 2, { space: 3, small: ui.ui, room: w - 80 * s, a: out(seg(t, 0.2, 0.9)), say: (n) => 'ACT ' + Carcosa.roman(n) });
     },
   }),
   ending: ({ seg, out, rgba, W, H, line, ENDED }) => ({
     // CARCOSA: the curtain comes down, and the bill is posted on it
     carcosa(g, t, P) {
-      const w = W(), h = H(), { s, ui } = P, F = ui.head, ink = '#1a1208', ACTS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], n = P.phases.length;
+      const w = W(), h = H(), { s, ui } = P, F = ui.head, ink = '#1a1208', n = P.phases.length;
       g.globalAlpha = P.a; g.fillStyle = rgba(ink, 0.75 * P.a * seg(t, 0.2, 1.4)); g.fillRect(0, 0, w, h);
       if (P.a < 1) { g.translate(0, -(1 - P.a) * h); g.globalAlpha = 1; }   // (and goes up again)
       const pose = (inner) => { const e = seg(t, inner ? 0.35 : 0, inner ? 1.7 : 1.35), on = 1 - (1 - e) ** 3, sway = 0.012 * Math.sin(t * 5) * Math.exp(-t * 0.9); return { turn: (inner ? 0.24 : 0.15) * (1 - on) + (t < 5.5 ? sway : 0), out: (1 - on) * w * 0.62 }; };
@@ -1110,8 +1112,8 @@ Looks.add('carcosa', {
       const bw = Math.min(w * 0.88, 640 * s), bh = (270 + n * 32) * s, x = w / 2; g.translate(x, h * 0.46 - 50 * s * (1 - k)); g.rotate(-0.008 - 0.03 * (1 - k)); g.globalAlpha = k;
       g.fillStyle = 'rgba(26, 18, 8, .45)'; g.fillRect(-bw / 2 + 7, -bh / 2 + 9, bw, bh); g.fillStyle = '#f1ebd6'; g.fillRect(-bw / 2, -bh / 2, bw, bh); g.strokeStyle = ink; for (const [d, l] of [[9, 3], [16, 1]]) { g.lineWidth = l * s; g.strokeRect(-bw / 2 + d * s, -bh / 2 + d * s, bw - 2 * d * s, bh - 2 * d * s); }
       const put = (v, y, px, wt, from, col = ink, space = 1) => line(g, v, 0, -bh / 2 + y * s, { px: px * s, w: wt, face: F, col, align: 'center', a: k * seg(t, from, from + 0.4), space: space * s, room: bw - 70 * s });
-      put('HERE THE CURTAIN FALLS UPON', 50, 14, 400, 1.9, ui.ui, 3); put(P.title, 78, 22, 700, 2, ink, 2); put(ENDED, 130, 50, 700, 2.1, ink, 3);
-      P.phases.forEach((p, i) => put('ACT ' + ACTS[i] + '   ' + p + (P.more && i === n - 1 ? '  &c.' : ''), 184 + i * 32, 18, 400, 2.4 + i * 0.12, ui.ui, 2)); put('The audience is asked to remain seated.', 270 + n * 32 - 46, 17, 'italic 400', 3.6, '#8a1c14', 0);
+      put('NOTHING FURTHER WILL BE SAID OF', 50, 14, 400, 1.9, ui.ui, 3); put(P.title, 78, 22, 700, 2, ink, 2); put(ENDED, 130, 50, 700, 2.1, ink, 3);
+      P.phases.forEach((p, i) => put('ACT ' + P.nos[i].replace(/\d+/g, Carcosa.roman) + '   ' + p, 184 + i * 32, 18, 400, 2.4 + i * 0.12, ui.ui, 2)); put('You have been told all of it before.', 270 + n * 32 - 46, 17, 'italic 400', 3.6, '#8a1c14', 0);
       return '#f1ebd6';
     },
   }),
