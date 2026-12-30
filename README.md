@@ -28,7 +28,9 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - Click a missile or bomb for its name and what kind it is (AAM-29 Scythe, RADAR).
 - **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
-- **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
+- **Draw and measure:** lines, arrows, zones, range rings, from the icons on the left.
+- **See what they see:** radar (**E**) shows what the unit you've picked covers, radar and eyes, with a line to everything it's finding. Everyone else's stays faint.
+- **Only what your side saw:** in **VIEW**. The enemy's units appear only once your side could have spotted them ([more below](#only-what-your-side-saw)).
 - **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. It stays up till you click or press a key, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
 - **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
@@ -84,11 +86,24 @@ The ones worth knowing; **?** lists them all.
 | ← → | Back / forward 10 s (Shift: 60 s); in a briefing, a step |
 | , . | Previous / next kill |
 | Click · Esc | Follow a unit · let go |
+| End | In a game still being played: back to live |
 | Home | Frame the whole fight |
 | Q · / | Debrief · bookmark this moment |
 | O · J | Open a recording · plan |
 | H | Hide everything but the map |
 | Ctrl+Z | Undo, for plans and drawings |
+
+## Watching a game as it's played
+
+While the game is recording, its recording is at the top of the list, marked **LIVE NOW**. Open it and the map keeps up, a second or two behind. Go back over something whenever you like; **LIVE** (or **End**) returns to now. Kills appear a moment after they happen and can change for the next half minute, as more of the fight comes in.
+
+The recording has every unit your game knows of, whether or not your side has spotted it. So keep this for solo games, co-op and spectating: against other players it's cheating. Showing [only what your side saw](#only-what-your-side-saw) doesn't change that: the rest is still in the file, a click away.
+
+### Only what your side saw
+
+**VIEW** → **ONLY WHAT MY SIDE SAW** hides the enemy's units until your side could have spotted them, in a replay or live. One that's lost is left as an outline where it was last known. The unit list, kill feed, timeline, cards and debrief keep to it too.
+
+It's an estimate, and says so by the title: the recording doesn't say who had spotted what. It's worked out from the game's own figures for each unit's radar, eyes and stealth, where everyone was, and the hills between them. It can't know about jamming, trees and buildings in the way, or what a jet carries under its wings. If you joined a game partway, what your side had found before that isn't known either, until someone locks it.
 
 ## If something's wrong
 
@@ -158,11 +173,13 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |
 | `tools/make_release.py` | Packs the Windows zip, with its own Python (a `v…` tag on GitHub runs it) |
+| `sight.js`, `sight-table.js` | What a side could have seen, and the game's figures it's worked out from (`tools/make_sight.js` makes the table: run it again after a game update) |
+| `tools/play_live.py` | Writes an old recording out again at the speed it happened, to try live view without the game |
 | `tools/make_demo.py` | Writes the demo recording, `samples/demo-glass-anvil.zip.acmi` |
 
 ## Not yet
 
-- Live view of a game as it's played.
+- Live view on the website (it needs the local server).
 - Bridges as targets (the game draws them as part of the terrain).
 - A player who leaves a server mid-flight is counted as shot down.
 

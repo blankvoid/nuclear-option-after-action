@@ -32,7 +32,7 @@ test('files that are not recordings are refused, and one with nothing in it', as
 
 test('with the timeline clicked, Home frames the fight and nothing moves the time', () => {
   let press, did = [];
-  const known = { addEventListener: (n, f) => { press = f; }, withKey: () => false, window: {}, state: {}, $: () => ({ hidden: true }), Tools: { key: () => false }, Plan: { key: () => false, presenting: () => false }, frame: () => did.push('frame'), markView() {}, seek: () => did.push('seek') };
+  const known = { addEventListener: (n, f) => { press = f; }, withKey: () => false, window: {}, state: {}, $: () => ({ hidden: true }), Tools: { key: () => false }, Plan: { key: () => false, presenting: () => false }, frame: () => did.push('frame'), goLive() {}, markView() {}, seek: () => did.push('seek') };
   vm.runInContext(piece("addEventListener('keydown', (e) => {", '});'), vm.createContext(known));
   const key = (k, target) => { did = []; let stopped = false; press({ key: k, target, preventDefault() { stopped = true; } }); return [stopped, did.join()]; };
   const scrub = { tagName: 'INPUT', type: 'range', id: 'scrub' };

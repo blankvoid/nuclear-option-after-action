@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import webbrowser
 
@@ -285,6 +286,30 @@ def custom_export_folder():
         return None
 
 
+def being_written(path):
+    """Whether the game still has this recording open. While it does, Windows lets nobody
+    else open the file to write: so we ask to, and never do. Elsewhere, and for anything
+    that shares better than the game: whether it has just been written to."""
+    try:
+        if time.time() - os.stat(path).st_mtime < 5:
+            return True
+    except OSError:
+        return False
+    if os.name != 'nt':
+        return False
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.CreateFileW(path, 0x40000000, 7, None, 3, 0, None)   # to write, sharing everything, only if it's there
+    if h == wintypes.HANDLE(-1).value:
+        return ctypes.get_last_error() == 32   # someone has it, and isn't sharing
+    k.CloseHandle(h)
+    return False
+
+
 def find_game(given=None):
     """The game's NuclearOption_Data folder: given, or in a Steam library."""
     cands = [given] if given else []
@@ -347,14 +372,15 @@ def make_handler(folders, game=None):
                         # only zips it up when the game ends properly. Quit hard (or
                         # still playing) and this is all there is: plain text, cut
                         # off at the last line written, but readable.
+                        unfinished = fn.lower().endswith('.tmp.acmi')
                         files.append({'id': '%s/%s' % (key_of(folder), fn), 'name': fn, 'folder': folder,
                                       'size': st.st_size, 'modified': st.st_mtime,
-                                      'unfinished': fn.lower().endswith('.tmp.acmi')})
+                                      'unfinished': unfinished, 'live': unfinished and being_written(full)})
             files.sort(key=lambda f: -f['modified'])
             fs = self._folders()
             return {'folders': fs, 'exists': [os.path.isdir(f) for f in fs], 'recordings': files}
 
-        def _recording(self, ident):
+        def _recording(self, ident, since=None):
             # Only a file the list gave out: its folder's key + bare file name.
             key, _, fn = ident.partition('/')
             folder = next((f for f in self._folders() if key_of(f) == key), None)
@@ -366,22 +392,34 @@ def make_handler(folders, game=None):
                 return self._json(404, {'error': 'not found'})
             # in pieces: an unfinished recording of a long game is hundreds of MB.
             # Only as far as it was when asked (the game may still be writing it).
-            n = os.path.getsize(full)
+            # since: only what's been written after that many bytes, for following one live,
+            # and whether there may be more (asked first: what's written as it closes counts).
+            live = being_written(full) if since is not None else False
+            try:
+                f = open(full, 'rb')
+            except OSError:   # the game has just zipped it up and removed it
+                return self._json(404, {'error': 'not found'})
+            with f:
+                self._send_recording(f, since or 0, live)
+
+        def _send_recording(self, f, since, live):
+            n = max(0, os.fstat(f.fileno()).st_size - since)
+            f.seek(since)
             self.send_response(200)
+            self.send_header('X-Live', '1' if live else '0')
             self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Length', str(n))
             self.end_headers()
-            with open(full, 'rb') as f:
-                left = n
-                while left > 0:
-                    chunk = f.read(min(left, 4 << 20))
-                    if not chunk:
-                        break
-                    try:
-                        self.wfile.write(chunk)
-                    except (BrokenPipeError, ConnectionResetError):
-                        return
-                    left -= len(chunk)
+            left = n
+            while left > 0:
+                chunk = f.read(min(left, 4 << 20))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                left -= len(chunk)
 
         def _game(self, fn, head=False):
             # Byte ranges of the game's data files, so the page can read textures
@@ -497,7 +535,8 @@ def make_handler(folders, game=None):
                 return self._json(200, self._list())
             if url.path == '/api/recording':
                 q = urllib.parse.parse_qs(url.query)
-                return self._recording((q.get('id') or [''])[0])
+                since = (q.get('since') or [''])[0]
+                return self._recording((q.get('id') or [''])[0], int(since) if re.fullmatch(r'[0-9]{1,15}', since) else None)
             if url.path == '/api/plans':   # the plans kept in the project's plans/ folder
                 return self._json(200, {'plans': project_plans(), 'demos': project_plans(os.path.join(PLANS, 'demos'))})
             if url.path == '/api/missions':   # custom missions: the editor's and the Workshop's

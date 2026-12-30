@@ -12,6 +12,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
+sys.path.insert(0, os.path.join(server.HERE, 'tools'))
 
 
 class ServerTest(unittest.TestCase):
@@ -113,6 +114,35 @@ class ServerTest(unittest.TestCase):
         self.extra = os.path.join(self.root, 'more')
         os.makedirs(self.extra)
         self.assertEqual(self.ask('/api/recording?id=' + urllib.parse.quote(id_)), (200, b'x'))
+
+    def test_one_being_written_is_followed(self):
+        import play_live
+        path = os.path.join(self.recs, 'now.tmp.acmi')
+        item = lambda: json.loads(self.ask('/api/recordings')[1])['recordings'][0]
+        since = lambda n: self.ask('/api/recording?id=%s&since=%s' % (urllib.parse.quote(item()['id']), n))
+        with play_live.open_as_the_game_does(path) as f:
+            f.write(b'one\n')
+            f.flush()
+            self.assertEqual(since(0), (200, b'one\n'))
+            f.write(b'two\n')
+            f.flush()
+            self.assertEqual(since(4), (200, b'two\n'))
+            self.assertEqual(since(8), (200, b''))
+            self.assertEqual(since(99), (200, b''))
+            self.assertEqual(since('-4'), (200, b'one\ntwo\n'))   # not a number of bytes: the lot
+            if os.name == 'nt':   # a long pause: nothing written, but the game still has it
+                os_stat = server.time.time
+                server.time.time = lambda: os_stat() + 3600
+                try:
+                    self.assertTrue(item()['live'])
+                finally:
+                    server.time.time = os_stat
+        self.assertTrue(server.being_written(path))   # (just now)
+        os.utime(path, (1, 1))
+        self.assertFalse(item()['live'])   # left by a crash
+        self.assertTrue(item()['unfinished'])
+        with open(path, 'rb') as f:
+            self.assertEqual(f.read(), b'one\ntwo\n')   # and asking never changed it
 
     def test_it_says_which_copy_it_is(self):
         self.assertEqual(server.running_on(self.srv.server_port), {'version': server.VERSION, 'folder': server.HERE})

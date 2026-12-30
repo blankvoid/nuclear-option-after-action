@@ -60,7 +60,7 @@
     ['zone', 'Zone: drag a box, or a circle, round an area', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
     '-',
     ['rings', 'Range rings: circles round the unit picked, at 5, 10, 20 and 40 km', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
-    ['radar', 'Radar: how far each side sees, by radar and by eye', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
+    ['radar', 'Radar and eyes: how far each side sees, and just what the unit picked can', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
     '-',
     ['brief', 'Briefing: the mission\'s, and its objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
     '-',
@@ -193,10 +193,11 @@
   }
 
   // ---------- the recording's mission ----------
-  function setRecording(r, m, mis) {
+  // (still: the same recording, gone over again as it's played: what's being drawn goes on)
+  function setRecording(r, m, mis, still) {
     const was = rec && storeKey(), at = picks.map((L) => lines.indexOf(L)), one = lines.indexOf(touched), n = lines.length;
     rec = r; tmap = m; mission = mis;
-    measure = null; drawing = null; edit = null;
+    if (!still) { measure = null; drawing = null; edit = null; }
     lines = load();
     // a plan's edit opens it again: what's picked stays picked
     const same = was === storeKey() && n === lines.length;
@@ -1185,30 +1186,71 @@
       }
     }
     if (at('radar', opts.radar)) {
+      const focus = (sel ? [sel] : (app.state.group || []).map((k) => app.unitOf(k)).filter(Boolean)).filter((o) => { const s = statsFor(o); return s && (s.radar || s.visual) && !app.unseen(o, t); }).slice(0, 12);
       for (const o of rec.liveAt ? rec.liveAt(t) : rec.objects) {
-        if (o.kind !== 'ground' && o.kind !== 'sea' && o !== sel) continue;
+        if ((o.kind !== 'ground' && o.kind !== 'sea' && o.kind !== 'building') || focus.includes(o)) continue;
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
         const st = statsFor(o);
-        if (!st || (!st.radar && o !== sel)) continue;
+        if (!st || !st.radar || app.unseen(o, t)) continue;
         const s = ACMI.stateAt(o, t);
         if (!s) continue;
-        const col = app.sideColor(o);
-        ctx.strokeStyle = col; ctx.lineWidth = o === sel ? 1.4 : 1;
-        if (st.radar) { ctx.globalAlpha = o === sel ? 0.7 : 0.35; ring(env, s.lon, s.lat, st.radar, true); ctx.stroke(); }
-        if (o === sel && st.visual) { ctx.globalAlpha = 0.6; ctx.setLineDash([2, 4]); ring(env, s.lon, s.lat, st.visual); ctx.stroke(); ctx.setLineDash([]); }
-        if (o === sel) {
-          for (const [r, what] of [[st.radar, 'RADAR'], [st.visual, 'EYES']]) {
-            if (!r) continue;
-            const p = env.P(s.lon + r / DEG * Math.sin(0.6), s.lat + r / DEG * Math.cos(0.6), gz(env, s.lon, s.lat));
-            if (p[2]) label(env, what + ' ' + fmtLen(r), p[0], p[1] - 4, col);
-          }
-        }
+        ctx.strokeStyle = app.sideColor(o); ctx.lineWidth = 1; ctx.globalAlpha = focus.length ? 0.2 : 0.35;   // (behind what's picked)
+        ring(env, s.lon, s.lat, st.radar, true); ctx.stroke();
       }
+      for (const o of focus) drawSight(env, o, focus.length === 1);
     }
     ctx.restore();
   }
+  // What a picked unit's radar and eyes cover, plain to see: its radar solid and lightly
+  // filled, a cone ahead of a jet and a circle round a ship; its eyes a dotted circle. One on
+  // its own has lines to what it's finding, by the game's own sums (sight.js)
+  const LINKS = 12;   // at most, the nearest: a tank column would be nothing but lines
+  function drawSight(env, o, alone) {
+    const { ctx, t } = env, st = statsFor(o), s = ACMI.stateAt(o, t);
+    if (!s || (o.destroyedAt !== null && o.destroyedAt <= t)) return;
+    const col = app.colorOf(o === app.state.selected ? 'sel' : 'squad'), casing = casingOf(env), on = !st.radar || o.planTok || app.radarOn(o, t);
+    const line = (w, a) => { ctx.strokeStyle = casing; ctx.lineWidth = w + 2; ctx.globalAlpha = a * 0.7; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.globalAlpha = a; ctx.stroke(); };
+    const name = (r, a, text) => { const lon = s.lon + r / DEG * Math.sin(a), lat = s.lat + r / DEG * Math.cos(a), p = env.P(lon, lat, gz(env, lon, lat)); if (p[2]) label(env, text, p[0], p[1] - 5, col); };
+    if (st.radar) {
+      const part = st.cone > 0 && st.cone < 180, h = (s.hdg || 0) * Math.PI / 180, c = st.cone * Math.PI / 180;
+      let pts;
+      if (part) {
+        const n = Math.max(8, Math.round(st.cone / 3)); pts = [[s.lon, s.lat]];
+        for (let i = 0; i <= n; i++) { const a = h - c + 2 * c * i / n; pts.push([s.lon + Math.sin(a) * st.radar / DEG, s.lat + Math.cos(a) * st.radar / DEG]); }
+        pts.push([s.lon, s.lat]);
+      } else pts = ringPts(s.lon, s.lat, st.radar, 96);
+      const path = laid(env, pts, Math.max(400, st.radar / 20));
+      if (on) { ctx.beginPath(); alongGround(env, path); ctx.fillStyle = col; ctx.globalAlpha = alone ? 0.07 : 0.035; ctx.fill(); }
+      if (!on) ctx.setLineDash([3, 7]);
+      ctx.beginPath(); alongGround(env, path, on); line(on ? 2 : 1.2, on ? 0.9 : 0.5); ctx.setLineDash([]);
+      if (alone) name(part ? st.radar * 0.45 : st.radar, part ? h : 0.6, on ? 'RADAR ' + fmtLen(st.radar) : 'RADAR OFF');
+    }
+    if (st.visual) {
+      ring(env, s.lon, s.lat, st.visual); ctx.setLineDash([2, 5]); line(1.6, alone ? 0.85 : 0.5); ctx.setLineDash([]);
+      if (alone) name(st.visual, st.radar ? 2.4 : 0.6, 'EYES ' + fmtLen(st.visual));
+    }
+    if (!alone || rec.isPlan) return;
+    const a = env.P(s.lon, s.lat, env.unitZ(o, s));
+    if (!a[2]) return;
+    let n = 0;
+    for (const { o: x, how } of app.finds(o, t).sees) {
+      if (x.kind === 'building') continue;
+      const q = ACMI.stateAt(x, t), b = q && env.P(q.lon, q.lat, env.unitZ(x, q));
+      if (!b || !b[2]) continue;
+      if (++n > LINKS) break;
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), f = d > 40 ? 14 / d : 0;   // (short of both units, so neither's under it)
+      ctx.beginPath(); ctx.moveTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); ctx.lineTo(b[0] - (b[0] - a[0]) * f, b[1] - (b[1] - a[1]) * f);
+      ctx.setLineDash(how === 1 ? [2, 5] : []); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // { radar, visual: metres; cone: degrees either side of its nose }: as the game has them
+  // now (sight-table.js), or else by the game's older table of units
   function statsFor(o) {
-    if (!('_stats' in o)) { const n = app.shownName(o); o._stats = (n && Game.statsOf && Game.statsOf(n)) || null; }
+    if (!('_stats' in o)) {
+      const u = window.Sight && Sight.row(o.name), n = app.shownName(o), g = (n && Game.statsOf && Game.statsOf(n)) || null;
+      o._stats = g && { radar: g.radar, visual: g.visual, cone: 360 };
+      if (u) { o._stats = { radar: 0, visual: 0, cone: 360 }; for (const [eye, r] of u[4]) { if (eye) o._stats.visual = Math.max(o._stats.visual, eye[0]); if (r) { o._stats.radar = r[0]; o._stats.cone = r[5]; } } }
+    }
     return o._stats;
   }
 
@@ -1331,7 +1373,7 @@
   // An end of a measure where it is now: a unit where it flies (or stood), a spot on the ground
   function endAt(env, e) {
     if (e.o) {
-      const st = ACMI.stateAt(e.o, env.t);
+      const st = app.knownAt(e.o, env.t);
       if (!st) return null;
       return { ll: [st.lon, st.lat], alt: st.alt || 0, st, s: env.P(st.lon, st.lat, env.unitZ(e.o, st)), o: e.o };
     }

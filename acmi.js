@@ -10,6 +10,10 @@
  * An empty field in T means "same as before". Commas inside values are
  * written \, and a line ending in \ carries on onto the next one.
  *
+ * One the game is still writing can be followed: loadStream(response, onProgress, true) gives a
+ * recording with grow(bytes) for what's been written since, and settle(over) to work out again
+ * what depends on the whole of it. Both change it in place: its objects stay the same ones.
+ *
  * Exposes window.ACMI = { load(bytes) -> Promise<recording>, parse(text), stateAt(obj, t), sideAt(obj, t) }.
  */
 (function () {
@@ -79,7 +83,7 @@
   }
   // Straight from the network, never holding the whole file: for a plain-text
   // recording (a zip has to arrive whole to be opened, so it goes to load()).
-  async function loadStream(response, onProgress) {
+  async function loadStream(response, onProgress, live) {
     const total = +response.headers.get('Content-Length') || 0;
     const reader = response.body.getReader(), told = onProgress;
     if (told) onProgress = (f) => { try { told(f); } catch (e) { reader.cancel().catch(() => {}); throw e; } };   // (it can call the reading off)
@@ -101,6 +105,13 @@
       if (onProgress && sinceYield > PIECE) { sinceYield = 0; onProgress(total ? got / total : 0); await yieldNow(); }
       const r = await reader.read();
       chunk = r.done ? null : r.value;
+    }
+    if (live) {
+      const rec = p.settle(true, true);
+      rec.got = got;   // bytes
+      rec.grow = (bytes) => { rec.got += bytes.length; p.feed(dec.decode(bytes, { stream: true })); return p.grow(); };
+      rec.settle = (over) => { if (over) { p.feed(dec.decode()); p.finish(); } else p.settle(false, true); };
+      return rec;
     }
     p.feed(dec.decode());
     return p.finish(true);
@@ -166,6 +177,7 @@
     const meta = {};
     const objects = new Map();
     const events = [];
+    let made = [], gone = [], out = null;   // objects new and removed since the last grow(); the recording, once there is one
     let t = 0, tMax = 0, tMin = Infinity, refLon = 0, refLat = 0, sawHeader = false;
 
     function obj(id) {
@@ -178,10 +190,10 @@
           st: [], slon: [], slat: [], salt: [], shdg: [], sroll: [], spitch: [], series: {},
           // everything worked out later, here from the start, so all objects keep one
           // shape and the draw loop's reads of them stay quick
-          name: '', side: '', turns: null, disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
+          name: '', side: '', said: '', turns: null, disp: null, locks: null, removedAt: null, inferredKill: false, ejectedFrom: null, ejectedAt: null,
           shooter: null, target: null, pilot: null, life: 0, _i: 0, _player: undefined, _ground: undefined, _spotAt: 0, _spot: null, _at: null,
         };
-        objects.set(id, o);
+        objects.set(id, o); made.push(o);
       }
       return o;
     }
@@ -222,7 +234,7 @@
         // A flat-world recording: only native x/y in metres. Lay it on the map near the reference point.
         lon = refLon + c[6] / M_PER_DEG_LON; lat = refLat + c[7] / M_PER_DEG_LAT; o.flat = true;
       } else return;
-      const hdg = !isNaN(c[8]) ? c[8] : c[5];
+      const hdg = !isNaN(c[8]) ? c[8] : c[5];   // (NaN for none: worked out once it's all here)
       const last = o.st.length - 1;
       const roll = isNaN(c[3]) ? 0 : c[3];   // degrees, right wing down positive
       const pitch = isNaN(c[4]) ? 0 : c[4];   // nose up positive
@@ -251,7 +263,7 @@
       if (c0 === '#') { t = parseFloat(line.slice(1)) || 0; if (t > tMax) tMax = t; return; }
       if (c0 === '-') {
         const o = objects.get(line.slice(1).trim());
-        if (o && o.t1 === null) { o.t1 = t; o.removedAt = t; }
+        if (o && o.removedAt === null) { o.t1 = t; o.removedAt = t; gone.push(o); }
         return;
       }
       if (line.startsWith('FileType=')) { sawHeader = true; meta.fileType = line.slice(9); return; }
@@ -321,8 +333,8 @@
     // An airbase that's taken, or anything else that changes hands: [[when, side], ...]
     function sideNow(o) {
       const s = sideOf(o.props);
-      if (o.side && s !== o.side) (o.turns || (o.turns = [[-Infinity, o.side]])).push([t, s]);
-      o.side = s;
+      if (o.said && s !== o.said) (o.turns || (o.turns = [[-Infinity, o.said]])).push([t, s]);
+      o.said = s;   // (not o.side: that's whose it is at the moment on screen)
     }
     // Everything something is locked on to: LockedTarget, LockedTarget1 and so on. The game
     // writes the whole list again when any of it changes, and never says one was dropped:
@@ -336,6 +348,28 @@
     function finish(file) {
       if (rest) { take(rest); rest = ''; }
       if (carry !== null) { lineOf(carry); carry = null; }
+      return settle(file);
+    }
+    // What's new since last time, added to the recording: { made, gone }, the objects that came and went
+    function grow() {
+      const fresh = [], wait = [], left = gone;
+      for (const o of made) (o.st.length ? fresh : wait).push(o);   // (one with no place yet isn't anywhere)
+      made = wait; gone = [];
+      for (const o of fresh) {
+        o.t0 = o.st[0]; o.name = nameOf(o); o.side = sideOf(o.props);
+        if (o.kind === 'air' && COPTER.test(o.name)) o.kind = 'heli';
+        out.objects.push(o); out.byId.set(o.id, o);
+        if (o.removedAt === null) out.here.push(o);
+      }
+      out.end = Math.max(tMax, out.start);
+      out.here = out.here.filter((o) => o.removedAt === null);
+      for (const o of out.here) o.t1 = out.end;
+      return { made: fresh, gone: left };
+    }
+    // live: there's more to come, so what's still there is taken to be there now, and the
+    // samples are kept as lists that can grow. Can be done over and over
+    function settle(file, live) {
+      for (const o of objects.values()) { o.destroyedAt = null; o.inferredKill = false; if (!live) o.ejectedFrom = o.ejectedAt = null; if (o.kind === 'heli') o.kind = kindOf(o.props.Type); }
     // Destroyed events mark their target
     // Nuclear Option sometimes says so in a message instead: Event=Message|id|Has been destroyed.
     const killMessage = (e) => e.type === 'Message' && /destroyed/i.test(e.text);
@@ -350,7 +384,8 @@
       o.t0 = o.st[0];
       // Never removed: weapons end at their last sample. Anything else is only
       // standing still (exporters skip objects that haven't moved), so it stays.
-      if (o.t1 === null) o.t1 = ['missile', 'bomb', 'shell', 'decoy'].includes(o.kind) ? o.st[o.st.length - 1] : o.kind === 'explosion' ? o.st[0] + 3 : tMax;
+      if (o.removedAt === null) o.t1 = live ? tMax : ['missile', 'bomb', 'shell', 'decoy'].includes(o.kind) ? o.st[o.st.length - 1] : o.kind === 'explosion' ? o.st[0] + 3 : tMax;
+      if (!live) {
       o.st = Float64Array.from(o.st); o.slon = Float64Array.from(o.slon); o.slat = Float64Array.from(o.slat);
       o.salt = Float32Array.from(o.salt); o.shdg = Float32Array.from(o.shdg); o.sroll = Float32Array.from(o.sroll); o.spitch = Float32Array.from(o.spitch);
       // No heading recorded: take it from the movement
@@ -361,9 +396,10 @@
         const a = j > i ? i : j, b = j > i ? j : i;
         o.shdg[i] = bearing(o.slon[a], o.slat[a], o.slon[b], o.slat[b]);
       }
-      o.name = o.props.Name || o.props.ShortName || o.props.Type || o.id;
-      o.side = sideOf(o.props);
       o.cur = null;   // not delete: that would turn every object into a slow dictionary one
+      }
+      o.name = nameOf(o);
+      o.side = sideOf(o.props);
       list.push(o);
     }
     // Any line of any file reads as an object with no place, so it's places that tell: a
@@ -393,7 +429,7 @@
     }
     // A parachutist is the pilot of the nearest aircraft on their side as they appear
     for (const p of list) {
-      if (p.kind !== 'para') continue;
+      if (p.kind !== 'para' || p.ejectedFrom) continue;   // (live, those told already stay told)
       let best = null, bd = 2000;
       for (const o of list) {
         if ((o.kind !== 'air' && o.kind !== 'heli') || o.side !== p.side) continue;
@@ -410,16 +446,19 @@
     for (const o of list) if (o.kind === 'air' && COPTER.test(o.name)) o.kind = 'heli';
 
     const fight = list.filter((o) => o.kind !== 'building' && o.kind !== 'marker');
-    const bounds = boundsOf(fight.length ? fight : list);
-    return {
+    const bounds = live && out ? out.bounds : boundsOf(fight.length ? fight : list);
+    made = made.filter((o) => !o.st.length); gone = [];
+    return out = Object.assign(out || {}, {
       meta, events, objects: list, byId: new Map(list.map((o) => [o.id, o])),
       start: tMin, end: Math.max(tMax, tMin), bounds,
       flat: list.some((o) => o.flat),
       title: meta.Title || meta.Mission || 'Untitled recording',
-    };
+      here: live ? list.filter((o) => o.removedAt === null) : null,
+    });
     }
-    return { feed, finish };
+    return { feed, finish, grow, settle };
   }
+  const nameOf = (o) => o.props.Name || o.props.ShortName || o.props.Type || o.id;
 
   function sideOf(p) {
     const s = ((p.Color || '') + ' ' + (p.Coalition || '')).toLowerCase();
