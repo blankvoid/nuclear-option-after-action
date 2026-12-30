@@ -8,7 +8,7 @@ const world = (files, more = {}) => { const w = Object.assign({ TextDecoder, set
 const HEAD = 'FileType=text/acmi/tacview\nFileVersion=2.2\n0,ReferenceTime=2026-01-01T00:00:00Z,ReferenceLongitude=0,ReferenceLatitude=0\n';
 
 test('numbers read out of a line are the ones + would give', () => {
-  const { ACMI } = world(['acmi.js']);
+  const { ACMI } = world(['js/acmi.js']);
   const odd = ['0', '-0', '-0.0', '1', '-1', '0.1', '-0.1', '.5', '-.5', '5.', '007.250', '3.0000001', '123456789012345', '0.12345678901234', '1234567.8901234',
     '12345678901234567890', '0.1234567890123456789', '1e3', '-2.5E-3', '+4', ' 7 ', '179.9999999', '0.3', '2.675'];
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -19,7 +19,7 @@ test('numbers read out of a line are the ones + would give', () => {
 });
 
 test('every length of T, empty fields, and lines with something escaped', () => {
-  const { ACMI } = world(['acmi.js']);
+  const { ACMI } = world(['js/acmi.js']);
   const at = (...lines) => { const o = ACMI.parse(HEAD + lines.map((l, i) => '#' + i + '\n' + l + '\n').join('')).objects[0], n = o.st.length - 1; return { o, n, v: [o.slon[n], o.slat[n], o.salt[n], o.sroll[n], o.spitch[n], o.shdg[n]] }; };
   const same = (got, want) => assert.deepEqual(Array.from(got.v), want);
   same(at('a1,T=1|2|3|4|5|6|7|8|9'), [1, 2, 3, 4, 5, 9]);
@@ -32,15 +32,15 @@ test('every length of T, empty fields, and lines with something escaped', () => 
 });
 
 test('a place kept as across and down goes where the place itself does', () => {
-  const { Wire } = world(['wire.js']);
+  const { Wire } = world(['js/wire.js']);
   const M = Array.from({ length: 16 }, (_, i) => (i % 5 === 0 ? 1.1 : 0.0003 * (i + 1))), P = Wire.projector({ transform: { _pixelMatrix3D: M, worldSize: 40000 } });
   for (const [lon, lat, z] of [[0, 0, 0], [0.31, -0.22, 900], [-0.4, 0.4, 12000]]) assert.deepEqual(Array.from(P.at(Wire.across(lon), Wire.down(lat), z)), Array.from(P(lon, lat, z)));
 });
 
 test('rings are laid out once, and again when the ground under them changes', () => {
-  const src = read('tools.js'), cut = (a, b) => { const i = src.indexOf('\n  ' + a), j = src.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
+  const src = read('js/tools.js'), cut = (a, b) => { const i = src.indexOf('\n  ' + a), j = src.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
   let asked = 0, high = 100; const pts = [], pen = { beginPath() { pts.length = 0; }, moveTo: (x, y) => pts.push([x, y]), lineTo: (x, y) => pts.push([x, y]) };
-  const w = world(['wire.js'], { DEG: 111319.49 });
+  const w = world(['js/wire.js'], { DEG: 111319.49 });
   vm.runInContext(cut('function metres(', 'function bearingOf(') + cut('function groundPath(', 'function label(') + '\nwindow.ring = ring;', w);
   const P = Object.assign(() => {}, { at: (u, v, z) => [u * 1000, v * 1000 - z, true] }), env = (ground) => ({ ctx: pen, P, E: 2, raised: true, ground, gh: () => { asked++; return high; } }), A = {}, B = {};
   w.ring(env(A), 0.1, 0.1, 5000); const first = JSON.stringify(pts), n = asked; assert.ok(n > 90);

@@ -32,7 +32,7 @@ PLAN_NAME = re.compile(r"[\w\- .,'()&]{1,80}\.plan\.json\Z")
 def version():
     """The page's version, as its details for a bug report give it."""
     try:
-        with open(os.path.join(HERE, 'app.js'), encoding='utf-8') as fh:
+        with open(os.path.join(HERE, 'js', 'app.js'), encoding='utf-8') as fh:
             return re.search(r"const VERSION = '([^']+)'", fh.read()).group(1)
     except (OSError, AttributeError):
         return 'unknown'

@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'acmi.js'), 'utf8'), w);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js/acmi.js'), 'utf8'), w);
 const kinds = (names) => Array.from(w.ACMI.parse('FileType=text/acmi/tacview\nFileVersion=2.2\n#0\n' + names.map((n, i) => 'a' + i + ',T=1|1|1000,Type=Air+FixedWing,Name=' + n).join('\n') + '\n#5\na0,T=1|1|1000\n').objects, (o) => o.kind);
 
 test('helicopters recorded as fixed wing are helicopters', () => {

@@ -139,23 +139,23 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | File | |
 | --- | --- |
 | `server.py` | Serves the page; lists recordings and custom missions |
-| `acmi.js` | Reads Tacview recordings |
-| `embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
-| `unity.js`, `game.js` | Read the maps, unit names and missions from the game's files |
+| `js/acmi.js` | Reads Tacview recordings |
+| `js/embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
+| `js/unity.js`, `js/game.js` | Read the maps, unit names and missions from the game's files |
 | `looks/` | The looks, a file each: colours, shapes, hits, blasts, opening and closing. [Making one](docs/LOOKS.md) |
-| `looks.js` | Gathers the looks, and paints the ground in their colours |
-| `towns.js` | Finds the towns, where the roads are thick, and the water; names the towns that have a name |
-| `wire.js`, `lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
-| `blasts.js` | Finds nuclear blasts, and draws them each look's way |
-| `sky.js` | The weather over the map: cloud and lightning, from the mission's file |
-| `ships.js` | How big each ship is drawn, and what the looks draw them with |
-| `ground.js` | The four kinds of vehicle, and what the looks draw them with |
-| `app.js` | The map, units, timeline and panels |
-| `tools.js`, `plan.js`, `tour.js` | The tools, planning, the tour |
-| `opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
-| `replays.js`, `missions.js` | The recordings folder a website remembers, and the folders of missions you add |
-| `store.js` | Keeps settings and plans in the browser |
-| `emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
+| `js/looks.js` | Gathers the looks, and paints the ground in their colours |
+| `js/towns.js` | Finds the towns, where the roads are thick, and the water; names the towns that have a name |
+| `js/wire.js`, `js/lines.js` | Draw the ground, grid and targets; its lines on the graphics card |
+| `js/blasts.js` | Finds nuclear blasts, and draws them each look's way |
+| `js/sky.js` | The weather over the map: cloud and lightning, from the mission's file |
+| `js/ships.js` | How big each ship is drawn, and what the looks draw them with |
+| `js/ground.js` | The four kinds of vehicle, and what the looks draw them with |
+| `js/app.js` | The map, units, timeline and panels |
+| `js/tools.js`, `js/plan.js`, `js/tour.js` | The tools, planning, the tour |
+| `js/opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
+| `js/replays.js`, `js/missions.js` | The recordings folder a website remembers, and the folders of missions you add |
+| `js/store.js` | Keeps settings and plans in the browser |
+| `js/emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |
 | `tools/make_release.py` | Packs the Windows zip, with its own Python (a `v…` tag on GitHub runs it) |
 | `tools/make_demo.py` | Writes the demo recording, `samples/demo-glass-anvil.zip.acmi` |

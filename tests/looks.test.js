@@ -5,8 +5,8 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
 const w = { console }; w.window = w; vm.createContext(w);
-const looks = ['looks.js', ...read('index.html').replace('sign.js', 'looks/carcosa.js').match(/looks\/\w+\.js/g)];   // (in the page's order)
-for (const f of ['acmi.js', ...looks, 'ships.js', 'ground.js']) vm.runInContext(read(f), w);
+const looks = ['js/looks.js', ...read('index.html').replace('js/sign.js', 'looks/carcosa.js').match(/looks\/\w+\.js/g)];   // (in the page's order)
+for (const f of ['js/acmi.js', ...looks, 'js/ships.js', 'js/ground.js']) vm.runInContext(read(f), w);
 const { Looks, Ships, Ground, Carcosa } = w, all = Object.entries(Looks.LOOKS);
 
 test('every look has a file, and the page loads it', () => {
@@ -21,7 +21,7 @@ test('a look given twice, or with a drawing of no known kind, is refused', () =>
 });
 
 // the pens app.js hands the aircraft's drawings
-const PENS = vm.runInNewContext('(' + read('app.js').match(/const PENS = (\{[\s\S]*?\n  \});/)[1] + ')');
+const PENS = vm.runInNewContext('(' + read('js/app.js').match(/const PENS = (\{[\s\S]*?\n  \});/)[1] + ')');
 
 test('every look has a helicopter of its own, which shows which way it is heading', () => {
   const helis = Looks.drawings('heli', PENS), airs = Looks.drawings('air', PENS), used = all.map(([, l]) => l.heli);
@@ -185,7 +185,7 @@ test('every look has an end of a briefing of its own, that says so, with every p
 
 test("each look has its own objectives and its own clouds, and there's more cloud the worse the weather", () => {
   for (const f of ['mark', 'sky']) assert.strictEqual(new Set(all.map(([, l]) => l[f])).size, all.length, f);
-  const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('js/sky.js'), v);
   const at = (x) => { const c = v.Sky.clouds(x); return [c.n, c.dark]; };
   assert.deepStrictEqual(at(0), [0, 0]); assert.deepStrictEqual(at(undefined), [0, 0]); assert.deepStrictEqual(at(0.5)[1], 0);
   for (let x = 0.1; x <= 1; x += 0.1) assert(at(x)[0] > at(x - 0.1)[0]);
@@ -195,7 +195,7 @@ test("each look has its own objectives and its own clouds, and there's more clou
 });
 
 test('lightning comes only in a storm, one strike at a time, often enough to notice and never a strobe', () => {
-  const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('sky.js'), v); const { flash } = v.Sky, starts = [];
+  const v = { Looks, Wire: {}, console }; v.window = v; vm.createContext(v); vm.runInContext(read('js/sky.js'), v); const { flash } = v.Sky, starts = [];
   let was = null;
   for (let t = 0; t < 3000; t += 0.05) {
     assert.strictEqual(flash(0.75, t), null);
@@ -211,7 +211,7 @@ test('the tilted looks have solid clouds, with a shadow and lightning, and the f
   let made = 0, stamped = 0;
   const pen = (count) => new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...a) => { if (k === 'drawImage' && count) stamped++; for (const x of a) if (typeof x === 'number') assert(isFinite(x), k); }), set: (t, k, x) => { t[k] = x; return true; } });
   v.document = { createElement: () => { made++; const c = pen(false); return { width: 0, height: 0, getContext: () => c }; } };
-  vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  vm.createContext(v); vm.runInContext(read('js/sky.js'), v);
   for (const [k, l] of all) {
     const s = skies[l.sky];
     if (l.flat) {
@@ -242,7 +242,7 @@ test('the tilted looks have solid clouds, with a shadow and lightning, and the f
 test('a solid cloud is made big, medium and small, in every look that asks for it', () => {
   const skies = Looks.drawings('sky', {}), seen = [], v = { Looks: Object.assign({}, Looks, { drawings: () => ({ probe: { layers: 9, flash: () => '#ffffff', shadow() {}, slice(c, S) { seen.push(S.puffs.map((p) => [...p])); } } }) }), Wire: { DEG: 111319.49, rgba: (h, a) => h + a }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
   const pen = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {} })), set: (t, k, x) => { t[k] = x; return true; } });
-  v.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) }; vm.createContext(v); vm.runInContext(read('sky.js'), v);
+  v.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) }; vm.createContext(v); vm.runInContext(read('js/sky.js'), v);
   v.Sky.draw({ ctx: pen, P: (lon, lat, z) => [400 + lon * 300, 300 - lat * 200 - z / 200, true], look: { sky: 'probe', ui: { bg: '#000000', ui: '#ffffff' } }, E: 2, raised: true, gh: () => 100, map: { getBearing: () => 0 } }, { weather: 0.5, cloud: 1500 }, { size: [81920, 81920], since: 0, pitch: 0.9, fade: 1 });
   assert(seen.length >= 9 && seen.length % 9 === 0);
   const had = [0, 0, 0];   // (big clouds, medium and small: a smaller one's made only of the smaller lobes)
@@ -265,7 +265,7 @@ test('the flat looks mark the ground as high as the cloud, traced right, each it
   const R = { w, h, heights }, m = { size: [40000, 30000] }, bdf = Looks.get('bdf'); let drew = [];
   const pen = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { drew.push(k); for (const x of a) if (typeof x === 'number') assert(isFinite(x), k); if (k === 'getTransform') return { a: 1, b: 0 }; if (k === 'createPattern') return { setTransform: (m) => { for (const x of Object.values(m)) assert(isFinite(x)); } }; if (k === 'getImageData') return { data: new Uint8ClampedArray(a[2] * a[3] * 4).fill(255) }; }), set: (t, k, x) => { t[k] = x; return true; } });
   const v = { document: { createElement: () => ({ getContext: () => pen }) }, Looks, Wire: { DEG: 111319.49, smooth: (r) => r.heights, rgba: (c, a) => c + a }, Path2D: class { moveTo() {} lineTo() {} closePath() {} }, console, innerWidth: 800, innerHeight: 600 }; v.window = v;
-  vm.createContext(v); vm.runInContext(read('sky.js'), v); const S = v.Sky;
+  vm.createContext(v); vm.runInContext(read('js/sky.js'), v); const S = v.Sky;
   const rings = S.reach(R, m, 500);
   assert.strictEqual(rings.length, 2);   // (the third hill's tip over 500 m is a speck)
   assert.strictEqual(S.reach(R, m, 1500).length, 0); assert.strictEqual(S.reach(R, m, 500), rings);
@@ -287,7 +287,7 @@ test('the flat looks mark the ground as high as the cloud, traced right, each it
 });
 
 test("a look's own things are in its own file: the shared ones don't ask which look it is", () => {
-  const shared = fs.readdirSync(path.join(__dirname, '..')).filter((f) => /\.(js|css)$/.test(f) && f !== 'sign.js');   // (sign.js is CARCOSA's way in)
+  const shared = ['js', 'css'].flatMap((d) => fs.readdirSync(path.join(__dirname, '..', d)).map((f) => d + '/' + f)).filter((f) => /\.(js|css)$/.test(f) && f !== 'js/sign.js');   // (sign.js is CARCOSA's way in)
   for (const f of shared) for (const [k] of all) {
     const text = read(f); assert(!text.includes('data-look=' + k), f + ' styles ' + k);
     if (k !== 'tactical') assert(!new RegExp("(look|LOOK)\\w*(\\.look)? ?[!=]==? ?'" + k + "'").test(text), f + ' asks for ' + k);   // (TACTICAL's the one you start with)
@@ -298,7 +298,7 @@ test("every look has a title for a new phase, which says what's ended and fits a
   const said = [], clamp = (x) => Math.max(0, Math.min(1, x)), grad = { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && !/NaN|undefined/.test(c), c); } };
   const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : /Gradient/.test(k) ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), String(k)); return { width: 10 }; }), set(o, k, v) { assert.ok(!/NaN|undefined/.test(String(v)), String(k) + ' ' + v); o[k] = v; return true; } });
   class Path2D { constructor() { return new Proxy({}, { get: () => () => {} }); } }
-  const src = read('opening.js'), i = src.indexOf('  function words(g, P, x'), j = src.indexOf('  const PHASES =', i);
+  const src = read('js/opening.js'), i = src.indexOf('  function words(g, P, x'), j = src.indexOf('  const PHASES =', i);
   const text = (c, s, x, y, o) => { assert.ok(!/NaN|undefined/.test(s + x + y + o.font + o.col + o.a), s); said.push(s); };
   const words = vm.runInNewContext(src.slice(i, j) + '; words', { W: () => 1000, text });
   const pens = { TAU: Math.PI * 2, clamp, seg: (t, a, b) => clamp((t - a) / (b - a)), out: (x) => 1 - (1 - x) ** 3, inOut: (x) => x, over_: (x) => x, hash: () => 0.5, rgba: (c, a) => { assert.ok(c && Number.isFinite(a)); return 'rgba(0,0,0,' + a + ')'; }, W: () => 1000, H: () => 700, text, emblem() {}, corners() {}, mono: (p) => p + 'px m', head: (p) => p + 'px h', words };
@@ -313,7 +313,7 @@ test("every look has a title for a new phase, which says what's ended and fits a
 });
 
 test('an objective keeps its bracket and its plate where they are as the camera moves, till it is clearly otherwise', () => {
-  const src = read('tools.js'), i = src.indexOf('  function crowd(seen, d, was) {'), j = src.indexOf('  function drawTargets(', i), { crowd, plated } = vm.runInNewContext(src.slice(i, j) + '; ({ crowd, plated })');
+  const src = read('js/tools.js'), i = src.indexOf('  function crowd(seen, d, was) {'), j = src.indexOf('  function drawTargets(', i), { crowd, plated } = vm.runInNewContext(src.slice(i, j) + '; ({ crowd, plated })');
   const fresh = () => ({ under: new Map(), main: null, numbered: new Set(), plate: {} }), d = 13;
   const run = (was, spots) => { const m = crowd(spots.map(([k, x, y]) => ({ k, x, y })), d, was); return plated(m, d, 90, was).map((q) => q.k).join() + ' of ' + m.map((q) => q.k).join(''); };
   // two at the very edge of crowding, with a third: a pixel's rounding either way
@@ -324,7 +324,7 @@ test('an objective keeps its bracket and its plate where they are as the camera 
 });
 
 test('an opening with words in it stays long enough for them to be read, and longer for a longer title', () => {
-  const o = { addEventListener() {}, performance: { now: () => 0 }, Looks, Wire: {}, console }; o.window = o; vm.createContext(o); vm.runInContext(read('opening.js'), o);
+  const o = { addEventListener() {}, performance: { now: () => 0 }, Looks, Wire: {}, console }; o.window = o; vm.createContext(o); vm.runInContext(read('js/opening.js'), o);
   const scenes = Looks.drawings('opening', {}), I = { title: 'OPERATION DUST CURTAIN', map: 'HEARTLAND', steps: 6 }, B = { top: 'A', title: 'B', by: 'C', cast: ['D', 'E F'], foot: 'G', end: 'H' };
   for (const [k, sc] of Object.entries(scenes)) {
     const r = sc.read; if (!r) continue;
@@ -356,7 +356,7 @@ test("TACTICAL's mark on a hit lies flat on the table", () => {
 });
 
 test('every emblem is drawn, as plain paths on the same square (nothing else in the file is read)', () => {
-  const keys = read('emblems.js').match(/KEYS = \[(.*?)\]/)[1].match(/\w+/g);
+  const keys = read('js/emblems.js').match(/KEYS = \[(.*?)\]/)[1].match(/\w+/g);
   assert(['boscali', 'primeva', 'kramenka'].every((k) => keys.includes(k)));
   for (const k of keys) {
     const svg = read('emblems/' + k + '.svg');

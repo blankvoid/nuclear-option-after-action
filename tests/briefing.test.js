@@ -60,7 +60,7 @@ test("a step's notes are kept, go in a link with their lines, and stay out of on
 });
 
 test('choosing another drawing tool lets go of the drawing picked, so its colour stays', () => {
-  const t = read('tools.js'), cut = (a, b) => { const i = t.indexOf('\n  ' + a), j = t.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return t.slice(i, j); };
+  const t = read('js/tools.js'), cut = (a, b) => { const i = t.indexOf('\n  ' + a), j = t.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return t.slice(i, j); };
   const zone = { kind: 'zone', color: 'orange' }, saved = {};
   const w = vm.runInNewContext('let tool = null, axisColour = "ink", touched, many = []; const picked = () => many.length ? many : touched ? [touched] : [], setPicks = (l) => { many = l.length > 1 ? l : []; touched = l[0] || null; }, stop = () => { tool = null; }, save = () => {}, mark = () => {};' +
     cut('function recolour(', 'function rename(') + cut('function pick(v)', 'function stop()') + '\n({ recolour, pick, picks: setPicks, at: () => [tool, axisColour, touched] })', { app: { store: { set: (k, v) => { saved[k] = v; } } }, window: {}, Plan: { active: () => true }, $: () => ({}) });
@@ -72,7 +72,7 @@ test('choosing another drawing tool lets go of the drawing picked, so its colour
 });
 
 test("a passing message doesn't move the unit list, nor does one while presenting squash it", () => {
-  const a = read('app.js'), i = a.indexOf('  let rosterTop = 0;'), els = { status: { offsetTop: 16, offsetHeight: 80 }, bar: { offsetTop: 800, offsetHeight: 50 }, roster: { style: {} } };
+  const a = read('js/app.js'), i = a.indexOf('  let rosterTop = 0;'), els = { status: { offsetTop: 16, offsetHeight: 80 }, bar: { offsetTop: 800, offsetHeight: 50 }, roster: { style: {} } };
   const fit = vm.runInNewContext(a.slice(i, a.indexOf("addEventListener('resize', fitRoster)", i)) + '\nfitRoster', { $: (id) => els[id], Math });
   fit(); const at = plain(els.roster.style);
   els.status.offsetHeight = 18; fit('SAVED'); assert.deepStrictEqual(plain(els.roster.style), at);
@@ -90,9 +90,9 @@ test("COPY puts another beside what's picked, as it stands at the step, and leav
 });
 
 test('whatever a key does while the panels are hidden, a button does too', () => {
-  const html = read('index.html'), css = read('app.css');
+  const html = read('index.html'), css = read('css/app.css');
   assert.match(html, /id="barebtn"/); assert.ok(!/body\.bare #barebtn[^{]*\{ display: none/.test(css));
-  for (const id of ['pn-back', 'pn-on', 'pn-notes', 'pn-full', 'pn-end']) assert.ok(read('plan.js').includes('id="' + id + '"'), id);
+  for (const id of ['pn-back', 'pn-on', 'pn-notes', 'pn-full', 'pn-end']) assert.ok(read('js/plan.js').includes('id="' + id + '"'), id);
 });
 
 test("SEE VIEW is there for a step with a view of its own, and lets go of what's followed", async () => {
@@ -104,7 +104,7 @@ test("SEE VIEW is there for a step with a view of its own, and lets go of what's
 });
 
 test("a drawing done puts its tool away and stays picked; the unit followed over a replay stays too", () => {
-  const t = read('tools.js'), cut = (a, b) => { const i = t.indexOf('\n  ' + a), j = t.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return t.slice(i, j); };
+  const t = read('js/tools.js'), cut = (a, b) => { const i = t.indexOf('\n  ' + a), j = t.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return t.slice(i, j); };
   for (const planning of [true, false]) {
     let let_go = 0, saved = 0;
     const w = vm.runInNewContext('let tool = "axis", axisColour = "violet", drawing = {}, edit = null, nodePick = 3, picks = [], lines = []; const setPicks = (l) => { picks = l; nodePick = -1; }, stamp = (L) => L, save = () => saved(), mark = () => {};' +
@@ -134,7 +134,7 @@ test('a unit destroyed at its last step is a loss, one only gone is not, and lin
 
 test('one a nuclear strike reaches at the next step goes as the wave gets there', async () => {
   const w = page(); await wait(5);
-  const g = { console, performance, Looks: { drawings: () => ({}) } }; g.window = g; vm.runInNewContext(read('blasts.js'), g); w.Blasts = g.Blasts;
+  const g = { console, performance, Looks: { drawings: () => ({}) } }; g.window = g; vm.runInNewContext(read('js/blasts.js'), g); w.Blasts = g.Blasts;
   await w.open(plan({ tokens: [jet('near', { until: 's1', dead: true, agl: 0, lon: 0.005 }), jet('far', { until: 's1', dead: true, agl: 0, lon: 3 }), jet('n', { type: 'plan.nuke20', from: 's2', until: 's2', agl: 0 })] })); await wait(5);
   const at = (id) => w.state.rec.objects.find((o) => o.planTok.id === id).destroyedAt, b = g.Blasts.find(w.state.rec)[0];
   assert.ok(b && at('near') >= b.t && at('near') <= b.t + b.took, 'near ' + at('near'));
@@ -142,5 +142,5 @@ test('one a nuclear strike reaches at the next step goes as the wave gets there'
 });
 
 test('the ground is drawn again once the map has taken a new size', () => {
-  assert.match(read('app.js'), /map\.on\('resize', \(\) => \{ groundSig = '';/);
+  assert.match(read('js/app.js'), /map\.on\('resize', \(\) => \{ groundSig = '';/);
 });

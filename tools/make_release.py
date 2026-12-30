@@ -24,7 +24,7 @@ LEAVE = ('.github/', 'tools/', 'tests/', '.gitignore', '.gitattributes', '.nojek
 
 
 def version():
-    with open(os.path.join(ROOT, 'app.js'), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, 'js', 'app.js'), encoding='utf-8') as f:
         return re.search(r"const VERSION = '([^']+)'", f.read()).group(1)
 
 

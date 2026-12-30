@@ -13,7 +13,7 @@ function page(pick, { kept = {}, full = false } = {}) {
   const w = { HOSTED: true, showDirectoryPicker: pick, setTimeout,
     indexedDB: { open: () => asked((o) => { o.result = { close() {}, transaction: (n, mode) => Object.assign(asked((tx) => (full && mode === 'readwrite' ? tx.onerror() : tx.oncomplete())), { objectStore: () => store }) }; o.onsuccess(); }) } };
   w.window = w; vm.createContext(w);
-  for (const f of ['replays.js', 'missions.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), w);
+  for (const f of ['js/replays.js', 'js/missions.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), w);
   return Object.assign(w.Missions, { kept });
 }
 const names = (l) => l.map((f) => f.name + ': ' + f.missions.map((m) => m.name).join(', '));
