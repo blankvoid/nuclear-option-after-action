@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const w = {}; w.window = w; vm.createContext(w);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'towns.js'), 'utf8'), w);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js/towns.js'), 'utf8'), w);
 const { Towns } = w;
 
 // streets every 200 m over a square, wide m each way about x, z

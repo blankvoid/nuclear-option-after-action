@@ -9,8 +9,8 @@ function page(kept = {}, { hash = '', embed = false } = {}) {
   w.window = w; w.EMBED = embed;
   w.Store = { get: (k, d) => (k in kept ? kept[k] : d), set(k, v) { kept[k] = v; }, del(k) { delete kept[k]; } };
   w.document = { write: (s) => wrote.push(s), createElement: () => ({}), head: { appendChild: (e) => css.push(e.href || e.src) } };
-  vm.runInContext(read('looks.js'), w);
-  for (const f of read('index.html').match(/looks\/\w+\.js|sign\.js/g)) vm.runInContext(read(f), w);
+  vm.runInContext(read('js/looks.js'), w);
+  for (const f of read('index.html').match(/looks\/\w+\.js|js\/sign\.js/g)) vm.runInContext(read(f), w);
   return { w, wrote, css };
 }
 

@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..'), from = process.argv[2];
 if (!from || !fs.existsSync(path.join(from, 'resources.assets'))) { console.error('Give it the game\'s NuclearOption_Data folder.'); process.exit(1); }
 
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'unity.js'), 'utf8'), w);
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/unity.js'), 'utf8'), w);
 const source = {
   size: async (n) => fs.statSync(path.join(from, n)).size,
   read: async (n, off, len) => {
@@ -64,7 +64,7 @@ const round = (x) => +x.toPrecision(5);
     for (const k of [d.key, d.asset]) if (k) out[k.toLowerCase()] = u;
   }
   const lines = Object.entries(out).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, u]) => '  ' + JSON.stringify(k) + ': ' + JSON.stringify(u));
-  fs.writeFileSync(path.join(ROOT, 'sight-table.js'), '/* Made by tools/make_sight.js from the game\'s own files: not by hand.\n' +
+  fs.writeFileSync(path.join(ROOT, 'js/sight-table.js'), '/* Made by tools/make_sight.js from the game\'s own files: not by hand.\n' +
     ' * unit: [radar size, how far off it can be seen (m), height, half its longest side,\n' +
     ' *        [[eyes [range, magnification, the fastest thing they can follow], radar [range, most signal, least, clutter, doppler, cone]], ...],\n' +
     ' *        and, if it can tell where a radar on it is: 1 one on the ground or at sea, 2 any] */\n' +

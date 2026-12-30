@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const ROOT = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const w = { console, TextDecoder, performance }; w.window = w; vm.createContext(w);
-for (const f of ['acmi.js', 'sight-table.js', 'sight.js']) vm.runInContext(read(f), w);
+for (const f of ['js/acmi.js', 'js/sight-table.js', 'js/sight.js']) vm.runInContext(read(f), w);
 const DEG = 111319.49, HEAD = 'FileType=text/acmi/tacview\nFileVersion=2.2\n0,ReferenceTime=2026-01-01T00:00:00Z\n';
 const TYPE = { air: 'Air+FixedWing', ground: 'Ground+Vehicle', building: 'Ground+Static+Building', missile: 'Weapon+Missile' };
 // units: { id, name, kind, side, at: [[t, x, y, alt, hdg], ...] in metres, more: { t: 'Prop=..' } }
@@ -71,7 +71,7 @@ test('every unit the maps know that moves or sees is in the table', () => {
   for (const [k, u] of Object.entries(JSON.parse(read('maps/index.json')).units)) if (u[1] !== 'building') assert.ok(w.Sight.row(k), k);
 });
 test('kills are only listed through the check for what your side saw', () => {
-  const app = read('app.js'), bare = app.split('\n').filter((l) => /rec\.kills\.(filter|find|forEach|map|slice)|of rec\.kills\b/.test(l) && !/sawKill|killsOf/.test(l)).map((l) => l.trim().slice(0, 60));
+  const app = read('js/app.js'), bare = app.split('\n').filter((l) => /rec\.kills\.(filter|find|forEach|map|slice)|of rec\.kills\b/.test(l) && !/sawKill|killsOf/.test(l)).map((l) => l.trim().slice(0, 60));
   const tally = app.slice(app.indexOf('  function result(rec) {'), app.indexOf('return { title:', app.indexOf('  function result(rec) {')));
   assert.ok(/if \(sawLost\(o\)\)/.test(tally) && /known\(o, /.test(tally), 'the ending counts only what your side would know');
   // where a weapon's own hit is looked up, and what's worked out from all of them

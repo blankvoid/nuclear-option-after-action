@@ -44,7 +44,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Game = { ready: () => true, small: () => false, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
   let lines = [];
   vm.createContext(w);
-  for (const f of ['store.js', 'replays.js', 'missions.js', 'acmi.js', 'links.js', 'plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  for (const f of ['js/store.js', 'js/replays.js', 'js/missions.js', 'js/acmi.js', 'js/links.js', 'js/plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
   w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start(i) { w.Opening.begun = i; }, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
@@ -176,7 +176,7 @@ function scripted() {
 }
 const readMission = (M) => {
   const g = { console, TextDecoder, TextEncoder, Map, Set, setTimeout };
-  g.window = g; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'), g);
+  g.window = g; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'), g);
   return JSON.parse(JSON.stringify(g.Game.addMission('Radar Raid', M)));
 };
 
@@ -269,7 +269,7 @@ test("what's kept of a mission doesn't change without a new VERSION", () => {
   // changed: bump VERSION in game.js so they're read again, then put both here
   const M = scripted(); M.airbases = [{ UniqueName: 'West', faction: '', Center: { x: 0, y: 0, z: 0 }, CaptureRange: 900, Disabled: true }];
   const m = readMission(M), keys = (o) => Object.keys(o).sort().join(' ');
-  const version = +/const VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8'))[1];
+  const version = +/const VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'js/game.js'), 'utf8'))[1];
   assert.deepStrictEqual([version, keys(m), keys(m.phases[0]), keys(m.phases[2]), keys(m.bases[0]), keys(m.objectives[1])], [
     14,
     'bases custom description env factions map messages mode name objectives phases routes side start',
@@ -327,7 +327,7 @@ test('the longer campaign missions open with their phases named, if all are ther
 });
 
 test('the demos a website lists are the ones in plans/demos', () => {
-  const named = /const DEMOS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'plan.js'), 'utf8'))[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
+  const named = /const DEMOS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'js/plan.js'), 'utf8'))[1].match(/'[^']+'/g).map((s) => s.slice(1, -1));
   assert.deepStrictEqual(named.sort(), fs.readdirSync(path.join(ROOT, 'plans', 'demos')).filter((f) => f.endsWith('.plan.json')).sort());
 });
 
@@ -547,7 +547,7 @@ test('an aircraft of no set type is an aircraft, and goes by its callsign alone'
   const tk = (id, type, label) => ({ id, type, side: 'Violet', label, lon: 0, lat: 0, agl: 1000, hdg: 0 });
   await w.open(plan({ tokens: [tk('a', 'plan.air', 'VIPER 1'), tk('b', 'plan.heli', 'DUSTOFF'), tk('c', 'plan.air', ''), tk('d', 'jet', 'BRAVO 1')] })); await wait(5);
   assert.deepStrictEqual(Array.from(w.recorded(), (o) => o.kind), ['air', 'heli', 'air', 'air']);
-  const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace(/\r\n/g, '\n'), cut = (from, to) => { const i = app.indexOf(from); assert.ok(i >= 0, from); return app.slice(i, app.indexOf(to, i) + to.length); };
+  const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8').replace(/\r\n/g, '\n'), cut = (from, to) => { const i = app.indexOf(from); assert.ok(i >= 0, from); return app.slice(i, app.indexOf(to, i) + to.length); };
   const label = vm.runInNewContext('const ARMS = {}, Game = { names: () => ({ jet: { name: "Jet" } }) };' + cut('  const NUKE = ', '\n') + cut('  const UNKNOWN_NAME', '\n  }\n') + cut('  function label(o) {', '\n  }\n') + 'label');
   assert.deepStrictEqual(Array.from(w.recorded(), label), ['VIPER 1', 'DUSTOFF', 'AIRCRAFT', 'Jet · BRAVO 1']);
 });

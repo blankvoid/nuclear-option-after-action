@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const w = {}; w.window = w; vm.createContext(w);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8'), w);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js/game.js'), 'utf8'), w);
 
 test('units called by a description go by their code name, and keep their sizes', () => {
   const units = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', 'index.json'), 'utf8')).units, names = {}, stats = {};

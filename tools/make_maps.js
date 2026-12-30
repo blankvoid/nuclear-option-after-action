@@ -37,7 +37,7 @@ function smaller(R, m) {
 (async () => {
   const w = { console, setTimeout, clearTimeout, performance, TextDecoder, TextEncoder, URL, location: { protocol: 'file:', hostname: '' } }; w.window = w;
   vm.createContext(w);
-  for (const f of ['unity.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  for (const f of ['js/unity.js', 'js/game.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   await w.Game.setFolder(fs.readdirSync(from).filter((n) => fs.statSync(path.join(from, n)).isFile()).map(file));
   fs.mkdirSync(TO, { recursive: true });
   const units = {}, list = [];

@@ -4,7 +4,7 @@
  * Run: node --test tests/screen.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const ROOT = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), APP = read('app.js'), CSS = read('app.css');
+const ROOT = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), APP = read('js/app.js'), CSS = read('css/app.css');
 
 // a piece of app.js, from where it starts to the line that ends it at the same indent
 function piece(start, end) {
@@ -15,7 +15,7 @@ function piece(start, end) {
 const page = (els, more = {}) => vm.createContext(Object.assign({ $: (id) => els[id] || null }, more));
 
 test('files that are not recordings are refused, and one with nothing in it', async () => {
-  const w = { TextDecoder, setTimeout, Blob, Response, DecompressionStream, console }; w.window = w; vm.createContext(w); vm.runInContext(read('acmi.js'), w);
+  const w = { TextDecoder, setTimeout, Blob, Response, DecompressionStream, console }; w.window = w; vm.createContext(w); vm.runInContext(read('js/acmi.js'), w);
   const load = (x) => w.ACMI.load(typeof x === 'string' ? new TextEncoder().encode(x) : x);
   const HEAD = 'FileType=text/acmi/tacview\nFileVersion=2.2\n0,ReferenceTime=2026-01-01T00:00:00Z\n';
   const photo = Uint8Array.from({ length: 40000 }, (_, i) => (i * 7919 + i * i) % 256); photo.set([0xff, 0xd8, 0xff, 0xe0]);
@@ -51,7 +51,7 @@ test('the lists and panels open one at a time', () => {
     assert.deepEqual(Object.keys(els).filter((k) => !els[k].hidden), [x]);
   }
   for (const [what, id] of [['async function showPicker() {', 'picker'], ['function toggleHelp() {', 'help'], ['function toggleDebrief() {', 'debrief']]) assert.ok(piece(what, '}').includes("onlyOpen('" + id + "')"), what);
-  assert.match(read('plan.js'), /function open\(\) \{\s+app\.onlyOpen\('planpick'\)/);
+  assert.match(read('js/plan.js'), /function open\(\) \{\s+app\.onlyOpen\('planpick'\)/);
 });
 
 test('the mark nearest the pointer says what it is, and lets the pointer through', () => {
@@ -68,10 +68,10 @@ test('the mark nearest the pointer says what it is, and lets the pointer through
 });
 
 test('questions are asked on the page, not in the browser\'s own boxes', async () => {
-  for (const f of fs.readdirSync(ROOT).filter((x) => x.endsWith('.js'))) assert.doesNotMatch(read(f), /(^|[^.\w'])(prompt|confirm|alert)\(['"`\w]/m, f);
+  for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter((x) => x.endsWith('.js')).map((x) => 'js/' + x)) assert.doesNotMatch(read(f), /(^|[^.\w'])(prompt|confirm|alert)\(['"`\w]/m, f);
   let up = null;
   const make = (tag) => { const on = {}; return { tag, kids: [], append(...k) { this.kids.push(...k); }, setAttribute() {}, addEventListener(n, f) { on[n] = f; }, fire(n, e) { on[n](Object.assign({ stopPropagation() {}, preventDefault() {} }, e)); }, click() { this.onclick(); }, focus() {}, select() {}, showModal() { up = this; }, close() { up = null; }, remove() {} }; };
-  const w = { document: { createElement: make, body: { append() {} } } }; w.window = w; vm.createContext(w); vm.runInContext(read('ask.js'), w);
+  const w = { document: { createElement: make, body: { append() {} } } }; w.window = w; vm.createContext(w); vm.runInContext(read('js/ask.js'), w);
   const field = () => up.kids.find((k) => k.tag === 'input'), buttons = () => up.kids.at(-1).kids;
   let p = w.Ask.text('A note?', 'was'); assert.equal(field().value, 'was');
   field().value = 'splash one'; up.fire('keydown', { key: 'Enter', target: field() }); assert.equal(await p, 'splash one'); assert.equal(up, null);
@@ -93,7 +93,7 @@ test('the timeline keeps its room in a narrow window, and what stands on the bar
 
 test('peaks at the edge of having room, or of how many there may be, stay as they are while the map slides', () => {
   const w = { console, innerWidth: 1000, innerHeight: 800, Lines: {}, Looks: { drawings: () => ({}) } }; w.window = w;
-  require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'wire.js'), 'utf8'), w);
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'js/wire.js'), 'utf8'), w);
   // from one frame to the next: how many went, on the screen at both
   const slide = (list, at, inside, frames) => {
     let had = new Map(), blinks = 0;
@@ -114,7 +114,7 @@ test('peaks at the edge of having room, or of how many there may be, stay as the
 });
 
 test("phases' names on the timeline never run over one another, however many there are", () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8'), from = src.indexOf('  function fitPhases()'), code = src.slice(from, src.indexOf("window.addEventListener('resize', fitPhases)", from));
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/app.js'), 'utf8'), from = src.indexOf('  function fitPhases()'), code = src.slice(from, src.indexOf("window.addEventListener('resize', fitPhases)", from));
   const lay = (names, wide) => {   // (a letter 7 px wide; named to the left from three quarters along)
     const all = names.map((name, i) => {
       const x = i / names.length * wide, end = i / names.length > 0.75, b = { dataset: { n: String(i + 1), name: i + 1 + ' · ' + name }, textContent: '' };
@@ -133,7 +133,7 @@ test("phases' names on the timeline never run over one another, however many the
 });
 
 test('the end of a briefing with more phases than there is room for says how many, and still the last', () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'opening.js'), 'utf8'), from = src.indexOf('  function ending(info)'), code = src.slice(from, src.indexOf('  const ended =', from));
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/opening.js'), 'utf8'), from = src.indexOf('  function ending(info)'), code = src.slice(from, src.indexOf('  const ended =', from));
   const of = (n) => new Function('info', 'let T; const cv = {}, matchMedia = () => ({}), performance = { now: () => 0 };' + code + ' ending(info); return T.P;')({ title: 'x', phases: Array.from({ length: n }, (_, i) => 'p' + (i + 1)) });
   assert.deepEqual(of(7).nos, ['1', '2', '3', '4', '5', '6', '7']); assert.deepEqual(of(0).phases, []);
   assert.deepEqual(of(8).phases.slice(4), ['P5', '2 MORE', 'P8']); assert.deepEqual(of(8).nos.slice(4), ['5', '6\u20137', '8']);

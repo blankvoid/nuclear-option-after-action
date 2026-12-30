@@ -3,10 +3,10 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), zlib = require('node:zlib');
 const ROOT = path.join(__dirname, '..'), src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const app = src('app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
+const app = src('js/app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
 
 const w = { console, TextDecoder, setTimeout, Response, Blob, DecompressionStream, performance }; w.window = w; vm.createContext(w);
-for (const f of ['acmi.js', 'looks.js', 'blasts.js']) vm.runInContext(src(f), w);
+for (const f of ['js/acmi.js', 'js/looks.js', 'js/blasts.js']) vm.runInContext(src(f), w);
 vm.runInContext("const Wire = { DEG: 111319.49 }, WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']), squadOf = () => '', state = {}, store = {};" + cut('  function lastState(o) {', '\n  }\n') + '\n}\n' +
   cut('  function indexTime(rec) {', '  // opts.plan: a plan') + cut('  // Who fired each weapon', '  // The emblem of the side the replay') + cut('  function extend(rec,', '  // Who shot whom, the pilots') +
   '\nwindow.app = { indexTime, workOut, extend, pilots: (r) => r.pilots };', w);
