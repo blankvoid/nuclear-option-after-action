@@ -5,8 +5,8 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const w = { console, TextDecoder }; w.window = w; vm.createContext(w);
-for (const f of ['acmi.js', 'looks.js', 'blasts.js']) vm.runInContext(src(f), w);
-const app = src('app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
+for (const f of ['js/acmi.js', 'js/looks.js', 'js/blasts.js']) vm.runInContext(src(f), w);
+const app = src('js/app.js'), cut = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j); };
 vm.runInContext("const Wire = { DEG: 111319.49 }, WEAPON = new Set(['missile', 'bomb', 'shell', 'decoy']);" + cut('  function lastState(o) {', '\n  }\n') + '\n}\n' +
   cut('  // Who fired each weapon', '  // The emblem of the side the replay') + '\nwindow.infer = inferShooters;', w);
 
@@ -118,7 +118,7 @@ test('what changes hands has the side it was on at the time', () => {
 });
 
 test('outside a plan, what the map shows goes by its own settings', () => {   // (it was off in every replay: no objectives, rings or radar)
-  const t = src('tools.js'), i = t.indexOf('  function at(k, d) {'), line = t.slice(i, t.indexOf('\n', i));
+  const t = src('js/tools.js'), i = t.indexOf('  function at(k, d) {'), line = t.slice(i, t.indexOf('\n', i));
   const at = (step) => vm.runInNewContext('const stepNow = () => step;' + line + '; at', { step });
   assert.strictEqual(at(null)('radar', true), true); assert.strictEqual(at(null)('radar', false), false);
   assert.strictEqual(at({ flag: () => undefined })('radar', true), true); assert.strictEqual(at({ flag: () => false })('radar', true), false);

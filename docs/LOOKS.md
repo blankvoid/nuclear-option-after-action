@@ -11,7 +11,7 @@ Four rules:
 1. **Never lie about the fight.** Positions, headings, names, counts, times, who hit whom and how far a blast reached are the same in every look. Style the drawing, not the facts. Where a look plays tricks (Carcosa), they're kept to scenery that can't be mistaken for data.
 2. **The units come first.** Ground, borders and effects stay quieter than the aircraft. Check with fifty units on the screen, not one.
 3. **Don't look like the others.** Put the new arrow, ship and colours next to the existing ones at real size, about 16 px.
-4. **The same moment always looks the same.** Anything random comes from a seed (`own()` in `blasts.js`), and anything that moves goes by the recording's time, so pausing, winding back and videos all work.
+4. **The same moment always looks the same.** Anything random comes from a seed (`own()` in `js/blasts.js`), and anything that moves goes by the recording's time, so pausing, winding back and videos all work.
 
 ## The parts
 
@@ -33,7 +33,7 @@ An `ending` is what's shown at the end of a briefing, under the look's key: `(g,
 
 A `closing` is what's shown when a replay has played to its end, over everything: `{ time, still, wait, over(g, t) }`, under the look's key. `wait: [a, b]` is where it stops with everything there to read, till a click; then it goes on from `b`, which must have the same picture, to `time`. A video doesn't wait. `O.S.info.result` has what each side lost. It gives the losses and doesn't say who won, because the recording doesn't. `aar.close()` in the console plays it, and `Opening.hold(4)` stops it 4 seconds in. **VIEW > A CLOSING SCENE AT THE END** turns them off.
 
-One look isn't in the page or the list until it's been found (`sign.js`). It's added after the page has loaded, so it says which look it goes `after`, and `Looks.add` puts its drawings into the tables already handed out. A new look also needs a line in `looks/carcosa.css`.
+One look isn't in the page or the list until it's been found (`js/sign.js`). It's added after the page has loaded, so it says which look it goes `after`, and `Looks.add` puts its drawings into the tables already handed out. A new look also needs a line in `looks/carcosa.css`.
 
 A look can name another's drawing instead of having its own (the chevron is FLAT's, the arrow RETRO's). If a name isn't there, FLAT's is drawn.
 
@@ -43,28 +43,28 @@ The fields, and who draws what they name:
 |---|---|---|
 | `name`, `era` | the menu's name and the line under it | |
 | `pitch`, `bearing`, `flat` | the camera's tilt. `flat: true` looks straight down and lays heights flat | |
-| `ink` or `day` | a light screen (paper, or daylight): turns off glows, darkens writing | `app.css`, `body.ink`, `body.light` |
-| `ui` | the page's colours and type: `bg`, `ui`, `hi`, `dim`, `panel`, `font`, `head` | `styleScreen()` in `app.js` |
+| `ink` or `day` | a light screen (paper, or daylight): turns off glows, darkens writing | `css/app.css`, `body.ink`, `body.light` |
+| `ui` | the page's colours and type: `bg`, `ui`, `hi`, `dim`, `panel`, `font`, `head` | `styleScreen()` in `js/app.js` |
 | `side`, `ai` | the sides' colours for players, and for AI units (left out, they're worked out by fading `side`) | |
 | `selected` | the picked unit's colour, unlike any side's | |
 | `label` | the font of names on the map. Must start with a weight and a size in px | |
-| `fx` | `scan`, `grain`, `vignette`, `bloom`, each 0 to 1 | `app.css`; `bloom()` in `app.js` |
-| `glow`, `edge`, `halo` | a glow round units, or an edge in the screen's colour; how wide a halo names have (px, 3 if left out) | `draw()` in `app.js` |
-| `terrain` | the ground's colours, for PICTURE (`land`, `sea`, `texture`, `amount`) and for every kind (`coast`, `glow`, `contour`) | `paint()` in `looks.js`; `wire.js` |
-| `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only; `hex.waves`: cloud waves, and `hex.turned`, 0 to 1, how many curl the other way) | `wire.js` |
-| `called` | what a town is called, if not by its own name: `(name, which)` gives `{ name, there, struck }` | the towns in `wire.js`, found by `towns.js` |
-| `air` | the aircraft's shape | `air`; `aircraft()` in `app.js` |
-| `heli` | the helicopter's | `heli`; `drawParts()` in `app.js` |
-| `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `app.js` |
-| `ship` | ships **and** vehicles: the same name for both | `ship`, `ships.js`; `vehicle`, `ground.js` |
-| `hit` | how a hit is marked | `hit`; `hitMarks()` in `app.js` |
-| `mark` | an objective: what's round each target, its plate, and its number in the briefing | `mark`; `MARKS` in `tools.js` |
-| `sky` | cloud and lightning, where the mission has them | `sky`, `sky.js` |
-| `blast` | a nuclear blast: `how`, and its `hot`, `core` and `edge` colours (`word`: the yield's, if `hot` can't be read) | `blast`, `blasts.js`; `dome`, for the wave standing over the ground in tilted looks, which the blast asks for with `shell(S, name)` |
+| `fx` | `scan`, `grain`, `vignette`, `bloom`, each 0 to 1 | `css/app.css`; `bloom()` in `js/app.js` |
+| `glow`, `edge`, `halo` | a glow round units, or an edge in the screen's colour; how wide a halo names have (px, 3 if left out) | `draw()` in `js/app.js` |
+| `terrain` | the ground's colours, for PICTURE (`land`, `sea`, `texture`, `amount`) and for every kind (`coast`, `glow`, `contour`) | `paint()` in `js/looks.js`; `js/wire.js` |
+| `grid`, `groundDim`, `road`, `roadEdge`, `frame`, `hex` | the ground's lines, how strong they are, the map's edge, and a lattice (`hex.sea`: over the sea only; `hex.waves`: cloud waves, and `hex.turned`, 0 to 1, how many curl the other way) | `js/wire.js` |
+| `called` | what a town is called, if not by its own name: `(name, which)` gives `{ name, there, struck }` | the towns in `js/wire.js`, found by `js/towns.js` |
+| `air` | the aircraft's shape | `air`; `aircraft()` in `js/app.js` |
+| `heli` | the helicopter's | `heli`; `drawParts()` in `js/app.js` |
+| `ribbon` | tilted looks: trails as ribbons this many px either side | `ribbon()` in `js/app.js` |
+| `ship` | ships **and** vehicles: the same name for both | `ship`, `js/ships.js`; `vehicle`, `js/ground.js` |
+| `hit` | how a hit is marked | `hit`; `hitMarks()` in `js/app.js` |
+| `mark` | an objective: what's round each target, its plate, and its number in the briefing | `mark`; `MARKS` in `js/tools.js` |
+| `sky` | cloud and lightning, where the mission has them | `sky`, `js/sky.js` |
+| `blast` | a nuclear blast: `how`, and its `hot`, `core` and `edge` colours (`word`: the yield's, if `hot` can't be read) | `blast`, `js/blasts.js`; `dome`, for the wave standing over the ground in tilted looks, which the blast asks for with `shell(S, name)` |
 | `group`, `faction`, `badge`, `kicker`, `ground` | for a look that belongs to one of the game's sides | |
 | `play` | Carcosa only: it changes as the recording plays (and `dark`, once the page behind everything has gone: `body.overdark`), and isn't quite the same once a recording has been watched to its end: it opens in the dark, with a bill (`localStorage['aar.carcosa.nights']`: remove it for a first night again) | the first part of `looks/carcosa.js` |
 
-Two go by the look's own key. One is `phase`, the title a briefing has as a new phase begins: `(g, t, P)`, a function over the map (`P` is described in [opening.js](../opening.js)). It must say what has ended as well as what's next, which `words(g, P, x, …)` does, and shrinks a long name to fit. The other is its **opening**, run by [opening.js](../opening.js), for when a briefing is presented. Without one it's a plain fade.
+Two go by the look's own key. One is `phase`, the title a briefing has as a new phase begins: `(g, t, P)`, a function over the map (`P` is described in [opening.js](../js/opening.js)). It must say what has ended as well as what's next, which `words(g, P, x, …)` does, and shrinks a long name to fit. The other is its **opening**, run by [opening.js](../js/opening.js), for when a briefing is presented. Without one it's a plain fade.
 
 ### How each drawing is asked for
 
@@ -132,7 +132,7 @@ What to look at:
 
 - The ground's lines are on their own canvas, redrawn only when the camera, look or ground changes. If a look changes its own colours later, call `styleScreen()` and clear `groundSig`.
 - PICTURE is painted once for each look, so colours changed after that don't reach it.
-- A canvas `shadowBlur` fills small holes. Cut details out with `cut()` from `ships.js`, not as real holes.
+- A canvas `shadowBlur` fills small holes. Cut details out with `cut()` from `js/ships.js`, not as real holes.
 - Units drawn in pale colours vanish on pale tarmac in PICTURE. Use `edge`.
 - A colour that reads on the paper may not on a panel, a yellow wash or the sea. Side colours want a contrast of 3.5 or more, AI units 3.
 - The page works offline, with only the fonts in `vendor/fonts`. Anything else needs a fallback in its list.

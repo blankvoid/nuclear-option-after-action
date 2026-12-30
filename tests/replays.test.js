@@ -10,7 +10,7 @@ function page(pick, { hosted = true, kept = {} } = {}) {
   const store = { get: (k) => ({ result: kept[k] }), put: (v, k) => { kept[k] = v; return {}; }, delete: (k) => { delete kept[k]; return {}; } };
   const w = { HOSTED: hosted, showDirectoryPicker: pick, setTimeout,
     indexedDB: { open: () => asked((o) => { o.result = { close() {}, transaction: () => asked((tx) => tx.oncomplete()) }; const t = o.result.transaction; o.result.transaction = () => Object.assign(t(), { objectStore: () => store }); o.onsuccess(); }) } };
-  w.window = w; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'replays.js'), 'utf8'), w);
+  w.window = w; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js/replays.js'), 'utf8'), w);
   return Object.assign(w.Replays, { kept });
 }
 
