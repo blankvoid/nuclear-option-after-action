@@ -166,20 +166,33 @@ def steam_libraries():
     return out
 
 
+def tacview_export_folder():
+    """The folder Tacview itself exports to, if it's been set (Windows only)."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Raia Software Inc.') as k:
+            path = winreg.QueryValueEx(k, 'TacviewExportPath')[0]
+            return path if isinstance(path, str) and path else None
+    except (OSError, ImportError):
+        return None
+
+
 def default_folders():
     """Where Nuclear Option puts recordings when its export folder is left empty.
 
-    The game first asks Tacview where its recordings go, then falls back to a
-    Recordings folder of its own. We look in all the likely places: in your Windows
-    profile, or on Linux and the Steam Deck inside the game's Proton prefix."""
+    The game first asks Tacview where its recordings go, then uses Documents\\Tacview,
+    and failing that a Tacview folder beside its own saves. We look in all the likely
+    places: in your Windows profile, or on Linux and the Steam Deck inside the game's
+    Proton prefix."""
     homes = [os.path.expanduser('~')]
     for lib in steam_libraries():   # Proton keeps a Windows profile per game
         homes.append(os.path.join(lib, 'steamapps', 'compatdata', STEAM_APP, 'pfx', 'drive_c', 'users', 'steamuser'))
-    out = []
+    tacview = tacview_export_folder()
+    out = [tacview] if tacview else []
     for home in homes:
         game = os.path.join(home, 'AppData', 'LocalLow', 'Shockfront', 'NuclearOption')
         docs = [os.path.join(home, 'Documents'), os.path.join(home, 'OneDrive', 'Documents')]
-        out += [os.path.join(game, 'Recordings'), os.path.join(game, 'Replays'), game]
+        out += [os.path.join(game, 'Recordings'), os.path.join(game, 'Replays'), os.path.join(game, 'Tacview'), game]
         for d in docs:
             out += [os.path.join(d, 'Tacview'), os.path.join(d, 'Tacview', 'Recordings')]
     out.append(os.path.join(HERE, 'samples'))

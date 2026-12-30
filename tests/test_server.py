@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -115,6 +116,22 @@ class ServerTest(unittest.TestCase):
 
     def test_it_says_which_copy_it_is(self):
         self.assertEqual(server.running_on(self.srv.server_port), {'version': server.VERSION, 'folder': server.HERE})
+
+
+class FoldersTest(unittest.TestCase):
+    def folders(self, **value):   # with a registry holding this, or nothing
+        reg = unittest.mock.MagicMock()
+        reg.QueryValueEx.side_effect = lambda k, name: (value[name], 1) if name in value else (_ for _ in ()).throw(FileNotFoundError())
+        with unittest.mock.patch.dict(sys.modules, winreg=reg):
+            return server.default_folders()
+
+    def test_tacviews_own_folder_comes_first(self):
+        self.assertEqual(self.folders(TacviewExportPath='D:/Flights')[0], 'D:/Flights')
+
+    def test_without_one_the_usual_places_are_looked_in(self):
+        for fs in (self.folders(), self.folders(TacviewExportPath='')):
+            self.assertTrue(all(fs))
+            self.assertIn(os.path.join(os.path.expanduser('~'), 'AppData', 'LocalLow', 'Shockfront', 'NuclearOption', 'Tacview'), fs)
 
 
 class StampTest(unittest.TestCase):
