@@ -29,7 +29,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
 - **Draw and measure:** lines, arrows, zones, range rings, from the icons on the left.
-- **See what they see:** radar (**E**) shows what the unit you've picked covers, radar and eyes, with a line to everything it's finding. Everyone else's stays faint.
+- **See what they see:** radar (**E**) shades the ground the picked unit's radar covers, with gaps where hills or the horizon hide anything flying lower than about 100 m. A dotted ring is how far its eyes reach, and a line goes to everything it's finding. Everyone else's stays faint.
 - **Only what your side saw:** in **VIEW**. The enemy's units appear only once your side could have spotted them ([more below](#only-what-your-side-saw)).
 - **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. It stays up till you click or press a key, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
@@ -101,7 +101,7 @@ The recording has every unit your game knows of, whether or not your side has sp
 
 ### Only what your side saw
 
-**VIEW** → **ONLY WHAT MY SIDE SAW** hides the enemy's units until your side could have spotted them, in a replay or live. One that's lost is left as an outline where it was last known. The unit list, kill feed, timeline, cards and debrief keep to it too.
+**VIEW** → **ONLY WHAT MY SIDE SAW** hides the enemy's units until your side could have spotted them, in a replay or live. A live game opens with it on: turn it off and it's off for that game only. One that's lost is left as an outline where it was last known. The unit list, kill feed, timeline, cards and debrief keep to it too.
 
 It's an estimate, and says so by the title: the recording doesn't say who had spotted what. It's worked out from the game's own figures for each unit's radar, eyes and stealth, where everyone was, and the hills between them. It can't know about jamming, trees and buildings in the way, or what a jet carries under its wings. If you joined a game partway, what your side had found before that isn't known either, until someone locks it.
 

@@ -270,6 +270,9 @@ body.ended.tilted::before { opacity: 0; }
 #bar .skip { width: 34px; padding: 4px 0; display: flex; align-items: center; justify-content: center; }
 #bar .skip + #play, #play + .skip { margin-left: -10px; }   /* the three as one group */
 #helpbtn { width: 34px; padding: 6px 0; text-align: center; }
+/* no graphics card to draw the map with */
+#nogl { position: fixed; z-index: 60; left: 50%; top: 42%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(520px, 92vw); padding: 18px 22px; color: #e8f2fa; background: #0b141c; border: 1px solid #6f8ba0; font-size: 16px; line-height: 1.5; }
+#nogl h2 { margin: 0 0 8px; font-size: 20px; } #nogl p { margin: 0; }
 /* a game still being played: lit while it's shown as it happens, dim when you've gone back */
 #livebtn { white-space: nowrap; color: var(--dim); } #livebtn::before { content: '●'; margin-right: 5px; }
 #livebtn.on { color: var(--red); border-color: var(--red); }

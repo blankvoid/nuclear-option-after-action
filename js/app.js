@@ -36,14 +36,20 @@
   };
 
   // ---------- map ----------
-  const map = new maplibregl.Map({
+  // (with no WebGL 2 there's no map to be had, and the page would just stay empty: say why)
+  function noMap() {
+    const d = document.createElement('div'); d.id = 'nogl'; d.setAttribute('role', 'alert');
+    d.innerHTML = '<h2>THE MAP CAN\'T BE DRAWN</h2><p>This browser isn\'t letting the page use the graphics card (WebGL 2). Turn on “graphics acceleration” or “hardware acceleration” in its settings and restart it, update the graphics driver, or try another browser.</p>';
+    document.body.append(d);
+  }
+  const map = (() => { try { return new maplibregl.Map({
     container: 'map',
     // its background is see-through: the page behind gives the look's colour. (Painted
     // onto the 3D terrain, a colour would be kept in tiles it has drawn, and a change of
     // look would leave patches of the old one.)
     style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }] },
     center: [0, 0], zoom: 8, pitch: 50, maxPitch: 75, attributionControl: false, dragRotate: true,
-  });
+  }); } catch (e) { noMap(); throw e; } })();
   // MapLibre's raised ground is in square tiles, each with a skirt hung round it to hide the
   // cracks between them: kilometres deep, so from low down they hung below the map's edge,
   // the picture smeared down them. Here they stop at sea level, which is as deep as a crack
@@ -1508,6 +1514,9 @@
   // Only what your side could have seen: the enemy's units while they're seen, then where they
   // last were. Everything that would give one away asks here: the map, the lists, the kills
   state.sight = store.get('sight', false);
+  // A game still being played opens with it on, whatever it's set to for replays: turned off, it's
+  // off for that game (rec.sight), and the next one starts with it on again
+  const sightOn = (r = state.rec) => (r && r.sight !== undefined ? r.sight : state.sight);
   let sightNow = null, sightDone = 0;   // for the recording that's open; how much of it is worked out, 0 to 1
   function sightFor(rec) {
     const g = relief && terrainMap ? relief : null;
@@ -1517,7 +1526,7 @@
     }
     return sightNow;
   }
-  const sighted = () => { const r = state.rec; return state.sight && r && r.friendly && !r.isPlan && !window.EMBED ? sightFor(r) : null; };
+  const sighted = () => { const r = state.rec; return r && sightOn(r) && r.friendly && !r.isPlan && !window.EMBED ? sightFor(r) : null; };
   const theirs = (o, t) => { const f = state.rec.friendly, s = ACMI.sideAt(o, t); return s !== f && s !== 'neutral'; };
   // null: shown where it is; else { at: when it was last known, or null: not known of }
   function unseen(o, t) {
@@ -1574,8 +1583,8 @@
   }
   function toggleSight() {
     const rec = state.rec;
-    if (!state.sight && rec && !rec.isPlan && !rec.friendly) { setStatus('NO SIDE OF YOURS IN THIS RECORDING'); setTimeout(() => setStatus(), 3000); return; }
-    state.sight = !state.sight; store.set('sight', state.sight);
+    if (!sightOn(rec) && rec && !rec.isPlan && !rec.friendly) { setStatus('NO SIDE OF YOURS IN THIS RECORDING'); setTimeout(() => setStatus(), 3000); return; }
+    if (rec && rec.sight !== undefined) rec.sight = !rec.sight; else { state.sight = !state.sight; store.set('sight', state.sight); }
     lastFeed = null; lastCard = -1; rosterKey = '';
     if (rec) { subLine(rec, rec.isPlan); buildTicks(); }
     markView();
@@ -1711,7 +1720,7 @@
     const bits = [];
     if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
     if (rec.meta.Author) bits.push(rec.meta.Author);
-    const tell = !(state.sight && rec.friendly);   // (not with only your side's view)
+    const tell = !(sightOn(rec) && rec.friendly);   // (not with only your side's view)
     if (tell) bits.push(rec.objects.filter((o) => o.kind === 'air' || o.kind === 'heli').length + ' AIRCRAFT');
     if (tell && rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
     bits.push(fmtT(rec.end - rec.start));
@@ -1769,6 +1778,7 @@
     history.replaceState(null, '', f.handle ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     rec.live = !!rec.grow;   // (the game's still writing it: see follow)
+    if (rec.live) rec.sight = true;
     rec.from = location.search;   // (its address, put back when it's gone back to)
     await openRec(rec, label);
     keepSide(rec, f);
@@ -3273,7 +3283,7 @@
     ['labels', 'LABELS', 'L', () => state.labels, toggleLabels],
     ['weapons', 'WEAPONS AND FLARES', 'W', () => state.weapons, toggleWeapons],
     ['locks', 'LOCKS', 'K', () => state.locks, toggleLocks],
-    ['sight', 'ONLY WHAT MY SIDE SAW', '', () => state.sight, toggleSight],
+    ['sight', 'ONLY WHAT MY SIDE SAW', '', () => sightOn(), toggleSight],
     ['grid', 'GRID LETTERS', 'C', () => state.gridLabels, toggleGridLabels],
     ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
     ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],
@@ -3391,6 +3401,7 @@
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, select, selectBox, toggleGroup, unitAt, unseen, knownAt, finds,
     unitOf: (k) => (k.lives ? lifeAt(k, state.t) : k), radarOn: (o, t) => sightFor(state.rec).lit(o, t),
+    relief: () => (relief && terrainMap ? { heights: relief.heights, w: relief.w, h: relief.h, size: terrainMap.size } : null),
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),

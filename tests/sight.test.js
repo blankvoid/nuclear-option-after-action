@@ -77,3 +77,26 @@ test('kills are only listed through the check for what your side saw', () => {
   // where a weapon's own hit is looked up, and what's worked out from all of them
   assert.ok(bare.length <= 5, bare.join('\n'));
 });
+test('a radar\'s cover stops at a hill, and at the horizon', () => {
+  // flat, with a ridge 1000 m high 9 to 11 km east; 300 m to a point
+  const n = 400, g = { w: n, h: n, size: [n * 300, n * 300], heights: new Float32Array(n * n) };
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const x = (c + 0.5) * 300 - n * 150; if (x > 9000 && x < 11000) g.heights[r * n + c] = 1000; }
+  const E = Math.PI / 2, one = (z, a, km, gr = g) => w.Sight.sweep(gr, 0, 0, z, [a], 160, 300, 100)[Math.floor(km * 1000 / 300)];
+  assert.deepEqual([one(300, E, 5), one(300, E, 9.5), one(300, E, 15), one(300, E, 40)], [1, 1, 0, 0], 'behind the ridge');
+  assert.equal(one(300, -E, 15), 1, 'nothing in the way to the west');
+  assert.equal(one(6000, E, 40), 1, 'from high up, over it');
+  assert.equal(one(6000, E, 12), 0, 'but not close in behind it');
+  assert.deepEqual([one(5, -E, 40), one(5, -E, 45)], [1, 0], 'over the horizon');
+  assert.equal(one(5, -E, 45, null), 1, 'with no ground known, all of it');
+});
+test('a game being played opens with only what your side saw, and leaves the setting for replays alone', () => {
+  const app = read('js/app.js');
+  assert.match(app, /if \(rec\.live\) rec\.sight = true;/);
+  assert.match(app, /if \(rec && rec\.sight !== undefined\) rec\.sight = !rec\.sight; else \{/);
+  assert.equal((app.match(/state\.sight\b/g) || []).length, 5, 'everything else asks sightOn');
+});
+test('with no graphics card the page says so, and the radar shading does without', () => {
+  assert.match(read('js/app.js'), /catch \(e\) \{ noMap\(\); throw e; \}/);
+  const tools = read('js/tools.js');
+  assert.match(tools, /if \(!gl\) return card;/); assert.match(tools, /if \(!g\) \{   \/\/ \(slower, but the same\)/);
+});

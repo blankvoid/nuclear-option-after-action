@@ -16,11 +16,12 @@
  * Worked out for a moment every STEP seconds, a few at a time (work), and each on its own: so
  * those by where you are in the recording come first.
  *
- * window.Sight = { make(rec, side, ground) -> S, row(name) }
+ * window.Sight = { make(rec, side, ground) -> S, row(name), sweep }
  *   ground: null, or { heights, w, h, size: [metres across, down] } (row by row from the north-west)
  *   S.work(t, ms) -> how much is done, 0 to 1;  S.ready(t);  S.grow() once a live one's longer
  *   S.of(o, t) -> null: known, and where it is (or it's not hidden from anyone); else
  *     { at: when it was last seen, or null: never yet };  S.since(o, t) -> seen without a break since
+ *   sweep(ground, x, y, z, azimuths, steps, pace, above) -> what's in its line of sight, for drawing
  *   S.from(o, t, list) -> { sees, by }: what one unit finds of these, and which of them find it
  */
 (function () {
@@ -250,5 +251,29 @@
     grow();
     return { rec, side, ground, work, grow, of, since, from, lit: (o, t) => lit({ o }, t), ready: (t) => !!done[index(t)], left: () => left, seen };
   }
-  window.Sight = { make, row, STEP };
+  // Which of the ground round a point something there can see over the hills and the horizon, by the
+  // same rules: out along each azimuth (radians), whether one flying `above` metres up is in sight at
+  // the middle of each `pace` metres. A byte for each, one azimuth after another. In metres
+  function sweep(g, x, y, z, azimuths, steps, pace, above) {
+    const out = new Uint8Array(azimuths.length * steps), own = Math.sqrt(EARTH * Math.max(0, z));
+    if (!g) return out.fill(1);
+    const kx = g.w / g.size[0], ky = g.h / g.size[1], H = g.heights, w = g.w, h = g.h, near = 1.5 / kx, slack = SLACK * Math.min(1, (1 / kx) / 320);
+    const c0 = (x + g.size[0] / 2) * kx - 0.5, r0 = (g.size[1] / 2 - y) * ky - 0.5;
+    for (let a = 0, i = 0; a < azimuths.length; a++) {
+      const dc = Math.sin(azimuths[a]) * kx, dr = -Math.cos(azimuths[a]) * ky;
+      let steep = -Infinity;   // the steepest look up any of the ground so far needs
+      for (let k = 0; k < steps; k++, i++) {
+        const d = (k + 0.5) * pace, c = c0 + dc * d, r = r0 + dr * d;
+        let up = 0;
+        if (c >= 0 && r >= 0 && c < w - 1 && r < h - 1) {   // (past the edge it's open sea)
+          const ci = c | 0, ri = r | 0, n = ri * w + ci, fc = c - ci, t = H[n] + (H[n + 1] - H[n]) * fc;
+          up = Math.max(0, t + (H[n + w] + (H[n + w + 1] - H[n + w]) * fc - t) * (r - ri));
+        }
+        if ((up + above - z) / d >= steep && d <= own + Math.sqrt(EARTH * (up + above))) out[i] = 1;
+        if (d > near) { const s = (up - slack - z) / d; if (s > steep) steep = s; }
+      }
+    }
+    return out;
+  }
+  window.Sight = { make, row, sweep, STEP };
 })();
