@@ -28,7 +28,9 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - Click a missile or bomb for its name and what kind it is (AAM-29 Scythe, RADAR).
 - **Plan** (**J**): put units on a map and step them through a mission, nuclear strikes included.
 - **Brief it:** press **PRESENT** and your plan plays as a proper briefing ([more below](#plan-it-then-present-it)).
-- **Draw and measure:** lines, arrows, zones, range rings, radar ranges, from the icons on the left.
+- **Draw and measure:** lines, arrows, zones, range rings, from the icons on the left.
+- **See what they see:** radar (**E**) shades the ground the picked unit's radar covers, with gaps where hills or the horizon hide anything flying lower than about 100 m. A dotted ring is how far its eyes reach, and a line goes to everything it's finding. Everyone else's stays faint.
+- **Only what your side saw:** in **VIEW**. The enemy's units appear only once your side could have spotted them ([more below](#only-what-your-side-saw)).
 - **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. It stays up till you click or press a key, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
 - **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
@@ -89,6 +91,12 @@ The ones worth knowing; **?** lists them all.
 | O · J | Open a recording · plan |
 | H | Hide everything but the map |
 | Ctrl+Z | Undo, for plans and drawings |
+
+## Only what your side saw
+
+**VIEW** → **ONLY WHAT MY SIDE SAW** hides the enemy's units until your side could have spotted them. One that's lost is left as an outline where it was last known. The unit list, kill feed, timeline, cards and debrief keep to it too.
+
+It's an estimate, and says so by the title: the recording doesn't say who had spotted what. It's worked out from the game's own figures for each unit's radar, eyes and stealth, where everyone was, and the hills between them. It can't know about jamming, trees and buildings in the way, or what a jet carries under its wings. If you joined a game partway, what your side had found before that isn't known either, until someone locks it.
 
 ## If something's wrong
 
@@ -158,6 +166,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `js/emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |
 | `docs/PLANNING.md` | The planning guide |
 | `tools/make_release.py` | Packs the Windows zip, with its own Python (a `v…` tag on GitHub runs it) |
+| `js/sight.js`, `js/sight-table.js` | What a side could have seen, and the game's figures it's worked out from (`tools/make_sight.js` makes the table: run it again after a game update) |
 | `tools/make_demo.py` | Writes the demo recording, `samples/demo-glass-anvil.zip.acmi` |
 
 ## Not yet

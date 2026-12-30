@@ -36,14 +36,20 @@
   };
 
   // ---------- map ----------
-  const map = new maplibregl.Map({
+  // (with no WebGL 2 there's no map to be had, and the page would just stay empty: say why)
+  function noMap() {
+    const d = document.createElement('div'); d.id = 'nogl'; d.setAttribute('role', 'alert');
+    d.innerHTML = '<h2>THE MAP CAN\'T BE DRAWN</h2><p>This browser isn\'t letting the page use the graphics card (WebGL 2). Turn on “graphics acceleration” or “hardware acceleration” in its settings and restart it, update the graphics driver, or try another browser.</p>';
+    document.body.append(d);
+  }
+  const map = (() => { try { return new maplibregl.Map({
     container: 'map',
     // its background is see-through: the page behind gives the look's colour. (Painted
     // onto the 3D terrain, a colour would be kept in tiles it has drawn, and a change of
     // look would leave patches of the old one.)
     style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }] },
     center: [0, 0], zoom: 8, pitch: 50, maxPitch: 75, attributionControl: false, dragRotate: true,
-  });
+  }); } catch (e) { noMap(); throw e; } })();
   // MapLibre's raised ground is in square tiles, each with a skirt hung round it to hide the
   // cracks between them: kilometres deep, so from low down they hung below the map's edge,
   // the picture smeared down them. Here they stop at sea level, which is as deep as a crack
@@ -760,7 +766,13 @@
       o._spotAt = now; o._spot = q;
       return q;
     };
-    const live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
+    let live = rec.liveAt(t);   // only what's in the recording about now, not the whole game
+    const S = sighted(), lostTouch = [];   // (what your side has lost sight of is drawn where they last knew it: ghosts)
+    if (S) live = live.filter((o) => {
+      const q = unseen(o, t);
+      if (q && q.at !== null && t <= o.t1 && (o.destroyedAt === null || o.destroyedAt > t)) lostTouch.push([o, q.at]);
+      return !q;
+    });
     Opening.arrivals(Plan.active() ? Plan.id() : null, live, t, performance.now(), Plan.active() ? Tools.lines().filter(Tools.seen) : []);   // (a plan's new units and drawings, brought in the look's own way)
     // Buildings never move and are only faint dots (there are more than a thousand of them
     // on Inverno): drawn solid on the empty canvas, then all thinned at once, so where they
@@ -821,7 +833,7 @@
     // game ends up covered in them.
     for (let i = rec.wrecks.length - 1; i >= 0; i--) {
       const o = rec.wrecks[i];
-      if (o.destroyedAt > t) continue;
+      if (o.destroyedAt > t || (S && unseen(o, Math.max(o.t0, o.destroyedAt - 0.1)))) continue;
       const age = t - o.destroyedAt;
       if (age > WRECK_LONGEST) break;
       const life = o.kind === 'air' || o.kind === 'heli' ? WRECK_AIR : WRECK_GROUND;
@@ -893,7 +905,7 @@
       const col = picked ? COLOR.sel : grouped ? COLOR.squad : sideColor(o);
 
       // trail, lifted to its own altitude
-      const tl = TRAIL[o.kind] || 0;
+      const tl = S && TRAIL[o.kind] && theirs(o, t) ? Math.max(0.01, Math.min(TRAIL[o.kind], t - S.since(o, t))) : TRAIL[o.kind] || 0;   // (no further back than it's been seen)
       const k = sizeOf(o);
       if (tl && look.ribbon && o.kind === 'air' && flying) ribbon(o, t - tl, t, s, col, flying, raised, baseZ, ground, k);
       else if (tl) {
@@ -1004,6 +1016,7 @@
       shown.push(hull ? { o, x, y, bow: [Math.sin(rot) * hull.l / 2 * big, -Math.cos(rot) * hull.l / 2 * big], half } : { o, x, y });
     }
 
+    if (lostTouch.length) ghosts(env, lostTouch, tag);
     if (look.play) Carcosa.strings(env, rec, shown.filter((s) => s.o.kind === 'air' || s.o.kind === 'heli').map((s) => ({ x: s.x, y: s.y, k: sizeOf(s.o), person: !!s.o.pilot && isPlayer(s.o) })));
 
     // Radar locks: a dashed line from whoever holds the lock to what it's locked on to.
@@ -1012,6 +1025,7 @@
       const where = new Map(shown.map((s) => [s.o.id, s]));
       for (const s of shown) {
         const o = s.o;
+        if (S && unseen(o, t)) continue;
         const isWeapon = o.kind === 'missile' || o.kind === 'bomb';
         if (!isWeapon && o.kind !== 'air' && o.kind !== 'heli' && o.kind !== 'ground' && o.kind !== 'sea') continue;
         const mode = ACMI.valueAt(o, 'LockedTargetMode', t);
@@ -1040,6 +1054,27 @@
       ctx.globalAlpha = drawn; ctx.drawImage(c, 0, 0, innerWidth, innerHeight); ctx.globalAlpha = 1;
     }
     Plan.draw(env);   // (a picked unit's way into this step, in a plan)
+  }
+
+  // The enemy's units your side has lost sight of, where they were last known: an outline of
+  // where one was, fading over the first two minutes but never gone, and how long ago
+  function ghosts(env, list, tag) {
+    const { P, t } = env, W = innerWidth, H = innerHeight, bearing = map.getBearing(), named = map.getZoom() - Math.log2(big) >= 11.5;
+    for (const [o, at] of list) {
+      const s = ACMI.stateAt(o, Math.min(at, o.t1)); if (!s) continue;
+      const q = P(s.lon, s.lat, env.unitZ(o, s)), x = q[0], y = q[1];
+      if (!q[2] || x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
+      const picked = o === state.selected, col = picked ? COLOR.sel : sideColor(o), a = picked ? 0.9 : Math.max(0.3, 0.65 - (t - at) / 340);
+      const hull = o.kind === 'sea' ? hullOf(o) : null, r = (hull ? Math.max(11, hull.l / 2 + 3) : 11 * sizeOf(o)) * big;
+      ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 1.2 * big;
+      ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = a * 0.55; ctx.lineWidth = 1.5 * big;
+      const rot = (s.hdg - bearing) * Math.PI / 180;
+      if (o.kind === 'ground') groundUnit(x, y, rot, col, vehicle(o)); else icon(iconOf(o), x, y, rot, sizeOf(o), hull);
+      ctx.restore();
+      if (state.labels && (picked || named || o.kind !== 'ground')) tag(x, y, col, label(o), 'SEEN ' + fmtT(t - at) + ' AGO', picked ? 0 : 2, r / big);
+      shown.push({ o, x, y });
+    }
   }
 
   // The ground's height under something flying: its altitude less its height above
@@ -1298,7 +1333,7 @@
   // The enemies with a lock on something at time t, whether it's their main one or not
   function lockedBy(o, t) {
     const rec = state.rec, l = rec.lockers || (rec.lockers = rec.objects.filter((x) => x.locks && LOCKERS.has(x.kind)));
-    return l.filter((x) => x.side !== o.side && t >= x.t0 && t <= x.t1 && (x.destroyedAt === null || x.destroyedAt > t) && ACMI.locksAt(x, t).includes(o.id));
+    return l.filter((x) => x.side !== o.side && t >= x.t0 && t <= x.t1 && (x.destroyedAt === null || x.destroyedAt > t) && ACMI.locksAt(x, t).includes(o.id) && !unseen(x, t));
   }
   // The hits kills are put down to, as they land: marked in the colour of whoever hit it,
   // the look's own way (its hit: see looks/), broken or hollow where it's only likely.
@@ -1323,7 +1358,7 @@
     const speed = Math.max(1, SPEEDS[state.speedIdx]), long = 3 * speed, how = HITS[look.hit] || HITS.ticks, lie = Math.cos(map.getPitch() * Math.PI / 180);
     let at = null;
     for (const k of rec.kills) {
-      if (k.hitAt === null || k.hitAt === undefined || t < k.hitAt || t > k.hitAt + long) continue;
+      if (k.hitAt === null || k.hitAt === undefined || t < k.hitAt || t > k.hitAt + long || !sawKill(k)) continue;
       if (!at) at = new Map(shown.map((s) => [s.o, s]));
       // (one shot down is marked where it was when it went: most don't outlast the mark)
       const s = at.get(k.victim) || lostAt(k.victim, t, env), f = (t - k.hitAt) / long, u = Math.min(1, (t - k.hitAt) / (0.4 * speed)), go = 1 - (1 - u) ** 3;
@@ -1475,6 +1510,84 @@
     return n;
   }
 
+  // ---------- MY SIDE'S VIEW (sight.js) ----------
+  // Only what your side could have seen: the enemy's units while they're seen, then where they
+  // last were. Everything that would give one away asks here: the map, the lists, the kills
+  state.sight = store.get('sight', false);
+  let sightNow = null, sightDone = 0;   // for the recording that's open; how much of it is worked out, 0 to 1
+  function sightFor(rec) {
+    const g = relief && terrainMap ? relief : null;
+    if (!sightNow || sightNow.rec !== rec || sightNow.side !== rec.friendly || sightNow.ground !== g) {
+      sightNow = Sight.make(rec, rec.friendly, g && { heights: g.heights, w: g.w, h: g.h, size: terrainMap.size });
+      sightNow.ground = g; sightDone = 0;
+    }
+    return sightNow;
+  }
+  const sighted = () => { const r = state.rec; return r && state.sight && r.friendly && !r.isPlan && !window.EMBED ? sightFor(r) : null; };
+  const theirs = (o, t) => { const f = state.rec.friendly, s = ACMI.sideAt(o, t); return s !== f && s !== 'neutral'; };
+  // null: shown where it is; else { at: when it was last known, or null: not known of }
+  function unseen(o, t) {
+    const S = sighted();
+    if (!S || !theirs(o, t)) return null;
+    if (o.kind === 'para') return o.ejectedFrom ? S.of(o.ejectedFrom, Math.min(t, o.t0)) : { at: null };
+    if (o.kind === 'shell' || o.kind === 'decoy' || o.kind === 'explosion') {   // with whatever it came from
+      if (o.blast) return null;
+      if (o._from === undefined) {
+        o._from = o.shooter || null;
+        if (!o._from && o.st.length) { let bd = 300; for (const x of state.rec.liveAt(o.t0)) { const q = (x.kind === 'air' || x.kind === 'heli' || x.kind === 'sea' || x.kind === 'ground') && x.side === o.side && ACMI.stateAt(x, o.t0), d = q ? ACMI.metres(q.lon, q.lat, o.slon[0], o.slat[0]) : bd; if (d < bd) { bd = d; o._from = x; } } }
+      }
+      const q = o._from && S.of(o._from, Math.min(t, o.t0));
+      return o._from && !q ? null : { at: null };
+    }
+    const q = S.of(o, t);
+    return q && q.at !== null && WEAPON.has(o.kind) ? { at: null } : q;   // (a weapon that's lost isn't kept)
+  }
+  // where it is as far as your side knows: null if it isn't there, or they never knew
+  function knownAt(o, t) { const q = unseen(o, t); return !q ? ACMI.stateAt(o, t) : q.at === null || (o.destroyedAt !== null && o.destroyedAt <= t) ? null : ACMI.stateAt(o, Math.min(q.at, o.t1)); }
+  // What one unit finds, and what finds it, nearest first and as far as your side would know:
+  // looked at again five times a second
+  let found = { o: null, t: NaN, at: 0, got: null };
+  function finds(o, t) {
+    const now = performance.now();
+    if (found.o === o && found.rec === state.rec && (found.t === t || (now - found.at < 200 && Math.abs(found.t - t) < 5))) return found.got;
+    const s = ACMI.stateAt(o, t), near = (l) => l.filter((x) => !unseen(x.o, t)).map((x) => { const q = ACMI.stateAt(x.o, t); x.d = ACMI.metres(s.lon, s.lat, q.lon, q.lat); return x; }).sort((a, b) => a.d - b.d);
+    const got = s ? sightFor(state.rec).from(o, t, state.rec.liveAt(t)) : { sees: [], by: [] };
+    found = { o, t, rec: state.rec, at: now, got: { sees: near(got.sees), by: near(got.by) } };
+    return found.got;
+  }
+  // A kill your side made, suffered or saw; and whether they'd know who made it
+  const sawKill = (k) => !sighted() || !theirs(k.victim, k.t - 0.1) || (!!k.shooter && !theirs(k.shooter, k.t)) || !unseen(k.victim, Math.max(k.victim.t0, k.t - 0.1));
+  const sawBy = (k) => !k.shooter || !sighted() || !theirs(k.shooter, k.t) || !unseen(k.shooter, Math.min(k.t, k.shooter.t1));
+  // Whether they'd know it's gone: from the kill, or for one with none, if it was in sight
+  function sawLost(o) {
+    const rec = state.rec;
+    if (!sighted() || !theirs(o, o.destroyedAt - 0.1)) return true;
+    if (!rec._how || rec._how.n !== rec.kills.length) { rec._how = new Map(rec.kills.map((k) => [k.victim, k])); rec._how.n = rec.kills.length; }
+    const k = rec._how.get(o);
+    return k ? sawKill(k) : !unseen(o, Math.max(o.t0, o.destroyedAt - 0.1));
+  }
+  const killsOf = (rec) => (sighted() ? rec.kills.filter(sawKill) : rec.kills);
+  // A few milliseconds of it a frame, and what's listed brought up to date once it's all done
+  function lookOut() {
+    const S = sighted(), el = $('sightnote');
+    if (S && S.left() > 0 && (!terrainMap || groundTried)) {   // (the ground's height first: hills hide things)
+      const was = sightDone; sightDone = S.work(state.t, S.ready(state.t) ? 5 : 14);
+      if (sightDone >= 1 && was < 1 && !scrubbing) { buildTicks(); lastFeed = null; rosterKey = ''; }
+      lastCard = S.ready(state.t) ? lastCard : -1;
+    }
+    const say = !S ? '' : (Emblems.short(Emblems.ofSide(S.side)) || 'YOUR SIDE') + '\'S VIEW · ESTIMATED' + (S.left() > 0 ? ' · ' + Math.floor(sightDone * 100) + '%' : '');
+    if (el.textContent !== say) { el.textContent = say; el.hidden = !say; }
+  }
+  function toggleSight() {
+    const rec = state.rec;
+    if (!state.sight && rec && !rec.isPlan && !rec.friendly) { setStatus('NO SIDE OF YOURS IN THIS RECORDING'); setTimeout(() => setStatus(), 3000); return; }
+    state.sight = !state.sight; store.set('sight', state.sight);
+    lastFeed = null; lastCard = -1; rosterKey = '';
+    if (rec) { subLine(rec, rec.isPlan); buildTicks(); }
+    markView();
+  }
+  $('sightnote').onclick = (e) => { e.currentTarget.blur(); toggleSight(); };
+
   // ---------- units & time ----------
   function fmtAlt(m) { return state.imperial ? Math.round(m * 3.28084 / 10) * 10 + ' ft' : Math.round(m / 10) * 10 + ' m'; }
   function fmtReach(m) { const d = m / (state.imperial ? 1852 : 1000); return d.toFixed(1) + (state.imperial ? ' NM' : ' KM'); }
@@ -1519,6 +1632,9 @@
       for (let i = slot(o.t0), j = slot(o.t1); i <= j; i++) slots[i].push(o);
     }
     rec.liveAt = (t) => slots[slot(t)];
+    listUnits(rec);
+  }
+  function listUnits(rec) {
     rec.squaddies = rec.objects.filter(squadOf);   // the few with a squadron's callsign: not every shell, ten times a second
     rec.wrecks = rec.objects.filter((o) => o.destroyedAt !== null && !WEAPON.has(o.kind)).sort((a, b) => a.destroyedAt - b.destroyedAt);
   }
@@ -1539,6 +1655,8 @@
     }
     for (const l of rec.fired.values()) l.sort((a, b) => a.t - b.t);
   }
+  // What depends on the whole recording.
+  function workOut(rec) { Blasts.find(rec); inferShooters(rec); tallyShots(rec); listUnits(rec); }
   // opts.plan: a plan (plan.js); opts.keep: the same plan again, edited: the camera and
   // the ground stay, the time is opts.t (its step), and opts.select (its token) stays picked
   // opts.back: the recording open before a plan, again: as it was left, with nothing to work out
@@ -1551,7 +1669,7 @@
     if (!opts.plan && Plan.active()) Plan.leave(true);
     const back = opts.back;
     if (!opts.keep && !back) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); if (me !== turn) return; }
-    if (!back) { Blasts.find(rec); inferShooters(rec); tallyShots(rec); indexTime(rec); }
+    if (!back) { indexTime(rec); workOut(rec); }
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
     state.rec = rec; state.t = opts.keep && opts.t !== undefined ? Math.min(rec.end, Math.max(rec.start, opts.t)) : back ? back.t : rec.start; state.follow = false;
@@ -1563,15 +1681,7 @@
     $('title').textContent = rec.title.toUpperCase();
     headMark();
     followSide();
-    const bits = [];
-    if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
-    if (rec.meta.Author) bits.push(rec.meta.Author);
-    bits.push(rec.objects.filter((o) => o.kind === 'air' || o.kind === 'heli').length + ' AIRCRAFT');
-    if (rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
-    bits.push(fmtT(rec.end - rec.start));
-    if (rec.unfinished) bits.push('UNFINISHED');
-    if (opts.plan) { bits.length = 0; bits.push('PLAN', (Game.mapFor(rec.meta.Theater) || {}).name || '', rec.objects.length + ' UNITS'); }
-    $('sub').textContent = bits.filter(Boolean).join(' // ').toUpperCase();
+    subLine(rec, opts.plan);
     $('len').textContent = fmtT(rec.end - rec.start);
     const m = Game.mapFor(rec.meta.Theater);
     if (m) addGrid([[-m.halfLon + 0.25, -m.halfLat + 0.25], [m.halfLon - 0.25, m.halfLat - 0.25]]);   // the whole map, lined up with it
@@ -1591,6 +1701,20 @@
     document.title = (opts.plan ? 'MISSION PLANNING // ' : 'AFTER ACTION // ') + rec.title.toUpperCase();
     if (!opts.plan) { store.set('lastPlan', null); Plan.recOpened(rec); Tour.maybe(); }
     else if (!opts.keep) Tour.stop();
+  }
+
+  // Under the title: when it was, whose, how many and how long
+  function subLine(rec, plan) {
+    const bits = [];
+    if (rec.meta.ReferenceTime) bits.push(rec.meta.ReferenceTime.slice(0, 10));
+    if (rec.meta.Author) bits.push(rec.meta.Author);
+    const tell = !(state.sight && rec.friendly);   // (not with only your side's view)
+    if (tell) bits.push(rec.objects.filter((o) => o.kind === 'air' || o.kind === 'heli').length + ' AIRCRAFT');
+    if (tell && rec.pilots.size > 1) bits.push(rec.pilots.size + ' PILOTS');
+    bits.push(fmtT(rec.end - rec.start));
+    if (rec.unfinished) bits.push('UNFINISHED');
+    if (plan) { bits.length = 0; bits.push('PLAN', (Game.mapFor(rec.meta.Theater) || {}).name || '', rec.objects.length + ' UNITS'); }
+    $('sub').textContent = bits.filter(Boolean).join(' // ').toUpperCase();
   }
 
   // A recording of a custom mission (or a plan of one): its briefing, from the mission of
@@ -1643,7 +1767,10 @@
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     rec.from = location.search;   // (its address, put back when it's gone back to)
     await openRec(rec, label);
-    // the player's side, kept for the list of recordings (which can't tell without reading one)
+    keepSide(rec, f);
+  }
+  // the player's side, kept for the list of recordings (which can't tell without reading one)
+  function keepSide(rec, f) {
     const sides = store.get('recSides', {});
     if (sides[f.name] !== (rec.friendly || '')) { sides[f.name] = rec.friendly || ''; store.set('recSides', sides); }
   }
@@ -1684,8 +1811,26 @@
     return false;
   }
 
+  const launches = (o) => o.kind === 'air' || o.kind === 'heli' || o.kind === 'ground' || o.kind === 'sea';
+  // Who fired a weapon, of those who were about, and at what
+  function fireFrom(rec, w, about) {
+    let s = w.props.Parent ? rec.byId.get(w.props.Parent) : null;
+    if (!s) {
+      const w0 = { lon: w.slon[0], lat: w.slat[0], alt: w.salt[0] };
+      let bd = w.kind === 'shell' ? 2500 : 1500;
+      for (const o of about) {
+        if (w.side !== 'neutral' && o.side !== w.side) continue;
+        if (w.t0 < o.t0 || w.t0 > o.t1 + 0.5) continue;
+        const d = dist3(at(o, w.t0), w0);
+        if (d < bd) { bd = d; s = o; }
+      }
+    }
+    w.shooter = s || null;
+    if (w.side === 'neutral' && s) w.side = s.side;   // shells don't say whose they are
+    w.target = rec.byId.get(ACMI.valueAt(w, 'LockedTarget', w.t1)) || null;
+  }
   function inferShooters(rec) {
-    const launchers = rec.objects.filter((o) => ['air', 'heli', 'ground', 'sea'].includes(o.kind));
+    const launchers = rec.objects.filter(launches);
     const weapons = rec.objects.filter((o) => o.kind === 'missile' || o.kind === 'bomb' || o.kind === 'shell');
     // Where every launcher is, every 6 s, in 5 km squares: so a weapon only looks at
     // the launchers near where it appeared (a long game has tens of thousands of shells)
@@ -1707,20 +1852,7 @@
       return out;
     };
     for (const w of weapons) {
-      let s = w.props.Parent ? rec.byId.get(w.props.Parent) : null;
-      if (!s) {
-        const w0 = { lon: w.slon[0], lat: w.slat[0], alt: w.salt[0] };
-        let bd = w.kind === 'shell' ? 2500 : 1500;
-        for (const o of around(w.t0, w0.lon, w0.lat)) {
-          if (w.side !== 'neutral' && o.side !== w.side) continue;
-          if (w.t0 < o.t0 || w.t0 > o.t1 + 0.5) continue;
-          const d = dist3(at(o, w.t0), w0);
-          if (d < bd) { bd = d; s = o; }
-        }
-      }
-      w.shooter = s || null;
-      if (w.side === 'neutral' && s) w.side = s.side;   // shells don't say whose they are
-      w.target = rec.byId.get(ACMI.valueAt(w, 'LockedTarget', w.t1)) || null;
+      fireFrom(rec, w, w.props.Parent && rec.byId.get(w.props.Parent) ? [] : around(w.t0, w.slon[0], w.slat[0]));
     }
     rec.kills = []; rec.nuked = null;
     const byEnd = weapons.slice().sort((a, b) => a.t1 - b.t1), ends = Float64Array.from(byEnd, (w) => w.t1);
@@ -1765,8 +1897,9 @@
       } else if (best && bestD <= 100 && (v.kind === 'air' || v.kind === 'heli')) hitAt = Math.min(best.t1, v.destroyedAt);
       // (credited, but last recorded short of it: marked as it went)
       if (hitAt === null && best && (v.kind === 'air' || v.kind === 'heli')) hitAt = v.destroyedAt;
-      if (v.kind === 'building' && !best) continue;   // scenery that just went: not news
-      rec.kills.push({ t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill, hitAt, likely });
+      const kill = v.kind === 'building' && !best ? null   // scenery that just went: not news
+        : { t: v.destroyedAt, victim: v, weapon: best, shooter: best ? best.shooter : null, inferred: !!v.inferredKill, hitAt, likely };
+      if (kill) rec.kills.push(kill);
     }
     rec.kills.sort((a, b) => a.t - b.t);
 
@@ -1916,7 +2049,7 @@
         const d = document.createElement('div'); d.className = 'u more';
         d.innerHTML = '<span></span><small>GND</small>';
         d.firstChild.textContent = '+ ' + ground.length + ' ground units (click one on the map)';
-        wrap.appendChild(d);
+        d.dataset.side = side; wrap.appendChild(d);
       }
     }
     rosterKey = '';
@@ -1948,8 +2081,9 @@
     $('roster').classList.toggle('adding', !!(state.selected || state.group.length));   // (its rows have a + while there's something to add to)
     let key = '';
     for (const r of rows) {
-      const o = r.p ? lifeAt(r.p, t) : r.o;
-      const st = stateOf(o, t);
+      const o = r.p ? lifeAt(r.p, t) : r.o, q = unseen(o, o.destroyedAt !== null && o.destroyedAt <= t ? Math.max(o.t0, o.destroyedAt - 0.1) : Math.max(o.t0, Math.min(t, o.t1)));
+      const is = stateOf(o, t), st = q && is !== 'gone' && !(is === 'dead' && sawLost(o)) ? 'lost' : is;   // (lost: your side doesn't know where it is)
+      r.hid = !!q && (is === 'dead' ? !sawLost(o) : q.at === null);   // (as in the game, one destroyed out of sight just drops off your side's map)
       if (r.p && o !== r.life) {
         r.life = o; r.o = o;
         r.el.firstChild.textContent = r.p.name + ' · ' + (shownName(o) || String(o.name).replace(/_/g, ' '));   // the name first: it's what you look for
@@ -1958,17 +2092,20 @@
       }
       r.st = st;
       r.el.classList.toggle('dead', st === 'dead');
-      r.el.classList.toggle('gone', st === 'gone');   // a player between lives, or gone home
+      r.el.classList.toggle('gone', st === 'gone' || st === 'lost');   // a player between lives, or gone home
       r.el.classList.toggle('sel', o === state.selected);
       r.el.classList.toggle('grp', groupKeys.has(gkey(o)));
-      key += r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : t - o.t1 > LOST_AFTER ? 'h' : 'g') : st[0];
+      key += r.hid ? '-' : st === 'lost' ? 'l' : r.ai ? (st === 'up' ? 'u' : st === 'dead' ? (t - o.destroyedAt > LOST_AFTER ? 'x' : 'd') : t < o.t0 ? 'n' : t - o.t1 > LOST_AFTER ? 'h' : 'g') : st[0];
     }
     key += groups.map((g) => (g.open ? 1 : 0)).join('') + '|' + (groupSquad() || '') + state.group.length;
     if (key === rosterKey) return;
     rosterKey = key;
+    const S = sighted(), count = $('roster').querySelector('.rtop span'), n = state.rec ? state.rec.objects.filter(markable).length : 0;   // (how many there are would tell)
+    if (count) count.textContent = S ? 'UNITS' : 'UNITS · ' + n;
+    for (const d of $('roster').querySelectorAll('.more[data-side]')) d.style.display = S && d.dataset.side !== S.side ? 'none' : '';
     for (const g of groups) {
       // AI not in yet isn't listed; AI that went home is, dimmed, for as long as a loss is
-      const shown = g.rows.filter((r) => !r.ai || r.st !== 'gone' || (t > r.o.t1 && t - r.o.t1 <= LOST_AFTER));
+      const shown = g.rows.filter((r) => !r.hid).filter((r) => !r.ai || r.st !== 'gone' || (t > r.o.t1 && t - r.o.t1 <= LOST_AFTER));
       const dead = shown.filter((r) => r.ai && r.st === 'dead');
       // the AI's losses stay listed a little while, struck through; then they go
       // into one line at the foot of the side (click it to see them all again)
@@ -2048,7 +2185,7 @@
       el.appendChild(i);
     }
     fitPhases();
-    for (const k of rec.kills) {
+    for (const k of killsOf(rec)) {
       const i = document.createElement('i');
       i.style.left = ((k.t - rec.start) / len * 100) + '%';
       if (k.victim.disp === 'red') i.className = 'blue';   // a kill by your side shows blue
@@ -2249,7 +2386,7 @@
   let lastFeed = '';
   function updateFeed() {
     const rec = state.rec, t = state.t;
-    const recent = rec.kills.filter((k) => k.t <= t && t - k.t < 25).slice(-5);
+    const recent = rec.kills.filter((k) => k.t <= t && t - k.t < 25 && sawKill(k)).slice(-5);
     const key = recent.map((k) => k.victim.id + k.t).join();
     if (key === lastFeed) return;
     lastFeed = key;
@@ -2258,7 +2395,7 @@
       const li = document.createElement('li');
       li.className = k.victim.disp === 'red' ? 'ally-kill' : 'kill';
       const gun = k.weapon && k.weapon.kind === 'shell';
-      const by = k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : label(k.weapon)) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : label(k.weapon)) : k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'NO HIT SEEN' : 'CAUSE UNKNOWN');
+      const by = !sawBy(k) ? 'SOMETHING UNSEEN' : k.shooter ? label(k.shooter) + (k.weapon ? ' (' + (gun ? 'GUNS' : label(k.weapon)) + ')' : '') : (k.weapon ? (gun ? 'GUNS' : label(k.weapon)) : k.victim.kind === 'air' || k.victim.kind === 'heli' ? 'NO HIT SEEN' : 'CAUSE UNKNOWN');
       const before = k.hitAt === null || k.hitAt === undefined ? 0 : Math.round(k.t - k.hitAt);
       li.innerHTML = '<span class="t"></span><span class="m"></span>';
       li.firstChild.textContent = fmtT(k.t - rec.start);
@@ -2268,11 +2405,22 @@
     }
   }
 
+  // One your side has lost sight of, or hasn't found: only what they'd know
+  function unseenCard(el, o, q) {
+    const off = o.destroyedAt !== null && o.destroyedAt <= state.t, told = off && sawLost(o), s = q.at === null || off ? null : ACMI.stateAt(o, Math.min(q.at, o.t1)), rows = [['STATUS', told ? 'DESTROYED OUT OF SIGHT' : off && q.at !== null ? 'OFF YOUR SIDE\'S MAP' : s ? 'LAST SEEN ' + fmtT(state.t - q.at) + ' AGO' : 'NOT SEEN BY YOUR SIDE']];
+    if (s) { rows.push(['ALT', fmtAlt(s.alt) + ' THEN']); rows.push(['HDG', String(Math.round(s.hdg)).padStart(3, '0') + '° THEN']); if (terrainMap) rows.push(['GRID', Wire.gridRef(s.lon * Wire.DEG, s.lat * Wire.DEG)]); }
+    el.innerHTML = '<div class="n"></div>' + rows.map(() => '<div><span class="k"></span><span class="v"></span></div>').join('');
+    el.querySelector('.n').textContent = q.at !== null || told ? label(o).toUpperCase() : 'UNKNOWN';
+    const ks = el.querySelectorAll('.k'), vs = el.querySelectorAll('.v');
+    rows.forEach((r, i) => { ks[i].textContent = r[0]; vs[i].textContent = r[1]; });
+  }
   function updateCard() {
     const o = state.selected, el = $('card');
     if (!o && state.group.length && state.rec) { groupCard(el); return; }
     if (!o) { el.hidden = true; return; }
     el.hidden = false;
+    const gone = unseen(o, o.destroyedAt !== null && o.destroyedAt <= state.t ? Math.max(o.t0, o.destroyedAt - 0.1) : state.t);   // (hidden from your side)
+    if (gone) { unseenCard(el, o, gone); return; }
     const s = ACMI.stateAt(o, state.t);
     const dead = o.destroyedAt !== null && o.destroyedAt <= state.t;
     const boom = (state.rec.blasts || []).find((b) => b.unit === o);   // (a plan's nuclear strike)
@@ -2296,11 +2444,15 @@
       if (on.length) rows.push(['LOCK', some(on)]);
       const by = LOCKERS.has(o.kind) ? lockedBy(o, state.t) : [];
       if (by.length) rows.push(['THREAT', some(by)]);
+      if (Tools.opts.radar && !state.rec.isPlan && LOCKERS.has(o.kind)) {   // with the radar ranges on: what it has found, and what has found it
+        const f = finds(o, state.t), count = (l) => { const n = l.filter((x) => x.o.kind !== 'building'), r = n.filter((x) => x.how === 2).length; return [r && r + ' BY RADAR', n.length - r && (n.length - r) + ' BY EYE'].filter(Boolean).join(' · ') || 'NOTHING'; };
+        rows.push(['SEES', count(f.sees)]); rows.push(['SEEN', count(f.by)]);
+      }
     }
     else rows.push(['STATUS', state.t < o.t0 ? 'NOT YET IN · SPAWNS ' + fmtT(o.t0 - state.rec.start) : 'LEFT' + back]);
     // a weapon: who fired it, what it was after, and (once it's done) what it did
     if (o.kind === 'missile' || o.kind === 'bomb') {
-      if (o.shooter) rows.push(['FROM', label(o.shooter)]);
+      if (o.shooter && !unseen(o.shooter, Math.min(o.t0, o.shooter.t1))) rows.push(['FROM', label(o.shooter)]);
       if (o.target) rows.push(['AT', label(o.target)]);
       if (state.t >= o.t1) {
         const k = state.rec.kills.find((x) => x.weapon === o);
@@ -2309,10 +2461,10 @@
     }
     // a pilot's kills count across all their lives so far; LOST is how many aircraft they've lost
     const p = o.pilot, mine = (k) => p ? k.shooter && k.shooter.pilot === p : k.shooter === o;
-    const kills = state.rec.kills.filter((k) => mine(k) && k.t <= state.t).length;
+    const kills = state.rec.kills.filter((k) => mine(k) && k.t <= state.t && sawKill(k)).length;
     if (kills) rows.push(['KILLS', String(kills)]);
     // what they've fired so far, and how much of it a kill is put down to by now
-    const fired = (state.rec.fired.get(p || o) || []).filter((f) => f.t <= state.t);
+    const fired = sighted() && theirs(o, state.t) ? [] : (state.rec.fired.get(p || o) || []).filter((f) => f.t <= state.t);
     if (fired.length) {
       const part = (l, n) => l.length ? l.length + ' ' + n + (l.length === 1 ? '' : 'S') + ' · ' + l.filter((f) => f.at <= state.t).length + ' HIT' : '';
       rows.push(['FIRED', ['MISSILE', 'ROCKET', 'BOMB'].map((n) => part(fired.filter((f) => f.what === n), n)).filter(Boolean).join(' / ')]);
@@ -2500,7 +2652,7 @@
   function squadrons() {
     const by = new Map(), t = state.t;
     for (const o of state.rec ? state.rec.squaddies : []) {
-      const n = squadOf(o); if (!n || !ACMI.stateAt(o, t)) continue;
+      const n = squadOf(o); if (!n || !knownAt(o, t)) continue;
       const k = o.side + '|' + n;
       if (!by.has(k)) by.set(k, { name: n, side: o.side, units: [] });
       by.get(k).units.push(o);
@@ -2549,10 +2701,10 @@
   }
   // where the camera follows: the picked unit, or the middle of the group's units up now
   function followTarget() {
-    if (state.selected) return ACMI.stateAt(state.selected, state.t);
+    if (state.selected) return knownAt(state.selected, state.t);
     let lon = 0, lat = 0, alt = 0, n = 0;
     for (const k of state.group) {
-      const o = k.lives ? lifeAt(k, state.t) : k, st = o && ACMI.stateAt(o, state.t);
+      const o = k.lives ? lifeAt(k, state.t) : k, st = o && knownAt(o, state.t);
       if (st) { lon += st.lon; lat += st.lat; alt += st.alt; n++; }
     }
     return n ? { lon: lon / n, lat: lat / n, alt: alt / n } : null;
@@ -2617,7 +2769,7 @@
   function frameGroup() {
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
     for (const k of state.group) {
-      const o = k.lives ? lifeAt(k, state.t) : k, st = o && (ACMI.stateAt(o, state.t) || lastState(o));
+      const o = k.lives ? lifeAt(k, state.t) : k, st = o && (knownAt(o, state.t) || (!unseen(o, state.t) && lastState(o)));
       if (!st) continue;
       w = Math.min(w, st.lon); e = Math.max(e, st.lon); s = Math.min(s, st.lat); n = Math.max(n, st.lat);
     }
@@ -2629,8 +2781,8 @@
   function groupCard(el) {
     const t = state.t, rec = state.rec, lives = state.group.map((k) => (k.lives ? lifeAt(k, t) : k)).filter(Boolean);
     const up = lives.filter((o) => stateOf(o, t) === 'up').length;
-    const lost = rec.kills.filter((k) => k.t <= t && groupKeys.has(gkey(k.victim))).length;
-    const kills = rec.kills.filter((k) => k.t <= t && k.shooter && groupKeys.has(gkey(k.shooter)));
+    const lost = killsOf(rec).filter((k) => k.t <= t && groupKeys.has(gkey(k.victim))).length;
+    const kills = killsOf(rec).filter((k) => k.t <= t && k.shooter && groupKeys.has(gkey(k.shooter)));
     const air = kills.filter((k) => k.victim.kind === 'air' || k.victim.kind === 'heli').length;
     const types = new Map();
     for (const o of lives) { const n = (shownName(o) || String(o.name).replace(/_/g, ' ')).toUpperCase(); types.set(n, (types.get(n) || 0) + 1); }
@@ -2659,12 +2811,12 @@
   function select(o, follow) {
     clearGroup();
     state.selected = o;
-    state.follow = !!(o && follow && ACMI.stateAt(o, state.t));
+    state.follow = !!(o && follow && knownAt(o, state.t));
     // From the whole map, close in on it too
     followZoom = state.follow ? nearer() : null;
     followAt = 0;
     if (o && follow && !state.follow) {
-      const s = lastState(o);
+      const s = unseen(o, state.t) ? knownAt(o, state.t) : lastState(o);
       if (s) map.easeTo({ center: [s.lon, s.lat], duration: 600 });
     }
     lastCard = -1;
@@ -2739,12 +2891,14 @@
   // { title, map, long, sides: [{ side, name, badge, col, lost: { air, sea, land }, all, left }], alive: the units still there }: yours first
   function result(rec) {
     const by = new Map(), alive = new Set();
+    // with only what your side saw shown, it counts only the losses they'd know of, and what they know is there
+    const known = (o, t) => { const q = unseen(o, t); return !q || q.at !== null; };
     for (const o of rec.objects) {
       const k = o.kind === 'air' || o.kind === 'heli' ? 'air' : o.kind === 'sea' ? 'sea' : o.kind === 'ground' || o.kind === 'building' ? 'land' : null;
       if (!k || !o.side) continue;
       let s = by.get(o.side);
       if (!s) by.set(o.side, s = { side: o.side, name: sideName(rec, o.side), badge: Emblems.ofSide(o.side), col: COLOR[o.disp || o.side] || COLOR.neutral, lost: { air: 0, sea: 0, land: 0 }, all: 0, left: 0 });
-      if (o.destroyedAt !== null && o.destroyedAt <= rec.end) { s.lost[k]++; s.all++; } else if (o.t1 >= rec.end - 1) { s.left++; alive.add(o); }
+      if (o.destroyedAt !== null && o.destroyedAt <= rec.end) { if (sawLost(o)) { s.lost[k]++; s.all++; } } else if (o.t1 >= rec.end - 1 && known(o, Math.min(rec.end, o.t1))) { s.left++; alive.add(o); }
     }
     const sides = [...by.values()].filter((s) => s.side !== 'neutral' || s.all).sort((a, b) => SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side));
     if (rec.player) sides.sort((a, b) => (b.side === rec.player.side) - (a.side === rec.player.side));
@@ -2806,6 +2960,7 @@
     // hasn't since the last frame: a button held still, say)
     if (camKey() === mapCam && !(map.isMoving() && mapDrewAt >= before) && !still(now)) { drawnAt = now; drawnRec = rec; drawnLift = lift(); safely(drawOverlays); }   // (the panels still have their turn)
     filmFrame(now);
+    safely(lookOut);
     if (rec && now - lastUi > 100) {   // the panels change ten times a second at most
       lastUi = now;
       updateSquads(); showBook();
@@ -2815,7 +2970,7 @@
       $('zulu').textContent = zulu(state.t);
       timed('roster', updateRoster); timed('feed', updateFeed); markTicks(); Plan.sync(); if (!$('views').hidden || !viewMarked) markView();
       if (!$('debrief').hidden && Math.floor(state.t) !== debriefAt) updateDebrief();
-      const ck = Math.floor(state.t * 4);
+      const ck = Math.floor(state.t * 4) + (Tools.opts.radar ? 0.5 : 0);
       if (ck !== lastCard) { lastCard = ck; timed('card', updateCard); }
     }
   }
@@ -2854,14 +3009,15 @@
     const rec = state.rec, t = state.t, el = $('debrief');
     debriefAt = Math.floor(t);
     const air = (o) => o.kind === 'air' || o.kind === 'heli';
-    const rows = [...rec.pilots.values()].map((p) => {
-      const ks = rec.kills.filter((k) => k.t <= t && k.shooter && k.shooter.pilot === p && k.victim.pilot !== p);
-      const fired = (rec.fired.get(p) || []).filter((f) => f.t <= t);
-      const o = lifeAt(p, t);
+    const seen = killsOf(rec), met = (p) => p.lives.some((l) => l.t0 <= t && (!theirs(l, l.t0) || !unseen(l, Math.min(t, l.t1)) || unseen(l, Math.min(t, l.t1)).at !== null));
+    const rows = [...rec.pilots.values()].filter((p) => !sighted() || met(p)).map((p) => {
+      const ks = seen.filter((k) => k.t <= t && k.shooter && k.shooter.pilot === p && k.victim.pilot !== p);
+      const o = lifeAt(p, t), known = !sighted() || !theirs(o, t);   // (what the enemy fired, and lost out of sight, your side can't count)
+      const fired = known ? (rec.fired.get(p) || []).filter((f) => f.t <= t) : [];
       return {
         p, o, side: o.side,
         air: ks.filter((k) => air(k.victim)).length, ground: ks.filter((k) => !air(k.victim)).length,
-        lost: p.lives.filter((l) => l.destroyedAt !== null && l.destroyedAt <= t).length,
+        lost: p.lives.filter((l) => l.destroyedAt !== null && l.destroyedAt <= t && (known || !unseen(l, l.destroyedAt - 0.1))).length,
         fired: fired.length, hit: fired.filter((f) => f.at <= t).length,
       };
     });
@@ -2894,14 +3050,14 @@
     if (!rec || !rec.kills.length) return;
     const o = state.selected, p = o && o.pilot;
     const mine = (k) => !onlyPicked ? true : !o && state.group.length ? groupKeys.has(gkey(k.victim)) || (k.shooter && groupKeys.has(gkey(k.shooter))) : !o ? true : p ? (k.victim.pilot === p || (k.shooter && k.shooter.pilot === p)) : (k.victim === o || k.shooter === o);
-    const list = rec.kills.filter(mine);
+    const all = killsOf(rec), list = all.filter(mine);
     const now = state.t + KILL_LEAD;
     const k = dir > 0 ? list.find((x) => x.t > now + 0.5) : list.filter((x) => x.t < now - 0.5).pop();
     if (!k) { setStatus(dir > 0 ? 'NO MORE KILLS' + (onlyPicked && o ? ' FOR ' + label(o).toUpperCase() : '') : 'NO KILLS BEFORE THIS'); }
     else {
       seek(k.t - KILL_LEAD);
-      const by = k.shooter ? ' BY ' + label(k.shooter) : '';
-      setStatus('KILL ' + (rec.kills.indexOf(k) + 1) + ' OF ' + rec.kills.length + ' · ' + label(k.victim).toUpperCase() + by.toUpperCase() + ' · IN ' + KILL_LEAD + ' S');
+      const by = k.shooter && sawBy(k) ? ' BY ' + label(k.shooter) : '';
+      setStatus('KILL ' + (all.indexOf(k) + 1) + ' OF ' + all.length + ' · ' + label(k.victim).toUpperCase() + by.toUpperCase() + ' · IN ' + KILL_LEAD + ' S');
     }
     clearTimeout(stepNote); stepNote = setTimeout(() => setStatus(), 2500);
   }
@@ -2981,6 +3137,7 @@
     ['labels', 'LABELS', 'L', () => state.labels, toggleLabels],
     ['weapons', 'WEAPONS AND FLARES', 'W', () => state.weapons, toggleWeapons],
     ['locks', 'LOCKS', 'K', () => state.locks, toggleLocks],
+    ['sight', 'ONLY WHAT MY SIDE SAW', '', () => state.sight, toggleSight],
     ['grid', 'GRID LETTERS', 'C', () => state.gridLabels, toggleGridLabels],
     ['roster', 'ROSTER', 'R', () => !$('roster').classList.contains('off'), toggleRoster],
     ['tilt', 'TILT', 'T', () => !look.flat && state.tilt, toggleTilt],
@@ -3096,7 +3253,9 @@
 
   Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
-    wingPair, select, selectBox, toggleGroup, unitAt,
+    wingPair, select, selectBox, toggleGroup, unitAt, unseen, knownAt, finds,
+    unitOf: (k) => (k.lives ? lifeAt(k, state.t) : k), radarOn: (o, t) => sightFor(state.rec).lit(o, t),
+    relief: () => (relief && terrainMap ? { heights: relief.heights, w: relief.w, h: relief.h, size: terrainMap.size } : null),
     colorOf: (k, strong) => (!strong && k !== 'sel' && COLOR['ai-' + k]) || COLOR[k],
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     P: () => Wire.projector(map),

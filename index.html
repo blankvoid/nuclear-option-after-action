@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=b6bea2a30b">
+<link rel="stylesheet" href="css/app.css?v=15f9739d86">
 </head>
 <body>
 <div id="map"></div>
@@ -25,6 +25,7 @@
   <div class="kicker">AFTER ACTION // REPLAY</div>
   <h1 id="title">NO RECORDING</h1>
   <div id="sub"></div>
+  <button id="sightnote" title="Only what your side could have seen, worked out from radar and visual ranges and the lie of the land. Click to see everything" hidden></button>
 </header>
 <div id="status"></div>
 <div id="bookcap" hidden></div>
@@ -137,7 +138,7 @@
       <tr><td>A</td><td>Arrows: click where it starts, then where it points</td></tr>
       <tr><td>Y</td><td>Zones: drag an area, as a box or a circle</td></tr>
       <tr><td>I</td><td>Range rings about the selected unit</td></tr>
-      <tr><td>E</td><td>Radar and visual ranges</td></tr>
+      <tr><td>E</td><td>Radar and eyes: what the picked unit covers and finds</td></tr>
       <tr><td>B</td><td>The mission's briefing and objectives</td></tr>
       <tr><td>Click a drawing</td><td>Pick it (a zone by its edge or its name): its colours and name are beside it. Drag it to move it, a point to reshape it, a middle to bend it</td></tr>
       <tr><td>Delete</td><td>Remove the picked drawings</td></tr>
@@ -176,39 +177,41 @@
 </div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
-<script src="js/store.js?v=b6bea2a30b"></script>
-<script src="js/ask.js?v=b6bea2a30b"></script>
-<script src="js/replays.js?v=b6bea2a30b"></script>
-<script src="js/missions.js?v=b6bea2a30b"></script>
-<script src="js/acmi.js?v=b6bea2a30b"></script>
-<script src="js/unity.js?v=b6bea2a30b"></script>
-<script src="js/game.js?v=b6bea2a30b"></script>
-<script src="js/looks.js?v=b6bea2a30b"></script>
+<script src="js/store.js?v=15f9739d86"></script>
+<script src="js/ask.js?v=15f9739d86"></script>
+<script src="js/replays.js?v=15f9739d86"></script>
+<script src="js/missions.js?v=15f9739d86"></script>
+<script src="js/acmi.js?v=15f9739d86"></script>
+<script src="js/unity.js?v=15f9739d86"></script>
+<script src="js/game.js?v=15f9739d86"></script>
+<script src="js/looks.js?v=15f9739d86"></script>
 <!-- the looks, in the order of the menu -->
-<script src="looks/retro.js?v=b6bea2a30b"></script>
-<script src="looks/flat.js?v=b6bea2a30b"></script>
-<script src="looks/tactical.js?v=b6bea2a30b"></script>
-<script src="looks/slab.js?v=b6bea2a30b"></script>
-<script src="looks/fusion.js?v=b6bea2a30b"></script>
-<script src="looks/casefile.js?v=b6bea2a30b"></script>
-<script src="looks/colour.js?v=b6bea2a30b"></script>
-<script src="js/sign.js?v=b6bea2a30b"></script>
-<script src="looks/bdf.js?v=b6bea2a30b"></script>
-<script src="looks/pala.js?v=b6bea2a30b"></script>
-<script src="js/emblems.js?v=b6bea2a30b"></script>
-<script src="js/lines.js?v=b6bea2a30b"></script>
-<script src="js/wire.js?v=b6bea2a30b"></script>
-<script src="js/towns.js?v=b6bea2a30b"></script>
-<script src="js/blasts.js?v=b6bea2a30b"></script>
-<script src="js/sky.js?v=b6bea2a30b"></script>
-<script src="js/ships.js?v=b6bea2a30b"></script>
-<script src="js/ground.js?v=b6bea2a30b"></script>
-<script src="js/tools.js?v=b6bea2a30b"></script>
-<script src="js/opening.js?v=b6bea2a30b"></script>
-<script src="js/links.js?v=b6bea2a30b"></script>
-<script src="js/plan.js?v=b6bea2a30b"></script>
-<script src="js/tour.js?v=b6bea2a30b"></script>
-<script src="js/embed.js?v=b6bea2a30b"></script>
-<script src="js/app.js?v=b6bea2a30b"></script>
+<script src="looks/retro.js?v=15f9739d86"></script>
+<script src="looks/flat.js?v=15f9739d86"></script>
+<script src="looks/tactical.js?v=15f9739d86"></script>
+<script src="looks/slab.js?v=15f9739d86"></script>
+<script src="looks/fusion.js?v=15f9739d86"></script>
+<script src="looks/casefile.js?v=15f9739d86"></script>
+<script src="looks/colour.js?v=15f9739d86"></script>
+<script src="js/sign.js?v=15f9739d86"></script>
+<script src="looks/bdf.js?v=15f9739d86"></script>
+<script src="looks/pala.js?v=15f9739d86"></script>
+<script src="js/emblems.js?v=15f9739d86"></script>
+<script src="js/lines.js?v=15f9739d86"></script>
+<script src="js/wire.js?v=15f9739d86"></script>
+<script src="js/towns.js?v=15f9739d86"></script>
+<script src="js/blasts.js?v=15f9739d86"></script>
+<script src="js/sky.js?v=15f9739d86"></script>
+<script src="js/ships.js?v=15f9739d86"></script>
+<script src="js/ground.js?v=15f9739d86"></script>
+<script src="js/sight-table.js?v=15f9739d86"></script>
+<script src="js/sight.js?v=15f9739d86"></script>
+<script src="js/tools.js?v=15f9739d86"></script>
+<script src="js/opening.js?v=15f9739d86"></script>
+<script src="js/links.js?v=15f9739d86"></script>
+<script src="js/plan.js?v=15f9739d86"></script>
+<script src="js/tour.js?v=15f9739d86"></script>
+<script src="js/embed.js?v=15f9739d86"></script>
+<script src="js/app.js?v=15f9739d86"></script>
 </body>
 </html>

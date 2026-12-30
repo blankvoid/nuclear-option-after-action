@@ -66,6 +66,9 @@ body.light #head { text-shadow: none; }
 .kicker .emb { width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; color: var(--ui); }
 #head h1 { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: var(--ui-hi); }
 #sub { color: var(--ui); opacity: .8; }
+#head:has(#sightnote:not([hidden])) #sub { display: inline-block; }
+#sightnote { pointer-events: auto; margin: 0 0 0 12px; padding: 1px 8px; font-size: 12px; color: var(--sel, var(--ui-hi)); border-color: currentColor; }
+#sightnote[hidden], body.planning #sightnote, body.presenting #sightnote, body.embed #sightnote, body.bare #sightnote { display: none; }
 #lookcard { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%); z-index: 6; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
 #lookcard.on { opacity: 1; }
 #lookcard b { display: block; font: 700 46px var(--head); letter-spacing: .3em; color: var(--ui-hi); text-shadow: 0 0 18px var(--bg), 0 0 4px var(--bg); }
@@ -267,6 +270,9 @@ body.ended.tilted::before { opacity: 0; }
 #bar .skip { width: 34px; padding: 4px 0; display: flex; align-items: center; justify-content: center; }
 #bar .skip + #play, #play + .skip { margin-left: -10px; }   /* the three as one group */
 #helpbtn { width: 34px; padding: 6px 0; text-align: center; }
+/* no graphics card to draw the map with */
+#nogl { position: fixed; z-index: 60; left: 50%; top: 42%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(520px, 92vw); padding: 18px 22px; color: #e8f2fa; background: #0b141c; border: 1px solid #6f8ba0; font-size: 16px; line-height: 1.5; }
+#nogl h2 { margin: 0 0 8px; font-size: 20px; } #nogl p { margin: 0; }
 #viewbtn { padding-left: 10px; padding-right: 10px; }
 /* VIEW: switches, each with its state and its key */
 .menu.view { left: auto; right: 0; transform: none; min-width: 250px; }
@@ -647,6 +653,8 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
   .menu, .menu.view { left: 8px; right: auto; bottom: calc(100% + 6px); transform: none; max-width: calc(100vw - 16px); box-sizing: border-box; max-height: calc(100vh - 90px - var(--low)); overflow-y: auto; }
   /* and the panels, each with a place: the title over the lists, the card over the bar */
   #head { left: 12px; top: 10px; max-width: calc(100vw - 24px); box-sizing: border-box; }
+  #head:has(#sightnote:not([hidden])) .kicker { visibility: hidden; }   /* (its line is the badge's: under the title is the unit list) */
+  #sightnote { position: absolute; top: -4px; left: var(--mark, 0px); margin: 0; white-space: nowrap; }
   #head :is(.kicker, h1, #sub) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #head h1 { font-size: 19px; }
   #head.marked { padding-left: 46px; } #headmark, #headmark .emb { width: 38px; height: 38px; }

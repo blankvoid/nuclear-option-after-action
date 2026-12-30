@@ -60,7 +60,7 @@
     ['zone', 'Zone: drag a box, or a circle, round an area', 'Y', '<path d="M3 4.5h14v11H3z" stroke-dasharray="3 2"/><path d="M3 9.5 8 4.5M3 14.5l10-10M7 15.5l10-10M12 15.5l5-5" stroke-width=".9" opacity=".7"/>'],
     '-',
     ['rings', 'Range rings: circles round the unit picked, at 5, 10, 20 and 40 km', 'I', '<circle cx="10" cy="10" r="2.2"/><circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="8"/>'],
-    ['radar', 'Radar: how far each side sees, by radar and by eye', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
+    ['radar', 'Radar and eyes: how far each side sees, and just what the unit picked can', 'E', '<path d="M10 10 16.5 4.5"/><path d="M2 10a8 8 0 0 1 16 0" /><path d="M5.5 10a4.5 4.5 0 0 1 9 0"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><path d="M3 15h14"/>'],
     '-',
     ['brief', 'Briefing: the mission\'s, and its objectives', 'B', '<path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M7 8h6M7 11h6M7 14h4"/>'],
     '-',
@@ -193,10 +193,11 @@
   }
 
   // ---------- the recording's mission ----------
-  function setRecording(r, m, mis) {
+  // (still: the same recording, gone over again as it's played: what's being drawn goes on)
+  function setRecording(r, m, mis, still) {
     const was = rec && storeKey(), at = picks.map((L) => lines.indexOf(L)), one = lines.indexOf(touched), n = lines.length;
     rec = r; tmap = m; mission = mis;
-    measure = null; drawing = null; edit = null;
+    if (!still) { measure = null; drawing = null; edit = null; }
     lines = load();
     // a plan's edit opens it again: what's picked stays picked
     const same = was === storeKey() && n === lines.length;
@@ -977,15 +978,15 @@
   }
   const rings = new Map();
   let ringsOn;   // the ground they were laid on
-  function ring(env, lon, lat, r, cut) {
+  function ring(env, lon, lat, r, cut) { env.ctx.beginPath(); alongGround(env, ringAt(env, lon, lat, r), cut); }
+  function ringAt(env, lon, lat, r) {
     // Most are round something that stays put (a base, a radar), so they're kept: laying
     // them out was over half of all that a frame of a big recording had to put on the screen
     if (ringsOn !== env.ground || rings.size > 300) { rings.clear(); ringsOn = env.ground; }
     const key = lon + ',' + lat + ',' + r + (env.raised ? '' : ',flat');
     let at = rings.get(key);
     if (!at) rings.set(key, at = laid(env, ringPts(lon, lat, r, 96), Math.max(200, r / 20)));
-    env.ctx.beginPath();
-    alongGround(env, at, cut);
+    return at;
   }
   function label(env, text, x, y, col, align) {
     const { ctx } = env;
@@ -1185,30 +1186,190 @@
       }
     }
     if (at('radar', opts.radar)) {
+      const focus = (sel ? [sel] : (app.state.group || []).map((k) => app.unitOf(k)).filter(Boolean)).filter((o) => { const s = statsFor(o); return s && (s.radar || s.visual) && !app.unseen(o, t); }).slice(0, 12);
+      const far = new Map();   // colour -> rings
       for (const o of rec.liveAt ? rec.liveAt(t) : rec.objects) {
-        if (o.kind !== 'ground' && o.kind !== 'sea' && o !== sel) continue;
+        if ((o.kind !== 'ground' && o.kind !== 'sea' && o.kind !== 'building') || focus.includes(o)) continue;
         if (o.destroyedAt !== null && o.destroyedAt <= t) continue;
         const st = statsFor(o);
-        if (!st || (!st.radar && o !== sel)) continue;
+        if (!st || !st.radar || app.unseen(o, t)) continue;
         const s = ACMI.stateAt(o, t);
         if (!s) continue;
         const col = app.sideColor(o);
-        ctx.strokeStyle = col; ctx.lineWidth = o === sel ? 1.4 : 1;
-        if (st.radar) { ctx.globalAlpha = o === sel ? 0.7 : 0.35; ring(env, s.lon, s.lat, st.radar, true); ctx.stroke(); }
-        if (o === sel && st.visual) { ctx.globalAlpha = 0.6; ctx.setLineDash([2, 4]); ring(env, s.lon, s.lat, st.visual); ctx.stroke(); ctx.setLineDash([]); }
-        if (o === sel) {
-          for (const [r, what] of [[st.radar, 'RADAR'], [st.visual, 'EYES']]) {
-            if (!r) continue;
-            const p = env.P(s.lon + r / DEG * Math.sin(0.6), s.lat + r / DEG * Math.cos(0.6), gz(env, s.lon, s.lat));
-            if (p[2]) label(env, what + ' ' + fmtLen(r), p[0], p[1] - 4, col);
-          }
-        }
+        if (!far.has(col)) far.set(col, []);
+        far.get(col).push(ringAt(env, s.lon, s.lat, st.radar));
       }
+      // (a side's all in one go: each on its own, they were two thirds of the frame)
+      for (const [col, list] of far) {
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = focus.length ? 0.2 : 0.35;   // (behind what's picked)
+        ctx.beginPath(); for (const at of list) alongGround(env, at, true); ctx.stroke();
+      }
+      const lit = focus.filter((o) => statsFor(o).radar && !(o.destroyedAt !== null && o.destroyedAt <= t) && (o.planTok || app.radarOn(o, t))).map((o) => { const s = ACMI.stateAt(o, t); return s && coverOf(env, o, s, statsFor(o), focus.length === 1); }).filter(Boolean);
+      if (lit.length) wash(env, lit, app.colorOf(sel ? 'sel' : 'squad'), lit.length > 1 ? 0.16 : 0.14);
+      for (const o of focus) drawSight(env, o, focus.length === 1);
     }
     ctx.restore();
   }
+  // Where a radar reaches, over the ground: a cone ahead of a jet and a circle round a ship, in
+  // slices out from it, each cut where a hill or the horizon is in the way of something flying LOW
+  // over the ground there (Sight.sweep). The slices keep to the same bearings as it turns, only
+  // the first and last being cut short, so the shadows stay on the ground they're cast on.
+  // Worked out again once it's moved or turned; kept till then, with the ground's height at
+  // each corner. { az: the bearings between slices, D: distances, on: a byte for each piece,
+  // at: [across, down, height] for each corner, edge: the same along its outline, and lit }
+  const LOW = 100, PACE = 300;   // metres
+  const covers = new Map();
+  function coverOf(env, o, s, st, alone) {
+    const x = s.lon * DEG, y = s.lat * DEG, up = env.gh(s.lon, s.lat), z = env.flying(o) ? Math.max(s.alt || 0, up + 2) : up + ((window.Sight && Sight.row(o.name) || [0, 0, 10])[2]) * 0.9;
+    const part = st.cone > 0 && st.cone < 180, hdg = part ? s.hdg || 0 : 0, old = covers.get(o);
+    if (old && old.ground === env.ground && old.raised === env.raised && old.alone === alone && old.r === st.radar && Math.abs(old.x - x) < 25 && Math.abs(old.y - y) < 25 && Math.abs(old.z - z) < 10 && Math.abs(old.hdg - hdg) < 0.1) return old;
+    if (covers.size > 40) covers.clear();
+    const wide = (alone ? (part ? 1 : 1.5) : 3), az = [], turn = Math.PI / 180;
+    if (part) {
+      const a = hdg - st.cone, b = hdg + st.cone;
+      az.push(a); for (let q = Math.ceil(a / wide) * wide; q < b; q += wide) if (q > a + 0.01) az.push(q); az.push(b);
+    } else for (let q = 0; q <= 360; q += wide) az.push(q);
+    // pieces longer the further out they are: they're smaller on the screen there, and wider anyway
+    const steps = Math.ceil(st.radar / PACE), D = [0], K = [];
+    for (let k = 0; k < steps;) { const n = Math.min(steps - k, Math.max(1, Math.round(k * PACE * wide * turn / PACE * 0.7))); K.push([k, n]); k += n; D.push(Math.min(st.radar, k * PACE)); }
+    const land = app.relief(), mids = az.slice(1).map((b, i) => (az[i] + b) / 2 * turn), seen = window.Sight ? Sight.sweep(land, x, y, z, mids, steps, PACE, LOW) : new Uint8Array(mids.length * steps).fill(1);
+    const m = K.length, on = new Uint8Array(mids.length * m);
+    for (let i = 0; i < mids.length; i++) for (let k = 0; k < m; k++) { let n = 0; for (let q = 0; q < K[k][1]; q++) n += seen[i * steps + K[k][0] + q]; on[i * m + k] = n * 2 >= K[k][1] ? 1 : 0; }
+    const put = (out, i, a, d) => { const lon = (x + Math.sin(a) * d) / DEG, lat = (y + Math.cos(a) * d) / DEG; out[i] = Wire.across(lon); out[i + 1] = Wire.down(lat); out[i + 2] = env.raised ? env.gh(lon, lat) : 0; };
+    const at = new Float64Array(az.length * (m + 1) * 3);
+    for (let i = 0; i < az.length; i++) for (let k = 0; k <= m; k++) put(at, (i * (m + 1) + k) * 3, az[i] * turn, D[k]);
+    // the outline, close enough along to follow the ground: up one side, round the far end, back down the other
+    const edge = [], side = (i, a, back) => { const e = { at: new Float64Array((steps + 1) * 3), lit: new Uint8Array(steps) }; for (let k = 0; k <= steps; k++) put(e.at, k * 3, a * turn, Math.min(st.radar, k * PACE)); for (let k = 0; k < steps; k++) e.lit[k] = seen[i * steps + k]; edge.push(e); };
+    if (part) { side(0, az[0]); side(mids.length - 1, az[az.length - 1]); }
+    const span = (az[az.length - 1] - az[0]) * turn, n = Math.max(8, Math.ceil(span * st.radar / PACE)), far = { at: new Float64Array((n + 1) * 3), lit: new Uint8Array(n) };
+    for (let q = 0, i = 0; q <= n; q++) { const a = az[0] * turn + span * q / n; put(far.at, q * 3, a, st.radar); while (i < mids.length - 1 && a >= az[i + 1] * turn) i++; if (q < n) far.lit[q] = seen[i * steps + steps - 1]; }
+    edge.push(far);
+    const c = { x, y, z, hdg, r: st.radar, alone, raised: env.raised, ground: env.ground, n: mids.length, m, on, at, edge };
+    covers.set(o, c);
+    return c;
+  }
+  // The lit pieces of them all, in one colour however they overlap. There are thousands, which the
+  // 2D canvas takes 15 ms over, so the graphics card fills them in on a canvas of its own and that's
+  // laid over. Those facing away from you, over the back of a hill, are left out: you'd be seeing
+  // them through it
+  let card = null, goes = 0;   // { cv, gl, col, size }, or false: no graphics card to be had
+  function getCard() {
+    if (card !== null && !(card && card.gl.isContextLost())) return card;
+    card = false;
+    if (++goes > 3) return card;   // (one that keeps being lost isn't worth asking for again)
+    try {
+      const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { antialias: true, depth: false, premultipliedAlpha: true });
+      if (!gl) return card;
+      const part = (kind, text) => { const h = gl.createShader(kind); gl.shaderSource(h, text); gl.compileShader(h); return h; }, prog = gl.createProgram();
+      gl.attachShader(prog, part(gl.VERTEX_SHADER, 'attribute vec2 p; uniform vec2 size; void main() { gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0); }'));
+      gl.attachShader(prog, part(gl.FRAGMENT_SHADER, 'precision mediump float; uniform vec3 col; void main() { gl_FragColor = vec4(col, 1.0); }'));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return card;
+      gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+      card = { cv, gl, col: gl.getUniformLocation(prog, 'col'), size: gl.getUniformLocation(prog, 'size') };
+    } catch (e) { console.warn('Radar shading:', e); }
+    return card;
+  }
+  let corners = new Float32Array(1 << 16);
+  function wash(env, list, col, alpha) {
+    const { ctx, P, E } = env, W = innerWidth, H = innerHeight;
+    let n = 0;
+    for (const c of list) {
+      const row = c.m + 1, at = c.at, p = c.pts || (c.pts = new Float32Array(at.length));
+      for (let i = 0; i < at.length; i += 3) { const q = P.at(at[i], at[i + 1], at[i + 2] * E); p[i] = q[0]; p[i + 1] = q[1]; p[i + 2] = q[2] ? 1 : 0; }
+      if (n + c.n * c.m * 12 > corners.length) { const more = new Float32Array((n + c.n * c.m * 12) * 2); more.set(corners); corners = more; }
+      for (let i = 0; i < c.n; i++) for (let k = 0; k < c.m; k++) {
+        if (!c.on[i * c.m + k]) continue;
+        const a = (i * row + k) * 3, b = a + 3, d = a + row * 3, e = d + 3;
+        if (!(p[a + 2] && p[b + 2] && p[d + 2] && p[e + 2])) continue;
+        const x0 = p[a], y0 = p[a + 1], x1 = p[b], y1 = p[b + 1], x2 = p[e], y2 = p[e + 1], x3 = p[d], y3 = p[d + 1];
+        if ((x2 - x0) * (y3 - y1) - (y2 - y0) * (x3 - x1) <= 0) continue;
+        if ((x0 < 0 && x1 < 0 && x2 < 0 && x3 < 0) || (y0 < 0 && y1 < 0 && y2 < 0 && y3 < 0) || (x0 > W && x1 > W && x2 > W && x3 > W) || (y0 > H && y1 > H && y2 > H && y3 > H)) continue;
+        corners[n++] = x0; corners[n++] = y0; corners[n++] = x1; corners[n++] = y1; corners[n++] = x2; corners[n++] = y2;
+        corners[n++] = x0; corners[n++] = y0; corners[n++] = x2; corners[n++] = y2; corners[n++] = x3; corners[n++] = y3;
+      }
+    }
+    if (!n) return;
+    const g = getCard();
+    ctx.globalAlpha = alpha;
+    if (!g) {   // (slower, but the same)
+      ctx.beginPath();
+      for (let i = 0; i < n; i += 12) { ctx.moveTo(corners[i], corners[i + 1]); ctx.lineTo(corners[i + 2], corners[i + 3]); ctx.lineTo(corners[i + 4], corners[i + 5]); ctx.lineTo(corners[i + 10], corners[i + 11]); ctx.closePath(); }
+      ctx.fillStyle = col; ctx.fill(); return;
+    }
+    const { cv, gl } = g, dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(W * dpr), h = Math.round(H * dpr), rgb = withAlpha(col, 1).match(/[\d.]+/g) || [255, 255, 255];
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(g.size, W, H); gl.uniform3f(g.col, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+    gl.bufferData(gl.ARRAY_BUFFER, corners.subarray(0, n), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, n / 2);
+    ctx.drawImage(cv, 0, 0, W, H);
+  }
+  // Its outline: the parts that are lit (1), those that aren't (0), or all of it (2)
+  function edges(env, c, which) {
+    const { ctx, P, E } = env, W = innerWidth + 8, H = innerHeight + 8;
+    for (const e of c.edge) {
+      let last = null, pen = false;
+      for (let k = 0; k <= e.lit.length; k++) {
+        const p = P.at(e.at[k * 3], e.at[k * 3 + 1], e.at[k * 3 + 2] * E), q = p[2] ? [p[0], p[1]] : null;
+        if (k && last && q && (which === 2 || e.lit[k - 1] === which) && !((q[0] < -8 && last[0] < -8) || (q[1] < -8 && last[1] < -8) || (q[0] > W && last[0] > W) || (q[1] > H && last[1] > H))) {
+          if (!pen) ctx.moveTo(last[0], last[1]);
+          ctx.lineTo(q[0], q[1]); pen = true;
+        } else pen = false;
+        last = q;
+      }
+    }
+  }
+  // What a picked unit's radar and eyes cover, plain to see: its radar lightly shaded where it
+  // reaches the ground, with the shadows of the hills in it; its eyes a dotted circle. One on
+  // its own has lines to what it's finding, by the game's own sums (sight.js)
+  const LINKS = 12;   // at most, the nearest: a tank column would be nothing but lines
+  function drawSight(env, o, alone) {
+    const { ctx, t } = env, st = statsFor(o), s = ACMI.stateAt(o, t);
+    if (!s || (o.destroyedAt !== null && o.destroyedAt <= t)) return;
+    const col = app.colorOf(o === app.state.selected ? 'sel' : 'squad'), casing = casingOf(env), on = !st.radar || o.planTok || app.radarOn(o, t);
+    const line = (w, a) => { ctx.strokeStyle = casing; ctx.lineWidth = w + 2; ctx.globalAlpha = a * 0.7; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.globalAlpha = a; ctx.stroke(); };
+    const name = (r, a, text) => { const lon = s.lon + r / DEG * Math.sin(a), lat = s.lat + r / DEG * Math.cos(a), p = env.P(lon, lat, gz(env, lon, lat)); if (p[2]) label(env, text, p[0], p[1] - 5, col); };
+    if (st.radar) {
+      const part = st.cone > 0 && st.cone < 180, h = (s.hdg || 0) * Math.PI / 180;
+      if (on) {
+        const c = coverOf(env, o, s, st, alone);
+        // its edge: plain where it reaches, a hint of it where a hill's in the way
+        ctx.beginPath(); edges(env, c, 0); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = alone ? 0.3 : 0.2; ctx.stroke();
+        ctx.beginPath(); edges(env, c, 1); line(1.6, alone ? 0.85 : 0.6);
+      } else {
+        const c = coverOf(env, o, s, st, alone);
+        ctx.setLineDash([3, 7]); ctx.beginPath(); edges(env, c, 2); line(1.2, 0.5); ctx.setLineDash([]);
+      }
+      if (alone) name(part ? st.radar * 0.45 : st.radar, part ? h : 0.6, on ? 'RADAR ' + fmtLen(st.radar) : 'RADAR OFF');
+    }
+    if (st.visual) {
+      ring(env, s.lon, s.lat, st.visual); ctx.setLineDash([2, 5]); line(1.6, alone ? 0.85 : 0.5); ctx.setLineDash([]);
+      if (alone) name(st.visual, st.radar ? 2.4 : 0.6, 'EYES ' + fmtLen(st.visual));
+    }
+    if (!alone || rec.isPlan) return;
+    const a = env.P(s.lon, s.lat, env.unitZ(o, s));
+    if (!a[2]) return;
+    let n = 0;
+    for (const { o: x, how } of app.finds(o, t).sees) {
+      if (x.kind === 'building') continue;
+      const q = ACMI.stateAt(x, t), b = q && env.P(q.lon, q.lat, env.unitZ(x, q));
+      if (!b || !b[2]) continue;
+      if (++n > LINKS) break;
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), f = d > 40 ? 14 / d : 0;   // (short of both units, so neither's under it)
+      ctx.beginPath(); ctx.moveTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); ctx.lineTo(b[0] - (b[0] - a[0]) * f, b[1] - (b[1] - a[1]) * f);
+      ctx.setLineDash(how === 1 ? [2, 5] : []); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // { radar, visual: metres; cone: degrees either side of its nose }: as the game has them
+  // now (sight-table.js), or else by the game's older table of units
   function statsFor(o) {
-    if (!('_stats' in o)) { const n = app.shownName(o); o._stats = (n && Game.statsOf && Game.statsOf(n)) || null; }
+    if (!('_stats' in o)) {
+      const u = window.Sight && Sight.row(o.name), n = app.shownName(o), g = (n && Game.statsOf && Game.statsOf(n)) || null;
+      o._stats = g && { radar: g.radar, visual: g.visual, cone: 360 };
+      if (u) { o._stats = { radar: 0, visual: 0, cone: 360 }; for (const [eye, r] of u[4]) { if (eye) o._stats.visual = Math.max(o._stats.visual, eye[0]); if (r) { o._stats.radar = r[0]; o._stats.cone = r[5]; } } }
+    }
     return o._stats;
   }
 
@@ -1331,7 +1492,7 @@
   // An end of a measure where it is now: a unit where it flies (or stood), a spot on the ground
   function endAt(env, e) {
     if (e.o) {
-      const st = ACMI.stateAt(e.o, env.t);
+      const st = app.knownAt(e.o, env.t);
       if (!st) return null;
       return { ll: [st.lon, st.lat], alt: st.alt || 0, st, s: env.P(st.lon, st.lat, env.unitZ(e.o, st)), o: e.o };
     }
