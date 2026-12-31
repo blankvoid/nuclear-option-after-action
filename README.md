@@ -47,7 +47,7 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 - **It makes an entrance.** Each look opens its own way: Retro boots up, Casefile gets inked by hand, Colour does the corporate slideshow.
 - **Click, Space or →** for the next step. Units fly to where they're going.
 - **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
-- **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. **EXPORT** can save a file for one side, with the other side's things left out of it.
+- **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. Choose **FOR BDF** or **FOR PALA** and the other side's come off the map while you work; **ALL SIDES** shows everything. **EXPORT** can save a file for one side, with the other side's things left out of it.
 - **Send it as a link.** **EXPORT** → **COPY A LINK** puts the whole plan inside a web address: whoever opens it goes straight to your plan. Best for small briefings; for a big one, send the file.
 - **Put it on your squadron's site.** **COPY EMBED CODE** gives you a snippet to paste into a web page: visitors step through the briefing and look round the map, with no game needed.
 - **Record it** from **SHARE**: let it play by itself, or step through at your own pace.

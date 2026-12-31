@@ -977,11 +977,17 @@
   // A unit or drawing can be kept to one side's briefing, or to the planner (it.see: a
   // faction, or 'none'). It's in the plan while you plan, tagged; presented (or saved as a
   // picture) it's there only for the side the plan is for. For ALL SIDES, only what
-  // everyone sees
+  // everyone sees. While you plan, choosing a side takes the other's off the map as well (what's
+  // for the planner stays): ALL SIDES has everything
   const SEES = [['', 'ALL'], ['Boscali', 'BDF ONLY'], ['Primeva', 'PALA ONLY'], ['none', 'PLANNER ONLY']];
   let audience = false;   // the plan shown as its audience sees it, for a picture
   const hidden_ = (it) => !!it.see && it.see !== plan.side;   // kept from the briefing as it's set now
-  const hides = (it) => !!plan && (presenting || audience) && hidden_(it);
+  const others = (it) => !!FACTION[plan.side] && !!FACTION[it.see] && it.see !== plan.side;
+  const hides = (it) => !!plan && (presenting || audience ? hidden_(it) : others(it));
+  function awayNow() {   // what choosing a side has taken off the map, in words ('' for nothing)
+    const n = plan.tokens.filter(others).length, d = Tools.lines().filter(others).length, side = plan.side === 'Boscali' ? 'PALA' : 'BDF';
+    return !n && !d ? '' : [n && n + (n === 1 ? ' UNIT' : ' UNITS'), d && d + (d === 1 ? ' DRAWING' : ' DRAWINGS')].filter(Boolean).join(' AND ') + ' HIDDEN (' + side + ' ONLY)';
+  }
   const anyHidden = () => plan.tokens.some(hidden_);
   async function asSeen(f) {
     if (!plan || presenting) return f();
@@ -1000,12 +1006,12 @@
     ctx.font = '600 10px ' + ((env.look.ui && env.look.ui.font) || 'monospace'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.fillStyle = dim; ctx.globalAlpha = 0.85;
     for (const o of app.state.rec.objects) {
-      if (!o.planTok || !o.planTok.see) continue;
+      if (!o.planTok || !o.planTok.see || o.planTok.see === plan.side) continue;   // (its own side's are the rest of what's there)
       const s = ACMI.stateAt(o, app.state.t);
       if (s) tag(o.planTok.see, P(s.lon, s.lat, env.unitZ(o, s)), 20);
     }
     for (const L of Tools.lines()) {
-      if (!L.see || !Tools.seen(L)) continue;
+      if (!L.see || L.see === plan.side || !Tools.seen(L)) continue;
       const n = L.kind === 'zone' && L.shape !== 'circle' ? L.pts.length : 1, lon = L.pts.slice(0, n).reduce((a, q) => a + q[0], 0) / n, lat = L.pts.slice(0, n).reduce((a, q) => a + q[1], 0) / n;
       tag(L.see, P(lon, lat, app.groundZ(lon, lat)), L.kind === 'axis' ? 32 : 0);
     }
@@ -1109,8 +1115,8 @@
   function redraw() {
     if (!plan) return;
     document.body.classList.toggle('stepped', plan.steps.length > 1);
-    const sel = app.state.selected && app.state.selected.planTok;
-    const group = sel ? null : (app.state.group || []).map((o) => o.planTok).filter(Boolean);
+    const shown = (t) => t && !hides(t), one = app.state.selected && app.state.selected.planTok, sel = shown(one) ? one : null;
+    const group = one ? null : (app.state.group || []).map((o) => o.planTok).filter(shown);
     app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, group, t: app.state.t });
   }
   // The same plan open in another tab, and changed there: taken in here too, so neither
@@ -1169,7 +1175,7 @@
     // two boxes: the plan's (its name, steps and phases), and under it the unit's
     el.innerHTML = '<div class="panel box" id="pl-plan">' +
       '<div class="row"><button id="pl-fold" aria-label="Fold the plan\'s panel, or show it all"></button><input id="pl-title" maxlength="60" title="The plan\'s name"><span id="pl-saved"></span>' +
-      '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives">' +
+      '<select id="pl-for" title="Who the briefing is for: a side sees its units as friendly, the enemy\'s as hostile, and only its own objectives. What\'s marked as the other side\'s only is hidden">' +
         '<option value="">ALL SIDES</option><option value="Boscali">FOR BDF</option><option value="Primeva">FOR PALA</option></select>' +
       '<button id="pl-present" title="Present the plan as a briefing from its first step (F11 for full screen): Space or → steps on, ← back, Esc ends">PRESENT</button>' +
       '<button id="pl-more" title="More: a copy, export, a view for the step, flight cards, who sees what">MORE</button><button id="pl-exit" title="Leave the plan: back to the recording you had open, or the list of them">EXIT</button></div>' +
@@ -1242,6 +1248,7 @@
       $('pl-see').blur();
       if (ls.length) { for (const L of ls) L.see = v; Tools.saveLines(); }
       if (pickedAll().length) edit({ see: v });
+      if (v && others({ see: v })) { mark(); app.say('HIDDEN NOW, AS THIS IS FOR ' + (plan.side === 'Boscali' ? 'BDF' : 'PALA') + ' · ALL SIDES SHOWS IT'); }
     };
     $('pl-card').onclick = () => { $('pl-card').blur(); cardOpen = !cardOpen; cardSig = ''; card(); };
     $('pl-view').onclick = () => { $('pl-view').blur(); setView(); };
@@ -1249,7 +1256,7 @@
     $('pl-noview').onclick = () => { delete plan.steps[cur()].view; save(); sync(true); };
     $('pl-present').onclick = () => { $('pl-present').blur(); present(true); };
     $('pl-for').value = plan.side || '';
-    $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); sync(true); };
+    $('pl-for').onchange = () => { if ($('pl-for').value) plan.side = $('pl-for').value; else delete plan.side; $('pl-for').blur(); save(); rebuild(); sync(true); mark(); const a = awayNow(); app.say(a ? a + ' · ALL SIDES SHOWS THEM' : ''); };
     $('pl-prev').onclick = () => goStep(cur() - 1, false);
     $('pl-next').onclick = () => goStep(cur() + 1, true);
     $('pl-addstep').onclick = addStep;
@@ -1265,13 +1272,13 @@
     for (const i of el.querySelectorAll('input, select')) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); });
     lastSel = undefined; lastStep = -1; sync(); mark(); markUndo();
   }
-  function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) ? o.planTok : null; }
+  function picked() { const o = app.state.selected; return o && o.planTok && plan && plan.tokens.includes(o.planTok) && !hides(o.planTok) ? o.planTok : null; }
   // The panel folded to one line, or shown again (app.js): placing goes with its button
   function folded(on) { if (on && placing) { placing = false; mark(); } $('pl-fold').blur(); }
   // the picked unit, or a picked group's: [] with nothing picked
   function pickedAll() {
     const tk = picked();
-    return tk ? [tk] : (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t));
+    return tk ? [tk] : (app.state.group || []).map((o) => o.planTok).filter((t) => t && plan.tokens.includes(t) && !hides(t));   // (never one that's hidden: a change would go to it unseen)
   }
   // A change from the panel: to the picked unit (or each of a group: a height, only those
   // that fly), or to what the next one gets
@@ -1524,7 +1531,7 @@
       tk ? 'EDITING ' + (typeOf(tk.type).name).toUpperCase() + (tk.label ? ' · ' + tk.label.toUpperCase() : '') + ' · DRAG IT TO MOVE' + (cur() > fromIdx(tk) ? ' AT THIS STEP' : '') + (inSquad() ? ' · DOUBLE-CLICK FOR ITS SQUADRON' : '') + ' · CLICK THE MAP TO LET GO' :
       !n && Tools.picked().length ? (Tools.picked().length > 1 ? Tools.picked().length + ' DRAWINGS PICKED' : Tools.nameOf(Tools.picked()[0]) + ' PICKED') + ' · ITS COLOURS ARE BESIDE IT · CLICK THE MAP TO LET GO' :
       n ? 'EDITING ' + n + ' UNITS · CHANGES GO TO ALL' + (pickedAll().some((t) => flies(t.type)) ? ' · HGT +600 RAISES EACH BY 600' : '') + ' · DRAG ONE TO MOVE THEM · CLICK THE MAP TO LET GO' :
-      plan.tokens.length ? 'CLICK A UNIT TO EDIT IT · DRAG IT TO MOVE IT' : 'AIRCRAFT, VEHICLES, SHIPS, BUILDINGS AND STRIKES';
+      plan.tokens.length ? (awayNow() ? awayNow() + ' · ALL SIDES SHOWS THEM' : 'CLICK A UNIT TO EDIT IT · DRAG IT TO MOVE IT') : 'AIRCRAFT, VEHICLES, SHIPS, BUILDINGS AND STRIKES';
     $('pl-saved').classList.toggle('bad', diskBad);
     $('pl-saved').textContent = bare ? 'UNCHANGED' : diskBad ? 'NOT IN A FILE' : plan.modified ? 'SAVED ' + new Date(plan.modified).toLocaleTimeString().slice(0, 5) : '';
   }

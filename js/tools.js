@@ -585,11 +585,12 @@
     if (v === 'brief') return toggleBrief();
     if (v === 'del') { delPicked(); return; }
     if (v === 'clear') {
-      const n = lines.length + (measure ? 1 : 0);
+      const kept = lines.filter((L) => window.Plan && Plan.hides(L));   // (the other side's, off the map just now: not what's meant)
+      const n = lines.length - kept.length + (measure ? 1 : 0);
       if (!n) { app.say('NOTHING DRAWN TO CLEAR'); return; }
       // twice to clear: the first press only asks, for a few seconds
       if (Date.now() - armed > 3500) { armed = Date.now(); app.say('PRESS CLEAR (X) AGAIN TO REMOVE ALL ' + n + ' DRAWING' + (n === 1 ? '' : 'S')); mark(); setTimeout(mark, 3600); askClear(n); return; }
-      armed = 0; $('railtip').hidden = true; $('railtip').classList.remove('ask'); lines = []; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED · CTRL+Z BRINGS THEM BACK'); mark(); return;
+      armed = 0; $('railtip').hidden = true; $('railtip').classList.remove('ask'); lines = kept; drawing = null; measure = null; touched = null; save(); app.say('DRAWINGS CLEARED · CTRL+Z BRINGS THEM BACK'); mark(); return;
     }
     if (v === 'radar' && stepNow()) { Plan.setFlag('radar', !at('radar', opts.radar)); mark(); return; }   // in a plan, from this step on
     if (v === 'rings' && !opts.rings && !unitSig()) app.say('RANGE RINGS ON: PICK A UNIT TO SEE THEM');
