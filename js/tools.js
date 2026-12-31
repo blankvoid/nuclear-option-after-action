@@ -7,7 +7,7 @@
  * clicks, drags and keys (Tools.click, Tools.key, and its own listeners here), so a
  * tool in use takes the mouse and the map doesn't pan under it.
  *
- * window.Tools = { init(app), setRecording(rec, map, mission), draw(env, under), click(e, near), cursor(e, near), key(e), active() }
+ * window.Tools = { pen, init(app), setRecording(rec, map, mission), draw(env, under), click(e, near), cursor(e, near), key(e), active() }
  */
 (function () {
   'use strict';
@@ -1061,10 +1061,47 @@
     updateBrief(false);
   }
   const gz = (env, lon, lat) => (env.raised ? env.gh(lon, lat) * env.E : 0);
+  // For a line that may be dashed: move and line, as the canvas has them. Close in and tilted, a line
+  // that goes by the camera is hundreds of screens long, and the canvas works out every dash of it: a
+  // fifth of a second a frame. So only what's by the screen goes in, each piece from where a dash
+  // starts, so that they're where they'd have been. (The dashes are set first. For lines, not to fill)
+  function pen(ctx) {
+    const T = ctx.getLineDash().reduce((a, b) => a + b, 0);
+    if (!T) return { move: (x, y) => ctx.moveTo(x, y), line: (x, y) => ctx.lineTo(x, y) };
+    const m = T + 24, X = innerWidth + m, Y = innerHeight + m;
+    let ax = 0, ay = 0, len = 0, on = false;   // (len: how much of the line there's been; on: the canvas's pen is at its end)
+    const move = (x, y) => { ax = x; ay = y; len = 0; on = false; };
+    return { move, line: (x, y) => {
+      const dx = x - ax, dy = y - ay, l = Math.hypot(dx, dy);
+      if (!l) return;
+      if (!Number.isFinite(l)) { move(x, y); return; }
+      let from = 0, to = 1;   // the part of it by the screen
+      for (const [a, d, hi] of [[ax, dx, X], [ay, dy, Y]]) {
+        if (!d) { if (a < -m || a > hi) to = -1; continue; }
+        const p = (-m - a) / d, q = (hi - a) / d;
+        from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q));
+      }
+      if (from < to) {
+        if (!on || from > 0) { const k = (Math.floor((len + from * l) / T) * T - len) / l; ctx.moveTo(ax + dx * k, ay + dy * k); }
+        ctx.lineTo(ax + dx * to, ay + dy * to);
+      }
+      on = from < to && to === 1; len += l; ax = x; ay = y;
+    } };
+  }
   // a path along the ground, following its rise and fall
   // cut: leave out what's off the screen (for a plain line only: a dash would start again
   // where it comes back, and a filled shape needs all its corners)
   function groundPath(env, pts, step, cut) { alongGround(env, laid(env, pts, step), cut); }
+  // One of a mission's, the same frame after frame: how it lies is kept
+  const lies = new Map();
+  let liesOn;   // the ground they lie on
+  function missionPath(env, pts) {
+    if (liesOn !== env.ground || lies.size > 1500) { lies.clear(); liesOn = env.ground; }
+    const key = (env.raised ? '' : 'flat,') + pts.join(';');
+    let at = lies.get(key);
+    if (!at) lies.set(key, at = laid(env, pts));
+    alongGround(env, at);
+  }
   // Its points, as [across, down, height] one after another (see Wire.across): the same
   // from one frame to the next, wherever it's seen from
   function laid(env, pts, step) {
@@ -1080,14 +1117,14 @@
     return out;
   }
   function alongGround(env, at, cut) {
-    const { ctx, P, E } = env, W = innerWidth + 8, H = innerHeight + 8;
+    const { ctx, P, E } = env, to = pen(ctx), W = innerWidth + 8, H = innerHeight + 8;
     let first = true, last = null;
     for (let i = 0; i < at.length; i += 3) {
       const p = P.at(at[i], at[i + 1], at[i + 2] * E);
       if (!p[2]) { first = true; last = null; continue; }
       if (cut && last && ((p[0] < -8 && last[0] < -8) || (p[1] < -8 && last[1] < -8) || (p[0] > W && last[0] > W) || (p[1] > H && last[1] > H))) { first = true; last = p; continue; }
-      if (first && cut && last) { ctx.moveTo(last[0], last[1]); ctx.lineTo(p[0], p[1]); }   // (from the point before, so the line runs in from the edge)
-      else if (first) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+      if (first && cut && last) { to.move(last[0], last[1]); to.line(p[0], p[1]); }   // (from the point before, so the line runs in from the edge)
+      else if (first) to.move(p[0], p[1]); else to.line(p[0], p[1]);
       first = false; last = p;
     }
   }
@@ -1136,7 +1173,7 @@
       for (const r of routes) {
         if (enemyOf(r) && !show.hidden) continue;   // the enemy's routes aren't in your briefing
         ctx.strokeStyle = factionColour(r.faction); ctx.globalAlpha = 0.45;
-        ctx.beginPath(); groundPath(env, r.pts); ctx.stroke();
+        ctx.beginPath(); missionPath(env, r.pts); ctx.stroke();
         for (const p of r.pts.slice(1)) { const s = P(p[0], p[1], gz(env, p[0], p[1])); if (s[2]) { ctx.beginPath(); ctx.arc(s[0], s[1], 2, 0, Math.PI * 2); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); } }
       }
       ctx.setLineDash([]);
@@ -1253,7 +1290,7 @@
     const line = pts.map((q) => [q.lon + off[0], q.lat + off[1]]), s = line.map(([x, y]) => P(x, y, gz(env, x, y)));
     ctx.setLineDash([]); ctx.lineJoin = ctx.lineCap = 'round';
     ways.push({ ob, s });
-    for (const [w, c, a] of on ? many ? [[7, env.look.ui.bg, 0.8], [3.4, col, 1]] : [[10, env.look.ui.bg, 0.8], [4.6, col, 1]] : [[5.5, env.look.ui.bg, 0.55], [2.2, col, 0.9]]) { ctx.setLineDash(on && c === col ? dash.map((n) => n * big) : []); ctx.beginPath(); groundPath(env, line); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
+    for (const [w, c, a] of on ? many ? [[7, env.look.ui.bg, 0.8], [3.4, col, 1]] : [[10, env.look.ui.bg, 0.8], [4.6, col, 1]] : [[5.5, env.look.ui.bg, 0.55], [2.2, col, 0.9]]) { ctx.setLineDash(on && c === col ? dash.map((n) => n * big) : []); ctx.beginPath(); missionPath(env, line); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
     ctx.setLineDash([]); ctx.fillStyle = col; ctx.globalAlpha = fade;
     let run = 0;
     for (let i = 1; i < s.length; i++) {
@@ -1285,7 +1322,7 @@
       const line = Array.from({ length: 25 }, (_, i) => [F.lon + (sp.lon - F.lon) * i / 24, F.lat + (sp.lat - F.lat) * i / 24]), s = line.map(([x, y]) => P(x, y, gz(env, x, y)));
       ways.push({ ob, s });
       ctx.lineCap = 'butt';
-      for (const [w, c, a] of on ? [[6, env.look.ui.bg, 0.7], [2.8, col, 1]] : [[3.6, env.look.ui.bg, 0.4], [1.4, col, 0.7]]) { ctx.setLineDash([9 * big, 6 * big]); ctx.beginPath(); groundPath(env, [[F.lon, F.lat], [sp.lon, sp.lat]]); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
+      for (const [w, c, a] of on ? [[6, env.look.ui.bg, 0.7], [2.8, col, 1]] : [[3.6, env.look.ui.bg, 0.4], [1.4, col, 0.7]]) { ctx.setLineDash([9 * big, 6 * big]); ctx.beginPath(); missionPath(env, [[F.lon, F.lat], [sp.lon, sp.lat]]); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
       const end = s.slice(4).reverse().find(inView);   // (as far out along it as is on the screen)
       if (end) { if (!at || Math.abs(end[0] - innerWidth / 2) < Math.abs(at[0] - innerWidth / 2)) at = end; names.push([name.toUpperCase() + ' · ' + brg, end]); }
     }
@@ -1431,7 +1468,7 @@
         for (const km of RINGS_KM) {
           ring(env, s.lon, s.lat, km * 1000);
           ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.strokeStyle = casing; ctx.lineWidth = 3.2; ctx.stroke();
-          ctx.setLineDash([10, 4]); ctx.strokeStyle = ink; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.setLineDash([10, 4]); ring(env, s.lon, s.lat, km * 1000); ctx.strokeStyle = ink; ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5; ctx.stroke();
           ctx.setLineDash([]);
           const p = env.P(s.lon, s.lat + km * 1000 / DEG, gz(env, s.lon, s.lat + km * 1000 / DEG));
           if (p[2]) label(env, app.state.imperial ? (km / 1.852).toFixed(1) + ' NM' : km + ' KM', p[0], p[1] - 4, ink);
@@ -1561,15 +1598,15 @@
   }
   // Its outline: the parts that are lit (1), those that aren't (0), or all of it (2)
   function edges(env, c, which) {
-    const { ctx, P, E } = env, W = innerWidth + 8, H = innerHeight + 8;
+    const { ctx, P, E } = env, W = innerWidth + 8, H = innerHeight + 8, to = pen(ctx);
     for (const e of c.edge) {
-      let last = null, pen = false;
+      let last = null, on = false;
       for (let k = 0; k <= e.lit.length; k++) {
         const p = P.at(e.at[k * 3], e.at[k * 3 + 1], e.at[k * 3 + 2] * E), q = p[2] ? [p[0], p[1]] : null;
         if (k && last && q && (which === 2 || e.lit[k - 1] === which) && !((q[0] < -8 && last[0] < -8) || (q[1] < -8 && last[1] < -8) || (q[0] > W && last[0] > W) || (q[1] > H && last[1] > H))) {
-          if (!pen) ctx.moveTo(last[0], last[1]);
-          ctx.lineTo(q[0], q[1]); pen = true;
-        } else pen = false;
+          if (!on) to.move(last[0], last[1]);
+          to.line(q[0], q[1]); on = true;
+        } else on = false;
         last = q;
       }
     }
@@ -1598,7 +1635,7 @@
       if (alone) name(part ? st.radar * 0.45 : st.radar, part ? h : 0.6, on ? 'RADAR ' + fmtLen(st.radar) : 'RADAR OFF');
     }
     if (st.visual) {
-      ring(env, s.lon, s.lat, st.visual); ctx.setLineDash([2, 5]); line(1.6, alone ? 0.85 : 0.5); ctx.setLineDash([]);
+      ctx.setLineDash([2, 5]); ring(env, s.lon, s.lat, st.visual); line(1.6, alone ? 0.85 : 0.5); ctx.setLineDash([]);
       if (alone) name(st.visual, st.radar ? 2.4 : 0.6, 'EYES ' + fmtLen(st.visual));
     }
     if (!alone || rec.isPlan) return;
@@ -1611,8 +1648,8 @@
       if (!b || !b[2]) continue;
       if (++n > LINKS) break;
       const d = Math.hypot(b[0] - a[0], b[1] - a[1]), f = d > 40 ? 14 / d : 0;   // (short of both units, so neither's under it)
-      ctx.beginPath(); ctx.moveTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); ctx.lineTo(b[0] - (b[0] - a[0]) * f, b[1] - (b[1] - a[1]) * f);
-      ctx.setLineDash(how === 1 ? [2, 5] : []); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.setLineDash([]);
+      ctx.setLineDash(how === 1 ? [2, 5] : []); ctx.beginPath(); const to = pen(ctx); to.move(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); to.line(b[0] - (b[0] - a[0]) * f, b[1] - (b[1] - a[1]) * f);
+      ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.setLineDash([]);
     }
   }
   // { radar, visual: metres; cone: degrees either side of its nose }: as the game has them
@@ -1771,10 +1808,9 @@
     if (!A || !E || !A.s[2] || !E.s[2]) return;
     const { ctx } = env, units = !!(A.o || E.o);
     ctx.save();
-    ctx.beginPath();
-    if (units) { ctx.moveTo(A.s[0], A.s[1]); ctx.lineTo(E.s[0], E.s[1]); } else groundPath(env, [A.ll, E.ll], 150);
-    ctx.setLineDash([]); ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
-    ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+    const path = () => { ctx.beginPath(); if (units) { const to = pen(ctx); to.move(A.s[0], A.s[1]); to.line(E.s[0], E.s[1]); } else groundPath(env, [A.ll, E.ll], 150); };
+    ctx.setLineDash([]); path(); ctx.strokeStyle = casingOf(env); ctx.lineWidth = 4; ctx.stroke();
+    ctx.setLineDash(dash); path(); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
     for (const p of [A, E]) { ctx.beginPath(); ctx.arc(p.s[0], p.s[1], p.o ? 6 : 3.5, 0, Math.PI * 2); if (p.o) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); } }
     const flat = metres(A.ll, E.ll), dz = E.alt - A.alt;
     const d = A.o && E.o ? Math.hypot(flat, dz) : flat;
@@ -1914,8 +1950,8 @@
       if (pts.some((p) => !p[2])) continue;
       const part = Opening.reveal(ctx, L, () => [P(L.pts[0][0], L.pts[0][1], z)].concat(pts));
       if (z > 0) {   // its shadow on the ground, and a drop line from the tip
-        ctx.beginPath(); groundPath(env, shape.pts.concat([shape.pts[0]]), 300);
-        ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.setLineDash([3, 4]); ctx.beginPath(); groundPath(env, shape.pts.concat([shape.pts[0]]), 300);
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
         const tipG = L.pts[L.pts.length - 1], h = P(tipG[0], tipG[1], gz(env, tipG[0], tipG[1])), t = pts[shape.tipAt];
         if (h[2]) { ctx.beginPath(); ctx.moveTo(t[0], t[1]); ctx.lineTo(h[0], h[1]); ctx.stroke(); }
       }

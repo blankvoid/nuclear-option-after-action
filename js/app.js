@@ -1385,7 +1385,7 @@
       if (s.wreck && Math.hypot(s.wreck[0] - s.x, s.wreck[1] - s.y) > 12) {   // up in the air: a cross there, and a line down to its wreck
         ctx.save(); ctx.strokeStyle = sideColor(k.victim); ctx.lineWidth = 1.5; ctx.globalAlpha = 0.9 * (1 - f ** 4);
         cross(s.x, s.y, 5);
-        if (s.wreck[2]) { ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(s.x, s.y + 8); ctx.lineTo(s.wreck[0], s.wreck[1]); ctx.stroke(); }
+        if (s.wreck[2]) { ctx.globalAlpha *= 0.5; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); const to = Tools.pen(ctx); to.move(s.x, s.y + 8); to.line(s.wreck[0], s.wreck[1]); ctx.stroke(); }
         ctx.restore();
       }
       const many = nuked(rec).has(k.victim), p = new Path2D(), as = how(p, go, f, (k.hitAt - rec.start) % 1000, k.likely, { lie, many }) || {}, size = many ? 0.45 : 1, width = (as.width || 3.4) * (many ? 1.4 : 1), col = k.shooter ? sideColor(k.shooter) : COLOR['ui-hi'];

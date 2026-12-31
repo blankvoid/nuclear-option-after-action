@@ -2036,11 +2036,9 @@
       const col = app.sideColour(w.side);
       for (const pts of w.legs) {
         if (!pts) continue;
-        ctx.beginPath();
-        let on = false;
-        for (const q of pts) { const p = P(q[0], q[1], q[2]); if (!p[2]) { on = false; continue; } if (on) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); on = true; }
-        ctx.globalAlpha = 0.45; ctx.setLineDash([]); ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.stroke();
-        ctx.globalAlpha = 0.75; ctx.setLineDash([8, 6]); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke();
+        const path = () => { const to = Tools.pen(ctx); let on = false; ctx.beginPath(); for (const q of pts) { const p = P(q[0], q[1], q[2]); if (!p[2]) { on = false; continue; } if (on) to.line(p[0], p[1]); else to.move(p[0], p[1]); on = true; } };
+        ctx.globalAlpha = 0.45; ctx.setLineDash([]); path(); ctx.strokeStyle = bg; ctx.lineWidth = 4; ctx.stroke();
+        ctx.globalAlpha = 0.75; ctx.setLineDash([8, 6]); path(); ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke();
       }
       ctx.setLineDash([]);
       w.points.forEach((pt, k) => {
@@ -2234,9 +2232,9 @@
     if (sp.some((q) => !q[2])) return;
     ctx.save();
     ctx.lineJoin = ctx.lineCap = 'round';
-    const path = () => { ctx.beginPath(); sp.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); };
+    const path = () => { const to = Tools.pen(ctx); ctx.beginPath(); sp.forEach((q, k) => (k ? to.line(q[0], q[1]) : to.move(q[0], q[1]))); };
     path(); ctx.globalAlpha = 0.55; ctx.strokeStyle = bg; ctx.lineWidth = 4.5; ctx.stroke();
-    path(); ctx.globalAlpha = 0.9; ctx.setLineDash([7, 5]); ctx.strokeStyle = hi; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([7, 5]); path(); ctx.globalAlpha = 0.9; ctx.strokeStyle = hi; ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
     const fH = r.cum[24] / (L || 1), zH = z(r.H, fH), h = P(r.H[0], r.H[1], zH);
     if (h[2]) {
       const on = (overHandle && handle && handle.tk === tk) || (bendDrag && bendDrag.tk === tk);
