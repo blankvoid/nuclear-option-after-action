@@ -48,6 +48,9 @@
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); const next = all[i + (e.key === 'ArrowDown' ? 1 : -1)];
         if (next) to(next); else if (i === 0 && f && f.offsetParent) { to(f); f.select(); }
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {   // (to a row's own buttons, and back)
+        const at = [row, ...row.querySelectorAll('button')], next = at[at.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : -1)];
+        e.preventDefault(); if (next) next.focus({ preventScroll: true });
       } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); to(all[e.key === 'Home' ? 0 : all.length - 1]); }
       else if (e.target === row && row.tagName === 'LI' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
       else if (f && f.offsetParent && e.key.length === 1 && e.key !== ' ') { f.focus(); f.select(); }   // (the letter lands in it)

@@ -364,6 +364,8 @@ def make_handler(folders, game=None):
             full = os.path.join(folder, fn)
             if not os.path.isfile(full):
                 return self._json(404, {'error': 'not found'})
+            if self.headers.get('Range'):   # just its ends, for the list (js/flights.js)
+                return self._bytes(full)
             # in pieces: an unfinished recording of a long game is hundreds of MB.
             # Only as far as it was when asked (the game may still be writing it).
             n = os.path.getsize(full)
@@ -389,6 +391,9 @@ def make_handler(folders, game=None):
             full = os.path.join(game or '', fn)
             if not game or not game_file_ok(fn) or not os.path.isfile(full):
                 return self._json(404, {'error': 'not found'})
+            self._bytes(full, head)
+
+        def _bytes(self, full, head=False):
             size = os.path.getsize(full)
             start, end = 0, size - 1
             # One range, as the page asks: "bytes=a-b", "bytes=a-" or the last n, "bytes=-n".

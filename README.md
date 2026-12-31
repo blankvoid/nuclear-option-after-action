@@ -18,7 +18,7 @@ This is AI slop at its finest by the way, it's really something I made for my ow
 2. **Unzip it and run it.** Windows: double-click `start.bat`. Linux, Steam Deck, macOS: `./start.sh`. It opens in your browser (Chrome, Edge or Firefox).
 3. **Press TRY THE DEMO**, or pick one of your flights.
 
-The recordings (**O**) are listed by day, a mission flown several times that day folded into one row. Find one by name or date, the words in any order (`cold front 28 dec`), then **↓** and **Enter**: after watching one, **O**, **↓**, **Enter** opens the flight before it.
+The recordings (**O**) are listed by day, a mission flown several times that day folded into one row. Find one by name or date, the words in any order (`cold front 28 dec`), then **↓** and **Enter**: after watching one, **O**, **↓**, **Enter** opens the flight before it. Each says its map, how long it ran and, by its colour, your side; your kills and losses are added once you've opened it. **☆** keeps one at the top.
 
 To have flights to pick: in the game's settings, **TACVIEW** tab, turn on **auto-start recording**, then fly.
 
@@ -138,7 +138,7 @@ The ring is how far the wave goes, not how far it kills: the recording doesn't s
 
 [map.skyeaterstudio.com](https://map.skyeaterstudio.com/) is this repo on GitHub Pages. For your own, it's plain files, so any web host will do: fork it, delete `CNAME`, then **Settings → Pages → Deploy from a branch**. `server.py` isn't needed.
 
-A website can't look round your computer, so each visitor gets the built-in maps, can choose their game folder once for the full ones (then kept in their browser) and, in Chrome or Edge, picks their replay folder (Firefox opens recordings one by one), and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
+A website can't look round your computer, so each visitor gets the built-in maps, can choose their game folder once for the full ones (then kept in their browser) and, picks their replay folder. Chrome and Edge remember it; Firefox and Safari can't, so there the list is remembered, copies are kept of the flights you've opened (up to 500 MB, starred ones last to go), and opening any other asks for the folder again, once a visit, and keeps plans in the browser or exports them. It all runs in their own browser, so there's no server to look after.
 
 ## Sharing
 
@@ -163,6 +163,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `js/app.js` | The map, units, timeline and panels |
 | `js/tools.js`, `js/plan.js`, `js/tour.js` | The tools, planning, the tour |
 | `js/opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
+| `js/flights.js` | What's known of each recording without opening it: its map, length and side, skimmed from the file's two ends, your score once it's been opened, and your stars |
 | `js/lists.js` | Finding things in the lists of recordings and plans: by name or date, and with the keyboard |
 | `js/replays.js`, `js/missions.js` | The recordings folder a website remembers, and the folders of missions you add |
 | `js/store.js` | Keeps settings and plans in the browser |
