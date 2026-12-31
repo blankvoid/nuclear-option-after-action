@@ -383,6 +383,9 @@ body.ended.tilted::before { opacity: 0; }
 #noground .btn.on { color: var(--bg); background: var(--sel); border-color: var(--sel); }
 @keyframes nogrd { from { opacity: 0; } }
 #brief { position: absolute; left: 72px; top: 110px; z-index: 5; width: 380px; max-height: calc(100% - 270px - var(--low)); overflow: auto; padding: 12px 16px; line-height: 1.5; font: 12px var(--font); color: var(--ui); }
+body:has(#ckey:not([hidden]):not(.folded)) #brief { max-height: calc(100% - max(270px, 218px + var(--keyh, 90px)) - var(--low)); }   /* (clear of the heights key) */
+body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: max(150px, calc(100% - 430px - var(--low))); }   /* (room for the first plan's guide, under it) */
+@media (min-height: 821px) { body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: calc(100% - 510px - var(--keyh, 90px) - var(--low)); } }   /* (which is above the heights key there) */
 #brief[hidden] { display: none; }
 #brief h2 { margin: 0 0 4px; font: 700 16px var(--head); color: var(--ui-hi); letter-spacing: .08em; }
 #brief h3 { margin: 12px 0 4px; font: 700 12px var(--head); color: var(--dim); letter-spacing: .12em; }
@@ -513,7 +516,7 @@ body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none
 #planpanel [hidden] { display: none; }
 /* MORE's row comes last, so the ones above it stay where they are under the pointer */
 #planpanel #pl-plan > .row.xtra { order: 1; }
-body:has(#brief:not([hidden])) #planpanel #pl-guide { display: none; }
+@media (max-height: 700px) { body:has(#brief:not([hidden], .folded)) #planpanel #pl-guide { display: none; } }
 #planpanel .draws[hidden] { display: none !important; }
 #toolhint button { margin: -2px -6px -2px 12px; padding: 2px 9px; font: 600 11px var(--head); letter-spacing: .1em; pointer-events: auto; }
 #pl-unit:not(.placing):not(.has1):not(.hasn) .fields { display: none; }
