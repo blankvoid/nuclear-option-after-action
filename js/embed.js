@@ -34,7 +34,7 @@
   }
   let app = null, playing = 0, full = '', low = 0, tip = null, plan = null;
   // how long step i is held, playing: longer with more to read (its notes too, if they're up)
-  const stay = (s, notes) => STILL + PER_LETTER * ((s.title || '') + (notes && s.notes || '')).length;
+  const stay = (s, notes) => STILL + PER_LETTER * ((s.title || '') + (notes || '')).length;   // (notes: what else there is to read)
   const STILL = 2500, PER_LETTER = 45;   // ms a step is held while it plays: and longer to read a longer title
 
   async function start(a) {
@@ -93,7 +93,7 @@
     $('em-dots').onclick = () => more(!$('em-more').classList.contains('up'));
     addEventListener('pointerdown', (e) => { if (!e.target.closest('#em-more, #em-dots')) more(false); }, true);
     $('em-more').addEventListener('click', () => more(false));
-    if (p.steps.some((s) => s.notes)) {
+    if (p.steps.some((s) => s.notes || (p.brief && (s.lit || s.ties)))) {
       const n = $('em-notes'); n.hidden = false; n.classList.add('on');
       n.onclick = () => { Plan.noNotes(n.classList.contains('on')); n.classList.toggle('on'); };
     }
@@ -123,7 +123,7 @@
       while (on() && Plan.moving()) await wait(50);
       const i = Plan.at();
       if (!on()) break;
-      await wait(stay(p.steps[i], !$('em-notes') || $('em-notes').classList.contains('on')));
+      await wait(stay(p.steps[i], Plan.toRead(i)));
       if (!on()) break;
       if (i >= p.steps.length - 1) { Plan.onward(); moved(); break; }
       Plan.toStep(i + 1, true); moved();

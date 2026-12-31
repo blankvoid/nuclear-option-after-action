@@ -53,7 +53,7 @@ test('a click picks a unit\'s squadron, or on the empty map is the next step', (
 
 test('playing by itself, a step with notes is held long enough to read them', () => {
   const { stay } = page(['js/store.js', 'js/embed.js'], '#show=2.abc').Embed, s = { title: 'Ingress', notes: 'n'.repeat(200) };
-  assert.strictEqual(stay({}, true), 2500); assert.strictEqual(stay(s, false), 2500 + 45 * 7); assert.strictEqual(stay(s, true), 2500 + 45 * 207);
+  assert.strictEqual(stay({}, ''), 2500); assert.strictEqual(stay(s, ''), 2500 + 45 * 7); assert.strictEqual(stay(s, s.notes), 2500 + 45 * 207);
 });
 
 test('every small map opens, with its ground and bases and nothing else of the game\'s', async () => {

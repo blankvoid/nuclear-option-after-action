@@ -375,19 +375,34 @@
     if (fresh) { el.style.transition = 'none'; el.style.left = ''; clearOf(el, back); void el.offsetWidth; el.style.transition = ''; }
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
-  // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away)
+  // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away),
+  // and under them the objectives it's about: those it highlights, or with none, those attached to its phase
+  function aimsFor(i) {
+    const s = plan && plan.steps[i], ph = s && phaseAt(i); if (!s || !Tools.listed) return [];
+    const own = s.lit ? Tools.listed(s.lit) : [];
+    return own.length || !ph ? own : Tools.listed(plan.steps[ph.at].ties || []);
+  }
+  const AIMS = 8;   // the most listed: past that, how many more. (Where a route goes is only said in a short list: a video can't scroll)
+  function noteHtml(i) {
+    const st = plan && plan.steps[i], l = st ? aimsFor(i) : [], cut = l.length > AIMS ? AIMS - 1 : l.length;
+    return (st && st.notes ? '<p>' + esc(st.notes) + '</p>' : '') + (l.length ? '<h3>' + (l.length > 1 ? 'OBJECTIVES' : 'OBJECTIVE') + '</h3><ol class="obj">' +
+      l.slice(0, cut).map((o) => '<li><i style="background:' + o.col + '">' + o.n + '</i><b>' + esc(o.name) + '</b><span class="st">' + esc(o.count) + '</span>' + (o.ends && l.length < 4 ? '<small>' + esc(o.ends) + '</small>' : '') + '</li>').join('') +
+      (cut < l.length ? '<li><small>+ ' + (l.length - cut) + ' MORE</small></li>' : '') + '</ol>' : '');
+  }
+  // what there is to read at a step but its title, for how long it's held as it plays by itself
+  const toRead = (i) => (notesOff ? '' : (plan.steps[i].notes || '') + aimsFor(i).slice(0, AIMS).map((o) => o.name).join(''));
   let notesOff = false;
   function notes() {
-    const el = $('plnotes'), st = plan && plan.steps[cur()], text = (presenting && !roaming && !notesOff && st && st.notes) || '';
-    if (el) { el.hidden = !text; if (text) { el.innerHTML = '<p></p>'; el.firstChild.textContent = text; } }
-    const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s) => s.notes); b.classList.toggle('on', !notesOff); }
+    const el = $('plnotes'), html = presenting && !roaming && !notesOff && plan ? noteHtml(cur()) : '';
+    if (el) { el.hidden = !html; if (html) el.innerHTML = html; }
+    const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s, i) => s.notes || aimsFor(i).length); b.classList.toggle('on', !notesOff); }
   }
   // how much of the map a step's notes will cover: [left, top, right, bottom], or null without any
   function noteBox(i) {
-    const el = $('plnotes'), text = (!notesOff && plan.steps[i] && plan.steps[i].notes) || '';
-    if (!el || !text) return null;
+    const el = $('plnotes'), html = notesOff ? '' : noteHtml(i);
+    if (!el || !html) return null;
     const was = [el.innerHTML, el.hidden], at = app.map.getContainer().getBoundingClientRect();
-    el.innerHTML = '<p></p>'; el.firstChild.textContent = text; el.hidden = false; el.style.setProperty('display', 'block', 'important');   // (put there and taken away again before anything's drawn)
+    el.innerHTML = html; el.hidden = false; el.style.setProperty('display', 'block', 'important');   // (put there and taken away again before anything's drawn)
     const r = el.getBoundingClientRect();
     el.innerHTML = was[0]; el.hidden = was[1]; el.style.removeProperty('display');
     return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top] : null;
@@ -2172,7 +2187,7 @@
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
-      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + (notesOff ? '' : plan.steps[i].notes || '')).length, toured = lookingRound();
+      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + toRead(i)).length, toured = lookingRound();
       while (presenting && (lookingRound() || performance.now() < until) && !cut()) await wait(50);
       if (toured && presenting && !cut()) await wait(300);   // (a moment back where it was)
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
@@ -3070,7 +3085,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, phase: phaseAt(cur()), ties: (phaseAt(cur()) && plan.steps[phaseAt(cur()).at].ties) || [], about: (ids) => stepsAbout(ids, plan.steps), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at

@@ -623,3 +623,18 @@ test('an objective belongs to the steps that highlight it, and to all of a phase
   assert.deepStrictEqual(ties(w.Plan.copyFor('Boscali')), [['a'], null]); assert.deepStrictEqual(ties(w.Plan.copyFor('Primeva')), [['b'], null]);   // (nothing of the other side's, or hidden)
   w.Plan.tie(['a2', 'a'], false); assert.deepStrictEqual([...w.Plan.steps().ties], ['b', 'c']);
 });
+
+test("beside a step's notes are the objectives it highlights, or else those attached to its phase", async () => {
+  const w = page(); await wait(5);
+  const all = { a: 1, b: 2 }, many = Array.from({ length: 10 }, (_, i) => 'm' + i); many.forEach((id, i) => { all[id] = i + 3; });
+  w.Tools.listed = (ids) => ids.filter((id) => all[id]).map((id) => ({ n: all[id], col: 'red', name: 'REACH <' + id + '>', count: '', ends: '' }));
+  w.Tools.placesOf = () => [];
+  const el = w.element('plnotes'), said = () => (el.hidden ? '' : el.innerHTML.replace(/<li>/g, '|').replace(/<[^>]*>/g, ''));
+  await w.open(plan({ steps: [{ id: 's1', title: '', phase: 'In', ties: ['a', 'b'], notes: 'Go & look' }, { id: 's2', title: '', lit: ['b'] }, { id: 's3', title: '', lit: ['gone'] }, { id: 's4', title: '', phase: 'Out' }, { id: 's5', title: '', lit: many }] })); await wait(5);
+  assert.ok(el.hidden); w.Plan.present();
+  const at = (i) => { w.Plan.toStep(i, false); return said(); };
+  assert.equal(at(0), 'Go &amp; lookOBJECTIVES|1REACH &lt;a&gt;|2REACH &lt;b&gt;'); assert.equal(at(1), 'OBJECTIVE|2REACH &lt;b&gt;');
+  assert.equal(at(2), 'OBJECTIVES|1REACH &lt;a&gt;|2REACH &lt;b&gt;'); assert.equal(at(3), '');
+  assert.ok(at(4).endsWith('|9REACH &lt;m6&gt;|+ 3 MORE')); assert.equal(w.Plan.toRead(1), 'REACH <b>');
+  w.Plan.noNotes(true); assert.equal(said(), ''); assert.equal(w.Plan.toRead(1), '');
+});
