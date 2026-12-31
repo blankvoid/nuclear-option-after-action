@@ -599,6 +599,7 @@ class Server(http.server.ThreadingHTTPServer):
     (SO_REUSEADDR means that there), and then both answer, at random."""
     allow_reuse_address = os.name != 'nt'
     daemon_threads = True
+    request_queue_size = 128   # (Python's five is fewer than the page asks for at once: those turned away try again half a second or more later)
 
     def server_bind(self):
         if os.name == 'nt':
