@@ -285,6 +285,23 @@
       return Lines.set(out);
     });
   }
+  // The biggest things built (R.built: game.js), in a few lines that stand up when the map's
+  // tilted: a dome's rings, then after the split its ribs, and the bridges' skylines and towers
+  const RINGS_UP = 3, RIBS = 10, ROUND = 48;
+  function builtSet(R) {
+    return keep(R, 'built', () => {
+      const rings = [], ribs = [], to = (l, a, b) => l.push(U(a[0] / DEG), V(a[2] / DEG), a[1], U(b[0] / DEG), V(b[2] / DEG), b[1], 0, 0);
+      for (const [x, z, r, foot, top] of R.built.domes) {   // (each a piece of a ball, cut off flat)
+        const h = top - foot, ball = (r * r + h * h) / 2 / h, full = Math.asin(Math.min(1, r / ball));
+        const at = (up, round) => { const t = full * (1 - up), out = ball * Math.sin(t), a = round * 2 * Math.PI; return [x + Math.sin(a) * out, top - ball * (1 - Math.cos(t)), z + Math.cos(a) * out]; };
+        for (let k = 0; k < RINGS_UP; k++) for (let i = 0; i < ROUND; i++) to(rings, at(k / RINGS_UP, i / ROUND), at(k / RINGS_UP, (i + 1) / ROUND));
+        for (let i = 0; i < RIBS; i++) for (let k = 0; k < 8; k++) to(ribs, at(k / 8, i / RIBS), at((k + 1) / 8, i / RIBS));
+      }
+      for (const l of R.built.lines) for (let i = 0; i + 5 < l.length; i += 3) to(ribs, l.slice(i, i + 3), l.slice(i + 3, i + 6));
+      const split = rings.length / 8;
+      return Lines.set(rings.concat(ribs), split);
+    });
+  }
   function worksMesh(R, step, m) {
     return keep(R, 'works|' + step, () => {
       const out = [], span = Math.max(1, R.hi), size = [m.size[0] / R.w * step, m.size[1] / R.h * step], from = [-m.size[0] / 2 + size[0] / step / 2, m.size[1] / 2 - size[1] / step / 2];   // (the ground's own lines, carried on)
@@ -436,6 +453,10 @@
       const s = meshSet(R, use.step, bi, bj, m);
       if (mesh) Lines.draw(0, s, { kinds: lines, part: 0, close });
       for (const k of glow) Lines.draw(1, s, { kinds: [k], part: 1 });
+    }
+    if (R.built && (R.built.domes.length || R.built.lines.length)) {   // (from straight above, the ribs would only be clutter)
+      const s = builtSet(R); Lines.draw(1, s, { kinds: [[0.3, 1.2 * css]], part: 0 });
+      if (!look.flat) Lines.draw(1, s, { kinds: [[0.45, 1.2 * css]], part: 1 });
     }
     if (!R.works || !R.works.length) return;
     if (mesh) Lines.draw(0, worksMesh(R, use.step, m), { kinds: lines, close });

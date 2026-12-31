@@ -2,8 +2,8 @@
  * without the game's files to hand. Not the game's own art: only the lie of the land, taken
  * down to a point every 320 m and steps of 20 m, the airbases' names and
  * places, and what the units are called, with their size and radar and visual ranges. And
- * works.json: the outlines of what stands in the sea but isn't in the heights, for every map,
- * the game's own ground included. Run again when a game update adds a map or a unit:
+ * works.json: what the heights haven't got, for every map, the game's own ground included: the
+ * outlines of what stands in the sea, and a few lines of the biggest things built on it. Run again when a game update adds a map or a unit:
  *
  *   node tools/make_maps.js "C:/Program Files (x86)/Steam/steamapps/common/Nuclear Option/NuclearOption_Data"
  */
@@ -42,6 +42,10 @@ function smaller(R, m) {
 // game's Breaking the Atoll). `shore`: it's natural, so its outline is at the sea's own height.
 // `top`: nothing higher than that (metres) is looked at: a bridge's deck, not its pylons
 const WORKS = { terrain_inland1: [{ of: /^terrain_inland1_(habitats_bases|habitatBridge)$/, top: 75 }], terrain_naval: [{ of: /^terrain_naval_island1[67]$/, top: Infinity, shore: true }] };
+// Tall enough to show from the side: domes (one to each place their models share), and bridges
+// by their skylines
+const TALL = { terrain_inland1: { domes: /^habitat1_part[123]$/, skylines: [/^terrain_inland1_habitatBridge$/] }, terrain1: { skylines: [/^bridge1$/] }, terrain_naval: { skylines: [/^terrain_naval_bridge1a$/] } };
+const ALONG = 20, MAST = 60;   // metres: from point to point of a skyline; how far a tower stands over what's either side, at least
 const FINE = 8, CLOSE = 5, LEAST = 5000;   // metres: a cell of the drawing they're traced from; how far a line may stray; (square) the smallest outline kept
 
 // A model's points and triangles. (Unity's Mesh: its name, its parts (first byte, how many
@@ -105,24 +109,66 @@ function simpler(pts) {
   for (let i = 1; i < pts.length - 1; i++) { const d = Math.abs((pts[i][0] - a[0]) * dz - (pts[i][1] - a[1]) * dx) / len; if (d > far) { far = d; at = i; } }
   return far <= CLOSE ? [a, b] : simpler(pts.slice(0, at + 1)).slice(0, -1).concat(simpler(pts.slice(at)));
 }
-async function worksOf(w, src, m, list) {
+// All a map's models of a name, where they stand: [{ at: [x, z], pts, tri }]
+async function placed(w, src, m, of) {
   const f = await w.Unity.open(src, m.level), sc = await f.scene(), opened = new Map(), out = [];
-  for (const { of, top, shore } of list) {
-    const tris = [];
-    for (const mf of sc.meshes) {
-      const name = mf.file && mf.file <= f.externals.length ? f.externals[mf.file - 1] : '';
-      if (!/^sharedassets\d+\.assets$/.test(name)) continue;
-      if (!opened.has(name)) { const g = await w.Unity.open(src, name); opened.set(name, { g, names: await g.namesOf(g.objects.filter((o) => o.classId === 43)) }); }
-      const { g, names } = opened.get(name);
-      if (!of.test(names.get(mf.pathId) || '')) continue;
-      const M = sc.world((sc.G.get(mf.go) || {}).t), q = await model(g, g.object(mf.pathId));
-      if (!q) continue;
-      const pts = q.pts.map(([x, y, z]) => [0, 4, 8].map((k) => M[k] * x + M[k + 1] * y + M[k + 2] * z + M[k + 3]));
-      for (let i = 0; i + 2 < q.tri.length; i += 3) { const t = [pts[q.tri[i]], pts[q.tri[i + 1]], pts[q.tri[i + 2]]]; if (t.some((a) => a[1] > 0) && t.every((a) => a[1] <= top)) tris.push(t); }
-    }
-    if (!tris.length) throw new Error('Nothing named ' + of + ' on ' + m.name + ' any more');
-    out.push(...outlines(tris).map((q) => (shore ? [0, ...q.slice(1)] : q)));
+  for (const mf of sc.meshes) {
+    const name = mf.file && mf.file <= f.externals.length ? f.externals[mf.file - 1] : '';
+    if (!/^sharedassets\d+\.assets$/.test(name)) continue;
+    if (!opened.has(name)) { const g = await w.Unity.open(src, name); opened.set(name, { g, names: await g.namesOf(g.objects.filter((o) => o.classId === 43)), read: new Map() }); }
+    const { g, names, read } = opened.get(name);
+    if (!of.test(names.get(mf.pathId) || '')) continue;
+    if (!read.has(mf.pathId)) read.set(mf.pathId, await model(g, g.object(mf.pathId)));
+    const M = sc.world((sc.G.get(mf.go) || {}).t), q = read.get(mf.pathId);
+    if (q) out.push({ at: [M[3], M[11]], tri: q.tri, pts: q.pts.map(([x, y, z]) => [0, 4, 8].map((k) => M[k] * x + M[k + 1] * y + M[k + 2] * z + M[k + 3])) });
   }
+  if (!out.length) throw new Error('Nothing named ' + of + ' on ' + m.name + ' any more');
+  return out;
+}
+// Domes: [x, z, radius, height of the foot, of the top]
+function domes(list) {
+  const by = new Map();
+  for (const q of list) { const k = q.at.map(Math.round).join(); if (!by.has(k)) by.set(k, { at: q.at, r: 0, foot: Infinity, top: 0 }); const d = by.get(k);
+    for (const p of q.pts) { d.r = Math.max(d.r, Math.hypot(p[0] - d.at[0], p[2] - d.at[1])); d.foot = Math.min(d.foot, p[1]); d.top = Math.max(d.top, p[1]); } }
+  return [...by.values()].map((d) => [...d.at, d.r, d.foot, d.top].map(Math.round));
+}
+// A bridge's skyline, the highest of it all along: [x, height, z, ...]; and its towers, each from the sea up
+function skyline({ pts, tri }) {
+  const n = pts.length, mx = pts.reduce((s, p) => s + p[0], 0) / n, mz = pts.reduce((s, p) => s + p[2], 0) / n;
+  let a = 0, b = 0, c = 0; for (const p of pts) { const x = p[0] - mx, z = p[2] - mz; a += x * x; b += x * z; c += z * z; }
+  const t = Math.atan2(2 * b, a - c) / 2, cos = Math.cos(t), sin = Math.sin(t);   // (the way it runs)
+  const q = pts.map((p) => [(p[0] - mx) * cos + (p[2] - mz) * sin, p[1], (p[2] - mz) * cos - (p[0] - mx) * sin]), top = new Map();
+  const see = (k, y, w) => { const l = top.get(k); if (!l || y > l.y + 1) top.set(k, { y, w: [w] }); else { l.y = Math.max(l.y, y); if (y > l.y - 1) l.w.push(w); } };
+  for (let i = 0; i < tri.length; i++) {   // along every edge: a cable has no points between its ends
+    const e = q[tri[i]], f = q[tri[i % 3 === 2 ? i - 2 : i + 1]], k0 = Math.ceil(Math.min(e[0], f[0]) / ALONG), k1 = Math.floor(Math.max(e[0], f[0]) / ALONG);
+    see(Math.round(e[0] / ALONG), e[1], e[2]);
+    for (let k = k0; k <= k1 && e[0] !== f[0]; k++) { const g = (k * ALONG - e[0]) / (f[0] - e[0]); see(k, e[1] + (f[1] - e[1]) * g, e[2] + (f[2] - e[2]) * g); }
+  }
+  const keys = [...top.keys()].sort((x, y) => x - y), side = keys.map((k) => { const w = top.get(k).w; return (Math.min(...w) + Math.max(...w)) / 2; });   // (between its two cables)
+  const line = keys.map((k, i) => { const near = side.slice(Math.max(0, i - 6), i + 7).sort((x, y) => x - y), w = near[near.length >> 1], u = k * ALONG; return [mx + u * cos - w * sin, top.get(k).y, mz + u * sin + w * cos]; });
+  const out = [thin(line)];
+  line.forEach((p, i) => {
+    const near = line.slice(Math.max(0, i - 20), i + 21).map((q) => q[1]);
+    if (p[1] === Math.max(...near) && line.findIndex((q, j) => j >= i - 20 && q[1] === p[1]) === i && p[1] - Math.min(...line.slice(Math.max(0, i - 20), i + 1).map((q) => q[1])) > MAST && p[1] - Math.min(...line.slice(i, i + 21).map((q) => q[1])) > MAST) out.push([[p[0], 0, p[2]], p]);
+  });
+  return out.map((l) => l.flat().map(Math.round));
+}
+// As simpler(), in three dimensions
+function thin(pts) {
+  const a = pts[0], b = pts[pts.length - 1], d = [0, 1, 2].map((k) => b[k] - a[k]), len = d.reduce((s, v) => s + v * v, 0) || 1;
+  let far = 0, at = 0;
+  for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], u = [0, 1, 2].reduce((s, k) => s + (p[k] - a[k]) * d[k], 0) / len, e = Math.hypot(...[0, 1, 2].map((k) => a[k] + d[k] * u - p[k])); if (e > far) { far = e; at = i; } }
+  return far <= CLOSE ? [a, b] : thin(pts.slice(0, at + 1)).slice(0, -1).concat(thin(pts.slice(at)));
+}
+async function worksOf(w, src, m, k) {
+  const out = { outlines: [], domes: [], lines: [] }, tall = TALL[k] || {};
+  for (const { of, top, shore } of WORKS[k] || []) {
+    const tris = [];
+    for (const { pts, tri } of await placed(w, src, m, of)) for (let i = 0; i + 2 < tri.length; i += 3) { const t = [pts[tri[i]], pts[tri[i + 1]], pts[tri[i + 2]]]; if (t.some((a) => a[1] > 0) && t.every((a) => a[1] <= top)) tris.push(t); }
+    out.outlines.push(...outlines(tris).map((q) => (shore ? [0, ...q.slice(1)] : q)));
+  }
+  if (tall.domes) out.domes = domes(await placed(w, src, m, tall.domes));
+  for (const of of tall.skylines || []) for (const q of await placed(w, src, m, of)) out.lines.push(...skyline(q));
   return out;
 }
 
@@ -144,11 +190,11 @@ async function worksOf(w, src, m, list) {
     for (let i = 0; i < row.length; i++) row[i] = s.out[i] - (i % s.w ? s.out[i - 1] : 0);   // (each as the change from the one before: it squeezes smaller)
     const out = { key: m.key, name: m.name, size: m.size, w: s.w, h: s.h, step: STEP, bases: (m.bases || []).map((b) => [b.name, Math.round(b.x), Math.round(b.z)]), heights: zlib.deflateRawSync(Buffer.from(row.buffer), { level: 9 }).toString('base64') };
     fs.writeFileSync(path.join(TO, k + '.json'), JSON.stringify(out) + '\n'); list.push(k);
-    if (WORKS[k]) works[k] = await worksOf(w, src, m, WORKS[k]);
+    if (WORKS[k] || TALL[k]) works[k] = await worksOf(w, src, m, k);
     console.log(k, m.name, m.size, s.w + 'x' + s.h, 'highest', Math.round(R.hi), 'm;', out.bases.length, 'bases;', JSON.stringify(out).length, 'bytes');
   }
   fs.writeFileSync(path.join(TO, 'works.json'), JSON.stringify(works) + '\n');
-  for (const [k, v] of Object.entries(works)) console.log(k, 'stands in the sea:', v.map((q) => (q.length - 1) / 2 + ' points at ' + q[0] + ' m').join(', '));
+  for (const [k, v] of Object.entries(works)) console.log(k, 'outlines:', v.outlines.map((q) => (q.length - 1) / 2 + ' points at ' + q[0] + ' m').join(', ') || 'none', '; domes:', JSON.stringify(v.domes), '; lines:', v.lines.map((l) => l.length / 3).join());
   fs.writeFileSync(path.join(TO, 'index.json'), JSON.stringify({ maps: list, units }) + '\n');
   console.log(Object.keys(units).length, 'units;', fs.statSync(path.join(TO, 'index.json')).size, 'bytes');
 })().catch((e) => { console.error(e); process.exit(1); });
