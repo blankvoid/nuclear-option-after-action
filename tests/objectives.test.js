@@ -23,3 +23,20 @@ test("each side's numbers run from 1 in the order they come up, the hidden ones 
   const n = numbered(o, (x) => x.up);
   assert.deepStrictEqual(o.map((x) => x.id + n.get(x)), ['a2', 'b1', 'c1', 'd3', 'e2', 'f1']);
 });
+
+const pick = new Function(src.slice(src.indexOf('  function picking('), src.indexOf('  function light(')) + '\nreturn (had, id, more) => [...picking(new Set(had), id, more)];')();
+test('a click picks an objective alone, and again lets it go; with Shift it is added or taken away', () => {
+  assert.deepStrictEqual(pick([], 'a'), ['a']); assert.deepStrictEqual(pick(['a'], 'a'), []); assert.deepStrictEqual(pick(['a', 'b'], 'a'), ['a']); assert.deepStrictEqual(pick(['a'], 'b'), ['b']);
+  assert.deepStrictEqual(pick(['a'], 'b', true), ['a', 'b']); assert.deepStrictEqual(pick(['a', 'b'], 'a', true), ['b']);
+});
+const offLine = new Function(src.slice(src.indexOf('  function offLine('), src.indexOf('  // ---------- the briefing panel (B)')) + '\nreturn offLine;')();
+test('how far a click is from a route, its ends and any stretch out of sight included', () => {
+  const s = [[0, 0, true], [100, 0, true], [100, 100, false], [200, 100, true]];
+  assert.equal(offLine(s, 50, 7), 7); assert.equal(offLine(s, -3, 4), 5); assert.equal(offLine(s.slice(1), 100, 50), Infinity);
+});
+
+const sideways = new Function(src.slice(src.indexOf('  function sideways('), src.indexOf('  function drawWay(')) + '\nreturn sideways;')();
+test('routes picked together are set apart across the way they run', () => {
+  const [x, y] = sideways([[[0, 0], [0, 10]], [[0, 10], [0, 0]]]); assert.ok(Math.abs(x) > 0.7);
+  const [u, v] = sideways([[[0, 0], [10, 0]]]); assert.ok(Math.abs(v) > 0.7);
+});

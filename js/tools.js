@@ -202,7 +202,7 @@
     lines = load();
     // a plan's edit opens it again: what's picked stays picked
     const same = was === storeKey() && n === lines.length;
-    if (was !== storeKey()) past = [];
+    if (was !== storeKey()) { past = []; lit.clear(); }
     picks = same ? at.map((i) => lines[i]).filter(Boolean) : [];
     touched = same && lines[one] || null;
     objectives = []; goals = []; routes = []; bases = []; numbers = null;
@@ -364,6 +364,47 @@
     return '';
   }
 
+  // ---------- picking objectives ----------
+  // Picked in the briefing or on the map, an objective stands out and the others fade back: with
+  // routes over one another, it's the way to tell which is which. Shift (or Ctrl) picks more
+  const lit = new Set();           // the picked ones' ids (they're made again as a plan's edited)
+  const isLit = (ob) => !!ob.ids && ob.ids.some((id) => lit.has(id));
+  // what a click on one makes of those picked: it alone, or none if it was; more: it as well, or not
+  function picking(had, id, more) {
+    if (more) { const s = new Set(had); if (!s.delete(id)) s.add(id); return s; }
+    return new Set(had.size === 1 && had.has(id) ? [] : [id]);
+  }
+  function light(ob, more) {
+    const s = ob ? picking(lit, ob.ids[0], more) : new Set();
+    lit.clear(); for (const id of s) lit.add(id);
+    markLit();
+  }
+  function markLit() { for (const li of $('brief').querySelectorAll('li[data-i]')) { const on = isLit(objectives[+li.dataset.i] || {}); li.classList.toggle('on', on); li.setAttribute('aria-pressed', on); } }
+  // On the map: its plate, or its route's line. Where several run together, each click takes the next
+  let ways = [], placards = [];       // as they were last drawn: { ob, s: the line on the screen }, { ob, x, y, w, h }
+  function aimAt(e, look) {
+    if (!mission || (!ways.length && !placards.length)) return false;
+    const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const tab = placards.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+    const near = tab ? [tab.ob] : ways.map(({ ob, s }) => [ob, offLine(s, x, y)]).filter((q) => q[1] < 9).map((q) => q[0]).sort((a, b) => numberOf(a) - numberOf(b));   // (not as drawn: the picked one's drawn last)
+    if (!near.length) return false;
+    if (look) return true;
+    const more = e.shiftKey || e.ctrlKey || e.metaKey, at = more ? -1 : near.findIndex(isLit);
+    const ob = more ? near.find((o) => !isLit(o)) || near[0] : near[(at + 1) % near.length];
+    if (!more && at >= 0 && at === near.length - 1) light(null); else light(ob, more);   // (past the last of them: none)
+    return true;
+  }
+  // how far a point is from a line on the screen, in px
+  function offLine(s, x, y) {
+    let best = Infinity;
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], b = s[i]; if (!a[2] || !b[2]) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(a[0] + dx * f - x, a[1] + dy * f - y));
+    }
+    return best;
+  }
+
   // ---------- the briefing panel (B) ----------
   let listed = '';   // the recording or plan it was last opened, or left closed, for
   // (a replay's stays shut till it's asked for: the picked unit's card is there. So does a phone's, for want of room)
@@ -411,7 +452,7 @@
     const ours = (o) => show.hidden || (!o.hidden && !enemyOf(o)), list = goals.filter(ours).concat(objectives.filter(ours).sort((a, b) => numberOf(a) - numberOf(b)));
     const row = (o) => (goals.includes(o) ?
       '<li class="goal" title="An overall goal, with no one place on the map"><i style="background:' + factionColour(o.faction) + '">★</i><b>' + esc(o.name.toUpperCase()) + '</b><span class="st">' + (o.score ? 'TO ' + o.score + ' POINTS' : '') + '</span>' + (o.hidden ? '<small>HIDDEN</small>' : '') + '</li>' :
-      '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' + esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
+      '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" role="button" title="Click to pick it out on the map, again to let it go. Shift-click picks more than one"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' + esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
         [(o.hidden ? ' · HIDDEN' : '') + ends(o)].filter(Boolean).map((t) => '<small>' + esc(t.slice(3)) + '</small>').join('') + (o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>');
     const theirs = show.hidden ? 0 : objectives.filter((o) => !o.hidden && enemyOf(o)).length;
     const mark = briefFor && Emblems.html(Emblems.ofSide(FACTION_SIDE[briefFor]));
@@ -428,7 +469,8 @@
       (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
       (mission.messages.length ? '<details><summary>MESSAGES THE MISSION CAN SHOW (' + mission.messages.length + ')</summary><ul>' + mission.messages.slice(0, 80).map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul></details>' : '') +
       '<p class="src">' + (mission.custom ? 'From the mission\'s own file, as it is now.' : 'From the mission as your game ships it.') + ' Whether an objective was met isn’t in the recording; losses are counted from it.</p>';
-    for (const li of el.querySelectorAll('ol.obj li[data-i]')) li.onclick = () => goTo(objectives[+li.dataset.i]);
+    for (const li of el.querySelectorAll('ol.obj li[data-i]')) li.onclick = (e) => { const ob = objectives[+li.dataset.i], more = e.shiftKey || e.ctrlKey || e.metaKey; light(ob, more); if (!more && isLit(ob)) goTo(ob); };
+    markLit();
     for (const c of el.querySelectorAll('.show input')) c.onchange = () => { if (c.dataset.k !== 'hidden' && stepNow()) { Plan.setFlag(c.dataset.k, c.checked); return; } show[c.dataset.k] = c.checked; app.store.set('missionShow', show); if (c.dataset.k === 'hidden') renderBrief(); };
     updateBrief(true);
     const now = el.querySelector('li.off') && el.querySelector('ol.obj li[data-i]:not(.off)');   // (a long list: this step's in sight)
@@ -1089,7 +1131,14 @@
     }
     plates = [];
     if (at('bases', show.bases)) for (const b of bases) drawHandover(env, b);
-    if (at('objectives', show.objectives)) for (const ob of objectives) if (!(ob.hidden || enemyOf(ob)) || show.hidden) drawTargets(env, ob);
+    ways = [];
+    if (at('objectives', show.objectives)) {
+      const up = objectives.filter((ob) => (!(ob.hidden || enemyOf(ob)) || show.hidden)), on = up.filter((ob) => isLit(ob) && ob.spots.some(underWay)).sort((a, b) => numberOf(a) - numberOf(b));
+      // (the picked ones last, so they're on top. None of them at this step: nothing fades)
+      for (const ob of up) if (!on.includes(ob)) drawTargets(env, ob, on.length ? { fade: FADE } : undefined);
+      const flown = on.filter((o) => o.way), side = flown.length > 1 ? sideways(flown.map((o) => o.way.pts.map((q) => [q.lon, q.lat]))) : [0, 0], gap = LANE * env.big * 78271.5 / Math.pow(2, env.map.getZoom()) / DEG;
+      on.forEach((ob) => { const i = flown.indexOf(ob), by = i < 0 ? 0 : (i - (flown.length - 1) / 2) * gap; drawTargets(env, ob, { lit: true, dash: DASHES[i % DASHES.length] || [], off: [side[0] * by, side[1] * by], many: flown.length > 1 }); });
+    }
     if (at('objectives', show.objectives)) drawReveals(env);
     ctx.restore();
   }
@@ -1164,12 +1213,26 @@
   // bracket round either end. A short one has a plate at each waypoint, with its name (in a plan's
   // step, only at the one to fly to next); a long one, one at the start, its number at the end too
   const NAMED = 8;   // waypoints: the most that have their names
-  function drawWay(env, ob) {
+  const FADE = 0.2, DASHES = [[], [13, 8], [2, 8]];   // how much is left of those not picked; the picked routes' lines, to tell them apart
+  const LANE = 8;   // px between routes picked together, side by side as on a map of the metro
+  // which way to set them apart: one direction for all of them, across as much of their length as can be
+  function sideways(lines) {
+    let best = [1, 0], most = -1;
+    for (let k = 0; k < 12; k++) {
+      const ux = Math.cos(k * Math.PI / 12), uy = Math.sin(k * Math.PI / 12);
+      let sum = 0;
+      for (const l of lines) for (let i = 1; i < l.length; i++) sum += Math.min(Math.abs((l[i][0] - l[i - 1][0]) * uy - (l[i][1] - l[i - 1][1]) * ux), Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) * 0.7);
+      if (sum > most + 1e-9) { most = sum; best = [ux, uy]; }
+    }
+    return best;
+  }
+  function drawWay(env, ob, { fade = 1, lit: on = false, dash = [], off = [0, 0], many = false } = {}) {
     const { ctx, P, big } = env, col = factionColour(ob.faction), was = wasOf(ob), pts = ob.way.pts, d = 11 * big;
-    const s = pts.map((q) => P(q.lon, q.lat, gz(env, q.lon, q.lat))), line = pts.map((q) => [q.lon, q.lat]);
+    const line = pts.map((q) => [q.lon + off[0], q.lat + off[1]]), s = line.map(([x, y]) => P(x, y, gz(env, x, y)));
     ctx.setLineDash([]); ctx.lineJoin = ctx.lineCap = 'round';
-    for (const [w, c, a] of [[5.5, env.look.ui.bg, 0.55], [2.2, col, 0.9]]) { ctx.beginPath(); groundPath(env, line); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a; ctx.stroke(); }
-    ctx.fillStyle = col; ctx.globalAlpha = 1;
+    ways.push({ ob, s });
+    for (const [w, c, a] of on ? many ? [[7, env.look.ui.bg, 0.8], [3.4, col, 1]] : [[10, env.look.ui.bg, 0.8], [4.6, col, 1]] : [[5.5, env.look.ui.bg, 0.55], [2.2, col, 0.9]]) { ctx.setLineDash(on && c === col ? dash.map((n) => n * big) : []); ctx.beginPath(); groundPath(env, line); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
+    ctx.setLineDash([]); ctx.fillStyle = col; ctx.globalAlpha = fade;
     let run = 0;
     for (let i = 1; i < s.length; i++) {
       const a = s[i - 1], b = s[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1177,18 +1240,18 @@
       if (i < s.length - 1 && l > 7 * big) { ctx.beginPath(); ctx.arc(b[0], b[1], 2.4 * big, 0, Math.PI * 2); ctx.fill(); }
       if ((run += l) < 90 * big || l < 12 * big) continue;
       run = 0;
-      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, h = 6 * big;
+      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, h = (on ? many ? 8 : 10 : 6) * big;
       ctx.beginPath(); ctx.moveTo(x + ux * h, y + uy * h); ctx.lineTo(x - ux * h - uy * h * 0.9, y - uy * h + ux * h * 0.9); ctx.lineTo(x - ux * h + uy * h * 0.9, y - uy * h - ux * h * 0.9); ctx.closePath(); ctx.fill();
     }
-    const on = (p) => p[2] && p[0] > -d && p[1] > -d && p[0] < innerWidth + d && p[1] < innerHeight + d, A = s[0], B = s[s.length - 1];
-    for (const p of [A, B]) if (on(p)) markOf(env.look).corners(ctx, { x: p[0], y: p[1], d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
+    const inView = (p) => p[2] && p[0] > -d && p[1] > -d && p[0] < innerWidth + d && p[1] < innerHeight + d, A = s[0], B = s[s.length - 1];
+    for (const p of [A, B]) if (inView(p)) markOf(env.look).corners(ctx, { x: p[0], y: p[1], d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
     if (pts.length <= NAMED && ob.way.names.length === pts.length) {
-      pts.forEach((q, i) => { if (on(s[i])) plates.push({ n: String(numberOf(ob)), text: underWay(q) ? ob.way.names[i].toUpperCase() : '', count: '', col, x: s[i][0], y: s[i][1] - d, met: !underWay(q), others: [], was: wasOf(q).plate }); });
+      pts.forEach((q, i) => { if (inView(s[i])) plates.push({ ob, fade, lit: on, n: String(numberOf(ob)), text: underWay(q) ? ob.way.names[i].toUpperCase() : '', count: '', col, x: s[i][0], y: s[i][1] - d, met: !underWay(q), others: [], was: wasOf(q).plate }); });
       return;
     }
     // (either end off the screen: the plate goes by the one that isn't, or by the first waypoint in view)
-    const at = on(A) ? A : on(B) ? B : s.find(on);
-    if (at) plates.push({ n: String(numberOf(ob)), text: say(ob), count: '', col, x: at[0], y: at[1] - d, met: false, others: at === A && on(B) ? [[B[0], B[1] - d]] : [], was: was.plate });
+    const at = inView(A) ? A : inView(B) ? B : s.find(inView);
+    if (at) plates.push({ ob, fade, lit: on, n: String(numberOf(ob)), text: say(ob), count: '', col, x: at[0], y: at[1] - d, met: false, others: at === A && inView(B) ? [[B[0], B[1] - d]] : [], was: was.plate });
   }
   // Many targets close together are one place to go: an outline round them, in place of a
   // bracket each, till you're near enough to tell them apart. Solid round what's to be destroyed,
@@ -1196,7 +1259,7 @@
   const FLOCK = 5, REACH = 3000, ROUND = 700;   // how many, how far apart at most (m), and the room left round them (m)
   const KEEP = /\b(DEFEND|PROTECT|ESCORT|HOLD)\b/i;
   const flocks = new WeakMap();   // by objective: { sig, list: [{ of: the targets, pts: the outline }] }
-  function areas(env, ob, seen, col) {
+  function areas(env, ob, seen, col, fade, on) {
     const there = seen.filter((q) => !q.gone);
     if (there.length < FLOCK) return;
     const { ctx, P, big } = env, sig = there.map((q) => Math.round(q.lon * DEG / 40) + ',' + Math.round(q.lat * DEG / 40)).join(';');
@@ -1218,10 +1281,10 @@
       if (Math.max(w / innerWidth, h / innerHeight) > 0.4) continue;   // (near enough: a bracket each)
       ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
       ctx.beginPath(); for (const p of s) ctx.lineTo(p[0], p[1]); ctx.closePath();
-      ctx.globalAlpha = 0.08; ctx.fillStyle = col; ctx.fill();
-      ctx.globalAlpha = 0.5; ctx.strokeStyle = env.look.ui.bg; ctx.lineWidth = 4.5 * big; ctx.stroke();
+      ctx.globalAlpha = (on ? 0.2 : 0.08) * fade; ctx.fillStyle = col; ctx.fill();
+      ctx.globalAlpha = 0.5 * fade; ctx.strokeStyle = env.look.ui.bg; ctx.lineWidth = (on ? 7 : 4.5) * big; ctx.stroke();
       if (ob.type === 'SpotUnit') ctx.setLineDash([1, 6 * big]);
-      ctx.globalAlpha = 0.95; ctx.strokeStyle = col; ctx.lineWidth = 2 * big; ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 0.95 * fade; ctx.strokeStyle = col; ctx.lineWidth = (on ? 3.5 : 2) * big; ctx.stroke(); ctx.setLineDash([]);
       const cx = xs.reduce((a, b) => a + b, 0) / s.length, cy = ys.reduce((a, b) => a + b, 0) / s.length;
       if (keep) {
         ctx.beginPath();
@@ -1247,8 +1310,9 @@
     const half = (l) => { const h = []; for (const p of l) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); };
     return half(all).concat(half(all.slice().reverse()));
   }
-  function drawTargets(env, ob) {
-    if (ob.way && ob.way.pts.length > 1) { if (ob.spots.some(underWay)) drawWay(env, ob); return; }
+  function drawTargets(env, ob, how = {}) {
+    const { fade = 1, lit: on = false } = how;
+    if (ob.way && ob.way.pts.length > 1) { if (ob.spots.some(underWay)) drawWay(env, ob, how); return; }
     const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [], was = wasOf(ob.key || ob);
     let units = 0, lost = 0;
     const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';
@@ -1260,17 +1324,17 @@
       const lon = st ? st.lon : s.lon, lat = st ? st.lat : s.lat;
       const p = P(lon, lat, st && env.flying(s.o) ? env.unitZ(s.o, st) : gz(env, lon, lat));
       if (!p[2]) { seen.push({ gone, k: s.o || s, lon, lat, off: true }); continue; }
-      if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.8 * big; ctx.setLineDash([6, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
+      if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.85 * fade; ctx.lineWidth = (on ? 3.2 : 1.8) * big; ctx.setLineDash([6, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
       seen.push({ x: p[0], y: p[1], p, gone, k: s.o || s, lon, lat, off: p[0] < -d || p[1] < -d || p[0] > innerWidth + d || p[1] > innerHeight + d });
     }
-    if (/^(DestroyUnits|SpotUnit)$/.test(ob.type) && !ob.n) areas(env, ob, seen, col);
+    if (/^(DestroyUnits|SpotUnit)$/.test(ob.type) && !ob.n) areas(env, ob, seen, col, fade, on);
     for (let i = seen.length - 1; i >= 0; i--) if (seen[i].off) seen.splice(i, 1);   // (off the screen: only of use to an area's outline)
     seen.sort((a, b) => a.gone - b.gone);   // (those still there first)
     const marks = crowd(seen, d, was);
     for (const { x, y, p, gone, area } of marks) {
-      ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.globalAlpha = gone ? 0.4 : 1;
-      if (!area) markOf(env.look).corners(ctx, { x, y, d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
-      if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
+      ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.globalAlpha = (gone ? 0.4 : 1) * fade;
+      if (!area) markOf(env.look).corners(ctx, { x, y, d, col, big: on ? big * 1.5 : big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
+      if (env.look.beam && !gone && fade === 1) beam(ctx, p, col, env.look.beam);
     }
     ctx.globalAlpha = 1;
     if (!marks.length) return;
@@ -1278,12 +1342,13 @@
     const left = marks.filter((m) => !m.gone), of = left.length ? left : marks;
     const by = plated(of, d, 90 * big, was), main = by[0];
     const counted = (ob.type === 'DestroyUnits' || mine) && units && replay;
-    plates.push({ n: ob.n || String(numberOf(ob)), text: ob.text || say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]), was: was.plate });
+    plates.push({ ob, fade, lit: on, n: ob.n || String(numberOf(ob)), text: ob.text || say(ob), count: counted ? lost + '/' + units : spots.length > 1 ? '×' + spots.length : '', col, x: main.x, y: main.y - d, met: !left.length, others: by.slice(1).map((m) => [m.x, m.y - d]), was: was.plate });
   }
   // Each is moved up clear of the ones before it, with a line down to its target; where
   // there's no room for the words, it's the number alone, as it is from far out. One goes
   // back down (or has its words again) only with room to spare, so it doesn't hop about
   function drawPlates(env) {
+    placards = [];
     if (!plates.length) return;
     const { ctx, big } = env, high = 18 * big, pad = 6 * big, near = env.map.getZoom() >= 8.5, put = [], how = markOf(env.look), ui = env.look.ui, ink = (k, col) => (k === 'col' ? col : k === 'hi' ? ui.hi : ui.bg);
     ctx.save();
@@ -1299,14 +1364,16 @@
       const y = at(n);
       was.n = n; was.words = words;
       put.push({ x, y, w });
-      ctx.globalAlpha = q.met ? 0.5 : 1; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
+      if (q.ob && q.ob.ids) placards.push({ ob: q.ob, x, y, w, h: high });
+      ctx.globalAlpha = (q.met ? 0.5 : 1) * (q.fade < 1 ? 0.4 : 1); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.strokeStyle = q.col; ctx.lineWidth = 1.5 * big;
       ctx.beginPath(); ctx.moveTo(x0, y + high); ctx.lineTo(x0, y0); ctx.stroke();
       how.plate(ctx, { x, y, w, h: high, nw, col: q.col, big, bg: ui.bg, ui, rgba: Wire.rgba, seed: +q.n + 2 || 1 });
       ctx.fillStyle = ink(how.num, q.col); ctx.textAlign = 'center'; ctx.fillText(q.n, x + nw / 2, y + high / 2 + 1);
       if (text) { ctx.fillStyle = ink(how.words || 'col', q.col); ctx.textAlign = 'left'; ctx.fillText(text, x + nw + pad, y + high / 2 + 1); }
       return true;
     };
-    for (const q of plates) if (!(near && plate(q, q.x, q.y, true, 5, q.was))) plate(q, q.x, q.y, false, 3, q.was);
+    if (plates.some((q) => q.lit)) plates.sort((a, b) => !!b.lit - !!a.lit);   // (the picked ones have first call on the room, and their words even from far out; those faded, their numbers only)
+    for (const q of plates) if (!((near || q.lit) && !(q.fade < 1) && plate(q, q.x, q.y, true, 5, q.was))) plate(q, q.x, q.y, false, 3, q.was);
     for (const q of plates) for (const [x, y] of q.others) plate(q, x, y, false, 0);
     ctx.restore();
   }
@@ -1834,6 +1901,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();
