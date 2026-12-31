@@ -3314,6 +3314,7 @@
     P: () => Wire.projector(map),
     groundZ: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) * heightE() : 0),
     unproject: (x, y) => { try { return map.unproject([x, y]); } catch (e) { return null; } },
+    works: () => (relief && relief.works) || [],   // (what stands in the sea: game.js)
     groundAt: (lon, lat) => (relief && terrainMap ? Math.max(0, Wire.heightAt(relief, terrainMap, lon, lat)) : null),
     say: (m) => { setStatus(m); setTimeout(() => setStatus(), 2500); },
     bases: () => (terrainMap && terrainMap.bases) || [],

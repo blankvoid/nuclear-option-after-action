@@ -263,6 +263,41 @@
     });
   }
 
+  // What stands in the sea but isn't in the heights (R.works: game.js): its outline, as a coast
+  // is drawn; and for the wireframe, the lines of its mesh across it, as far apart as the ground's
+  function worksSet(R) {
+    return keep(R, 'works', () => {
+      const out = [];
+      for (const w of R.works) for (let i = 1; i < w.length; i += 2) {
+        const j = i + 2 < w.length ? i + 2 : 1;
+        out.push(U(w[i] / DEG), V(w[i + 1] / DEG), w[0], U(w[j] / DEG), V(w[j + 1] / DEG), w[0], 0, 0);
+      }
+      return Lines.set(out);
+    });
+  }
+  function worksMesh(R, step, m) {
+    return keep(R, 'works|' + step, () => {
+      const out = [], span = Math.max(1, R.hi), size = [m.size[0] / R.w * step, m.size[1] / R.h * step], from = [-m.size[0] / 2 + size[0] / step / 2, m.size[1] / 2 - size[1] / step / 2];   // (the ground's own lines, carried on)
+      for (const w of R.works) for (const k of [0, 1]) {   // lines of one x, then of one z: in and out of the outline by turns
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 1 + k; i < w.length; i += 2) { lo = Math.min(lo, w[i]); hi = Math.max(hi, w[i]); }
+        for (let q = Math.ceil((lo - from[k]) / size[k]); from[k] + q * size[k] <= hi; q++) {
+          const at = from[k] + q * size[k], cut = [];
+          for (let i = 1; i < w.length; i += 2) {
+            const j = i + 2 < w.length ? i + 2 : 1, a = w[i + k], b = w[j + k];
+            if ((a > at) !== (b > at)) cut.push(w[i + 1 - k] + (w[j + 1 - k] - w[i + 1 - k]) * (at - a) / (b - a));
+          }
+          cut.sort((a, b) => a - b);
+          for (let c = 0; c + 1 < cut.length; c += 2) {
+            const [x, z, x2, z2] = k ? [cut[c], at, cut[c + 1], at] : [at, cut[c], at, cut[c + 1]];
+            out.push(U(x / DEG), V(z / DEG), w[0], U(x2 / DEG), V(z2 / DEG), w[0], Math.min(3, Math.floor(w[0] / span * 4 * 1.3)), 0);
+          }
+        }
+      }
+      return Lines.set(out);
+    });
+  }
+
   // New detail (a zoom in past a step, a jump elsewhere) takes a while to make: it's done
   // a few milliseconds a frame, and the detail there was stays up until it's all there.
   // `want`: { blocks: [[key, make]], ... }; `was`: what was drawn last. Returns what to draw
@@ -392,6 +427,9 @@
       if (mesh) Lines.draw(0, s, { kinds: lines, part: 0, close });
       for (const k of glow) Lines.draw(1, s, { kinds: [k], part: 1 });
     }
+    if (!R.works || !R.works.length) return;
+    if (mesh) Lines.draw(0, worksMesh(R, use.step, m), { kinds: lines, close });
+    for (const k of glow) Lines.draw(1, worksSet(R), { kinds: [k] });
   }
 
   // Summits, as a map marks them: each grid point the highest within PEAK_R points

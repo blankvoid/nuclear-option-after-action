@@ -58,7 +58,7 @@ test('playing by itself, a step with notes is held long enough to read them', ()
 
 test('every small map opens, with its ground and bases and nothing else of the game\'s', async () => {
   const { maps } = JSON.parse(fs.readFileSync(path.join(ROOT, 'maps/index.json'), 'utf8'));
-  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'maps')).sort(), [...maps.map((m) => m + '.json'), 'index.json'].sort());
+  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'maps')).sort(), [...maps.map((m) => m + '.json'), 'index.json', 'works.json'].sort());
   for (const k of maps) {
     assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'maps', k + '.json'), 'utf8'))), ['key', 'name', 'size', 'w', 'h', 'step', 'bases', 'heights']);
     const { Game } = page(['js/game.js']);
@@ -69,6 +69,21 @@ test('every small map opens, with its ground and bases and nothing else of the g
     assert.strictEqual(await Game.layers(m), null); assert.strictEqual(Game.names().Multirole1.name, 'KR-67 Ifrit'); assert.ok(Game.statsOf('KR-67 Ifrit').radar > 10000);   // (for the range rings)
   }
   assert.strictEqual(await page(['js/game.js']).Game.simple('terrain_modded'), false);
+});
+
+test("what stands in the sea off Inverno comes with its ground, as outlines at their own height; a map without any, or no list, is still a map", async () => {
+  const { Game } = page(['js/game.js']); await Game.init();
+  const at = async (G, k) => G.relief(G.mapFor('NuclearOption.' + k)), R = await at(Game, 'terrain_inland1');
+  assert.strictEqual(R.works.length, 1); assert.strictEqual((await at(Game, 'terrain1')).works.length, 0);
+  const [h, ...p] = R.works[0]; assert.ok(h > 5 && h < 100); assert.strictEqual(p.length % 2, 0);
+  const inside = (x, z) => { let n = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; if ((p[i + 1] > z) !== (p[j + 1] > z) && x < p[i] + (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1])) n++; } return n % 2 === 1; };
+  for (const [x, z] of [[-23524, 63800], [-21695, 63692], [-19899, 63335], [-18165, 62746], [-16522, 61936], [-14999, 60919], [-13622, 59711]]) {
+    assert.ok(inside(x, z), x + ' ' + z);   // (all seven platforms)
+    assert.ok(R.heights[Math.floor((0.5 - z / 163840) * R.h) * R.w + Math.floor((x / 163840 + 0.5) * R.w)] <= 0);   // (the heights haven't got them: if they do one day, they'd be drawn twice)
+  }
+  assert.ok(!inside(-20800, 64200) && !inside(-26000, 63700));
+  const w = page(['js/game.js']), was = w.fetch; w.fetch = async (u) => (/works/.test(u) ? { ok: false, status: 404 } : was(u)); await w.Game.init();
+  const S = await at(w.Game, 'terrain_inland1'); assert.strictEqual(S.works.length, 0); assert.strictEqual(S.w, R.w);
 });
 
 test('with no game files, every map is built in: ground, bases and names, but no pictures', async () => {
