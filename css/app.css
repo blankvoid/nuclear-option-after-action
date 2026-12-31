@@ -428,6 +428,9 @@ body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: 
 #brief ol.obj li:hover { background: var(--wash-hi); }
 #brief ol.obj li.off { opacity: .5; }
 #brief ol.obj li.on { background: var(--wash-hi); box-shadow: inset 3px 0 0 var(--sel); opacity: 1; }
+#brief ol.obj li.kept:not(.on) { box-shadow: inset 3px 0 0 var(--ui-hi); }   /* (this step's highlight) */
+#brief .keep { position: sticky; bottom: -12px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px -16px 0; padding: 8px 16px; background: var(--bg); border-top: 1px solid var(--wash-hi); }   /* (in sight, however long the list) */
+#brief.folded .keep { display: none; } #brief .keep small { color: var(--dim); }
 #brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
 #brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); clip-path: var(--chip, none); }
 body.chipline #brief ol.obj i { clip-path: none; background: none !important; color: var(--ui-hi); border: 1px solid; line-height: 16px; box-sizing: border-box; }

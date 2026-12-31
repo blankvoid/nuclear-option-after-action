@@ -1734,7 +1734,7 @@
     // the unit list before the briefing: a mission the briefing can't read must not
     // leave the last recording's units listed
     buildRoster(); buildTicks();
-    try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title) || (opts.plan && !window.EMBED && Plan.brief()) || null); }
+    try { Tools.setRecording(rec, terrainMap, Game.missionFor(rec.meta.Title) || (opts.plan && Plan.brief()) || null); }
     catch (e) { console.error('Briefing:', e); Tools.setRecording(rec, terrainMap, null); }
     if (!opts.keep) customBriefing(rec);
     if (back) map.jumpTo(back.cam); else if (!opts.keep) frame(false);

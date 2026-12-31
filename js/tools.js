@@ -211,7 +211,7 @@
     // A plan's objectives are up from the start, unless you've put them away before (B): for a mission
     // with any to list for this side. One opened again as it's edited stays as it was
     if (!mission) { $('brief').hidden = true; listed = ''; }
-    else if (listed !== storeKey()) { listed = storeKey(); $('brief').hidden = !(briefOpen() && anyListed()); }
+    else if (listed !== storeKey()) { listed = storeKey(); $('brief').hidden = !!window.EMBED || !(briefOpen() && anyListed()); }
     mark();
   }
   // Each objective's targets put on the map: the recorded unit that started where the
@@ -275,7 +275,7 @@
       let into = seen.get(key);
       if (!into) { into = { name, type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], ids: [], at: new Map() }; seen.set(key, into); objectives.push(into); }
       into.hidden = into.hidden && ob.hidden;
-      into.ids.push(ob.id);
+      into.ids.push(ob.id); if (ob.no) into.no = into.no || ob.no;
       if (ob.way) { into.way = into.way || { first: ob.way, pts: [], names: [] }; if (into.way.first === ob.way) for (const sp of spots) { const p = into.way.pts, l = p[p.length - 1]; if (!l || metres([l.lon, l.lat], [sp.lon, sp.lat]) > 60) { p.push(sp); into.way.names.push(tidy(ob.name)); } } }
       if (points) (into.points = into.points || []).push(tidy(ob.name));
       for (const sp of spots) {
@@ -321,7 +321,7 @@
     if (ob.ids.some((id) => a.includes(id))) return 'now';
     return s.later(ob.ids) ? 'later' : 'done';
   }
-  const underWay = (sp) => { const s = stepNow(), a = s && s.aims; return !a || sp.ids.some((id) => a.includes(id)); };
+  const underWay = (sp) => { const s = stepNow(), a = s && s.aims; return !a || sp.ids.some((id) => a.includes(id) || (s.lit || []).includes(id)); };
   function firstState(o) { return ACMI.stateAt(o, o.t0); }
   function tidy(n) { return String(n || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); }
   const TYPE_SAY = {
@@ -365,7 +365,7 @@
   }
   function numberOf(ob) {
     if (!numbers) { const s = stepNow(); numbers = numbered(objectives, (o) => (s ? s.first(o.ids) : -1)); }
-    return numbers.get(ob) || 0;
+    return ob.no || numbers.get(ob) || 0;   // (no: as it was numbered where it came from, in an embed)
   }
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
@@ -394,12 +394,42 @@
     if (more) { const s = new Set(had); if (!s.delete(id)) s.add(id); return s; }
     return new Set(had.size === 1 && had.has(id) ? [] : [id]);
   }
+  // A plan's step can keep some as its highlight (st.lit, in plan.js): they stand out there whenever it's
+  // presented, filmed or embedded, and while planning too, till others are picked by hand
+  const stepLit = () => { const s = stepNow(); return (s && s.lit) || []; };
+  const showing = () => !!window.EMBED || !!(window.Plan && Plan.presenting && Plan.presenting());
+  // which of some stand out: those picked, else the step's own
+  function standOut(list, kept, picked, shown) {
+    const ids = picked.size && !shown ? picked : new Set(kept);
+    return list.filter((ob) => ob.ids && ob.ids.some((id) => ids.has(id)));
+  }
   function light(ob, more) {
+    if (ob && more && !lit.size) for (const o of standOut(objectives, stepLit(), lit, true)) lit.add(o.ids[0]);   // (added to the step's own)
     const s = ob ? picking(lit, ob.ids[0], more) : new Set();
     lit.clear(); for (const id of s) lit.add(id);
     markLit();
   }
-  function markLit() { for (const li of $('brief').querySelectorAll('li[data-i]')) { const on = isLit(objectives[+li.dataset.i] || {}); li.classList.toggle('on', on); li.setAttribute('aria-pressed', on); } }
+  function markLit() { for (const li of $('brief').querySelectorAll('li[data-i]')) { const on = isLit(objectives[+li.dataset.i] || {}); li.classList.toggle('on', on); li.setAttribute('aria-pressed', on); } keepRow(); }
+  // Under the list, in a plan: those picked kept as this step's highlight, or its highlight taken off
+  function keepRow() {
+    const el = $('brief').querySelector('.keep'), s = stepNow(); if (!el || !s) return;
+    const kept = standOut(objectives, stepLit(), lit, true), hand = objectives.filter(isLit), n = s.cur + 1, same = hand.length === kept.length && hand.every((o) => kept.includes(o));
+    for (const li of $('brief').querySelectorAll('li[data-i]')) li.classList.toggle('kept', kept.includes(objectives[+li.dataset.i]));
+    el.innerHTML = '<small>' + (hand.length && !same ? hand.length + ' PICKED' : kept.length ? 'STEP ' + n + ' HIGHLIGHTS ' + (kept.length === 1 ? 'ONE' : kept.length) : 'PICK OBJECTIVES TO HIGHLIGHT THEM AT STEP ' + n) + '</small>' +
+      (hand.length && !same ? '<button class="btn" data-keep="1" title="They stand out at this step when the plan is presented, filmed, exported or embedded. With OBJECTIVES off, they are the only ones shown">HIGHLIGHT AT STEP ' + n + '</button>' : '') +
+      (kept.length ? '<button class="btn" data-keep="" title="Nothing stands out at this step">NO HIGHLIGHT</button>' : '');
+    for (const b of el.querySelectorAll('button')) b.onclick = () => { const ids = b.dataset.keep ? hand.map((o) => o.ids[0]) : []; b.blur(); lit.clear(); Plan.setLit(ids); markLit(); app.say(ids.length ? 'HIGHLIGHTED AT STEP ' + n : 'NO HIGHLIGHT AT STEP ' + n); };
+  }
+  // What an embedded briefing needs for the highlights in it, and no more: every id of those objectives,
+  // with its number, and the bases they're at or that their bearings are from
+  function forHighlights(ids) {
+    const want = new Set(ids), out = { ids: new Map(), bases: new Set() };
+    for (const o of objectives) if (!o.hidden && o.ids.some((id) => want.has(id))) {
+      for (const id of o.ids) out.ids.set(id, numberOf(o));
+      for (const b of (mission && mission.bases) || []) if ((o.from && b.name === o.from.name) || o.spots.some((s) => s.base && s.base === b.name)) out.bases.add(b.id);
+    }
+    return out;
+  }
   // On the map: its plate, or its route's line. Where several run together, each click takes the next
   let ways = [], placards = [];       // as they were last drawn: { ob, s: the line on the screen }, { ob, x, y, w, h }
   function aimAt(e, look) {
@@ -431,7 +461,7 @@
   const briefKey = () => (stepNow() ? 'briefOpen' : 'briefReplay');
   const briefOpen = () => app.store.get(briefKey(), !!stepNow() && !(innerWidth <= 720 || innerHeight <= 460));
   const anyListed = () => objectives.concat(goals).some((o) => show.hidden || (!o.hidden && !enemyOf(o)));
-  const show = { objectives: true, bases: true, routes: false, hidden: false };
+  const show = { objectives: true, bases: !window.EMBED, routes: false, hidden: false };
   // The time and weather in words. weather is how bad it is, as the mission's editor has it: in its words
   function skyBits(e) {
     const bits = [];
@@ -484,6 +514,7 @@
       (list.length ? '' : '<h3>OBJECTIVES</h3><ol class="obj"><li class="none">NONE THAT SHOW ON THE MAP</li></ol>') +
       (theirs ? '<p class="src">+ ' + theirs + ' OF THE ENEMY\'S, NOT IN YOUR BRIEFING: TICK ' + 'HIDDEN AND THE ENEMY\'S TO SEE THEM.</p>' : '') +
       (mission.description ? '<h3>THE BRIEFING</h3><p class="desc">' + esc(mission.description) + '</p>' : '') +
+      (stepNow() && list.some((o) => !goals.includes(o)) ? '<div class="keep"></div>' : '') +
       '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', briefFor ? 'HIDDEN AND THE ENEMY\'S' : 'HIDDEN ONES']]
         .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + ((k === 'hidden' ? show[k] : at(k, show[k])) ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
       (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
@@ -561,7 +592,9 @@
   function stamp(L) { const s = stepNow(); if (s && s.cur > 0) L.from = s.ids[s.cur]; return L; }
   // a setting, as the step on screen has it (outside a plan, or not set at any step: d)
   function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v == null ? d : v; }
-  function stepChanged() { numbers = null; if (!$('brief').hidden) renderBrief(); mark(); }
+  let stepWas = '';
+  function stepChanged() { numbers = null; const s = stepNow(), id = s ? s.ids[s.cur] : ''; if (id !== stepWas) { stepWas = id; if (s && s.lit && s.lit.length) lit.clear(); }   // (what's picked by hand gives way to a step's own highlight)
+    if (!$('brief').hidden) renderBrief(); mark(); }
 
   // A colour chosen: what's picked takes it; and with a tool in use, so does what's drawn next
   function recolour(c) {
@@ -1191,10 +1224,12 @@
     plates = [];
     if (at('bases', show.bases)) for (const b of bases) drawHandover(env, b);
     ways = [];
-    if (at('objectives', show.objectives)) {
-      const up = objectives.filter((ob) => (!(ob.hidden || enemyOf(ob)) || show.hidden)), on = up.filter((ob) => isLit(ob) && ob.spots.some(underWay)).sort((a, b) => numberOf(a) - numberOf(b));
+    // (with objectives off, a step's highlight still shows, on its own, or those being picked for it; and an embed has nothing else)
+    const every = at('objectives', show.objectives) && !window.EMBED, kept = stepLit();
+    if (every || kept.length || (lit.size && stepNow() && !showing())) {
+      const up = objectives.filter((ob) => (!(ob.hidden || enemyOf(ob)) || show.hidden)), on = standOut(up, kept, lit, showing()).filter((ob) => ob.spots.some(underWay)).sort((a, b) => numberOf(a) - numberOf(b));
       // (the picked ones last, so they're on top. None of them at this step: nothing fades)
-      for (const ob of up) if (!on.includes(ob)) drawTargets(env, ob, on.length ? { fade: FADE } : undefined);
+      if (every) for (const ob of up) if (!on.includes(ob)) drawTargets(env, ob, on.length ? { fade: FADE } : undefined);
       const flown = on.filter((o) => o.way), side = flown.length > 1 ? sideways(flown.map((o) => o.way.pts.map((q) => [q.lon, q.lat]))) : [0, 0], gap = LANE * env.big * 78271.5 / Math.pow(2, env.map.getZoom()) / DEG;
       on.forEach((ob) => { const i = flown.indexOf(ob), by = i < 0 ? 0 : (i - (flown.length - 1) / 2) * gap; drawTargets(env, ob, { lit: true, dash: DASHES[i % DASHES.length] || [], off: [side[0] * by, side[1] * by], many: flown.length > 1 }); });
     }
@@ -1978,6 +2013,6 @@
     ctx.restore();
   }
 
-  window.Tools = { pen, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { pen, forHighlights, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();
