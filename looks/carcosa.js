@@ -968,7 +968,7 @@
 
 // ---------- the look ----------
 Looks.add('carcosa', {
-  after: 'colour', name: 'CARCOSA', era: 'A PLAY IN TWO ACTS // 1895', pitch: 46, bearing: 0, ink: true,
+  after: 'colour', name: 'CARCOSA', era: 'A PLAY IN TWO ACTS // 1895', wait: 'THE HOUSE IS NOT YET SEATED', pitch: 46, bearing: 0, ink: true,
   hit: 'mask', mark: 'cartouche', sky: 'waves',
   blast: { how: 'suns', hot: '#e2a200', core: '#1a1208', edge: '#1a1208', word: '#7a4400' },
   // After The King in Yellow: a playbill of the 1890s, ink on ivory. The paper, the panels

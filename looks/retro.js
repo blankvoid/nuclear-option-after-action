@@ -2,7 +2,7 @@
  * an old machine would draw it. */
 'use strict';
 Looks.add('retro', {
-  name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', pitch: 0, bearing: 0, flat: true,
+  name: 'RETRO', era: 'CRT CHART TERMINAL // FLAT', wait: 'LOADING FROM TAPE', pitch: 0, bearing: 0, flat: true,
   hit: 'flag', mark: 'blocks', sky: 'dither',
   blast: { how: 'blocks', hot: '#ffe25a', core: '#fff8b0', edge: '#ffd94a' },
   // after Ace Combat 04 and 5: a saturated blue chart under a crosshair, the units in

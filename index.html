@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=a8ec21ab39">
+<link rel="stylesheet" href="css/app.css?v=14625f4673">
 </head>
 <body>
 <div id="map"></div>
@@ -28,6 +28,12 @@
   <button id="sightnote" title="Only what your side could have seen, worked out from radar and visual ranges and the lie of the land. Click to see everything" hidden></button>
 </header>
 <div id="status"></div>
+<div id="loading" class="panel" role="status" hidden>
+  <div id="ld-kick">LOADING</div>
+  <div id="ld-line"><b id="ld-what"></b><span id="ld-share"></span></div>
+  <div id="ld-bar"><i id="ld-fill"></i><i id="ld-run"></i></div>
+  <div id="ld-about"></div>
+</div>
 <div id="bookcap" hidden></div>
 <button id="filming" title="Recording a video: click to stop and save it" hidden></button>
 <div id="gridref"></div>
@@ -180,43 +186,44 @@
 </div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
-<script src="js/store.js?v=a8ec21ab39"></script>
-<script src="js/ask.js?v=a8ec21ab39"></script>
-<script src="js/lists.js?v=a8ec21ab39"></script>
-<script src="js/replays.js?v=a8ec21ab39"></script>
-<script src="js/flights.js?v=a8ec21ab39"></script>
-<script src="js/missions.js?v=a8ec21ab39"></script>
-<script src="js/acmi.js?v=a8ec21ab39"></script>
-<script src="js/unity.js?v=a8ec21ab39"></script>
-<script src="js/game.js?v=a8ec21ab39"></script>
-<script src="js/looks.js?v=a8ec21ab39"></script>
+<script src="js/store.js?v=14625f4673"></script>
+<script src="js/loading.js?v=14625f4673"></script>
+<script src="js/ask.js?v=14625f4673"></script>
+<script src="js/lists.js?v=14625f4673"></script>
+<script src="js/replays.js?v=14625f4673"></script>
+<script src="js/flights.js?v=14625f4673"></script>
+<script src="js/missions.js?v=14625f4673"></script>
+<script src="js/acmi.js?v=14625f4673"></script>
+<script src="js/unity.js?v=14625f4673"></script>
+<script src="js/game.js?v=14625f4673"></script>
+<script src="js/looks.js?v=14625f4673"></script>
 <!-- the looks, in the order of the menu -->
-<script src="looks/retro.js?v=a8ec21ab39"></script>
-<script src="looks/flat.js?v=a8ec21ab39"></script>
-<script src="looks/tactical.js?v=a8ec21ab39"></script>
-<script src="looks/slab.js?v=a8ec21ab39"></script>
-<script src="looks/fusion.js?v=a8ec21ab39"></script>
-<script src="looks/casefile.js?v=a8ec21ab39"></script>
-<script src="looks/colour.js?v=a8ec21ab39"></script>
-<script src="js/sign.js?v=a8ec21ab39"></script>
-<script src="looks/bdf.js?v=a8ec21ab39"></script>
-<script src="looks/pala.js?v=a8ec21ab39"></script>
-<script src="js/emblems.js?v=a8ec21ab39"></script>
-<script src="js/lines.js?v=a8ec21ab39"></script>
-<script src="js/wire.js?v=a8ec21ab39"></script>
-<script src="js/towns.js?v=a8ec21ab39"></script>
-<script src="js/blasts.js?v=a8ec21ab39"></script>
-<script src="js/sky.js?v=a8ec21ab39"></script>
-<script src="js/ships.js?v=a8ec21ab39"></script>
-<script src="js/ground.js?v=a8ec21ab39"></script>
-<script src="js/sight-table.js?v=a8ec21ab39"></script>
-<script src="js/sight.js?v=a8ec21ab39"></script>
-<script src="js/tools.js?v=a8ec21ab39"></script>
-<script src="js/opening.js?v=a8ec21ab39"></script>
-<script src="js/links.js?v=a8ec21ab39"></script>
-<script src="js/plan.js?v=a8ec21ab39"></script>
-<script src="js/tour.js?v=a8ec21ab39"></script>
-<script src="js/embed.js?v=a8ec21ab39"></script>
-<script src="js/app.js?v=a8ec21ab39"></script>
+<script src="looks/retro.js?v=14625f4673"></script>
+<script src="looks/flat.js?v=14625f4673"></script>
+<script src="looks/tactical.js?v=14625f4673"></script>
+<script src="looks/slab.js?v=14625f4673"></script>
+<script src="looks/fusion.js?v=14625f4673"></script>
+<script src="looks/casefile.js?v=14625f4673"></script>
+<script src="looks/colour.js?v=14625f4673"></script>
+<script src="js/sign.js?v=14625f4673"></script>
+<script src="looks/bdf.js?v=14625f4673"></script>
+<script src="looks/pala.js?v=14625f4673"></script>
+<script src="js/emblems.js?v=14625f4673"></script>
+<script src="js/lines.js?v=14625f4673"></script>
+<script src="js/wire.js?v=14625f4673"></script>
+<script src="js/towns.js?v=14625f4673"></script>
+<script src="js/blasts.js?v=14625f4673"></script>
+<script src="js/sky.js?v=14625f4673"></script>
+<script src="js/ships.js?v=14625f4673"></script>
+<script src="js/ground.js?v=14625f4673"></script>
+<script src="js/sight-table.js?v=14625f4673"></script>
+<script src="js/sight.js?v=14625f4673"></script>
+<script src="js/tools.js?v=14625f4673"></script>
+<script src="js/opening.js?v=14625f4673"></script>
+<script src="js/links.js?v=14625f4673"></script>
+<script src="js/plan.js?v=14625f4673"></script>
+<script src="js/tour.js?v=14625f4673"></script>
+<script src="js/embed.js?v=14625f4673"></script>
+<script src="js/app.js?v=14625f4673"></script>
 </body>
 </html>

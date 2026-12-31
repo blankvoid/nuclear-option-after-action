@@ -171,6 +171,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `js/tools.js`, `js/plan.js`, `js/tour.js` | The tools, planning, the tour |
 | `js/opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
 | `js/flights.js` | What's known of each recording without opening it: its map, length and side, skimmed from the file's two ends, your score once it's been opened, and your stars |
+| `js/loading.js` | The box that says what's still loading, in each look's own words (`wait` in its file) |
 | `js/lists.js` | Finding things in the lists of recordings and plans: by name or date, and with the keyboard |
 | `js/replays.js`, `js/missions.js` | The recordings folder a website remembers, and the folders of missions you add |
 | `js/store.js` | Keeps settings and plans in the browser |

@@ -3,7 +3,7 @@
  * what's drawn if a look names something that isn't there. */
 'use strict';
 Looks.add('flat', {
-  name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', pitch: 0, bearing: 0, flat: true,
+  name: 'FLAT', era: 'TOP-DOWN THEATRE // 2D', wait: 'PLOTTING THE THEATRE', pitch: 0, bearing: 0, flat: true,
   hit: 'ticks', mark: 'diamond', sky: 'shade',
   blast: { how: 'ranged', hot: '#ff7a2a', core: '#fff3d6', edge: '#ffd27a' },
   // after Ace Combat Zero's briefings: amber and gold over a dark olive-brown map

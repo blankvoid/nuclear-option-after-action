@@ -191,7 +191,7 @@
     document.body.classList.toggle('chart', !!look.chart);
     document.body.classList.toggle('overdark', !!look.dark);
     document.body.classList.toggle('tilted', !look.flat);
-    markKicker();
+    markKicker(); Loading.words(look.wait);
     for (const k of Object.keys(COLOR)) COLOR[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
     if (map.getLayer('grid-minor')) {
       for (const id of ['grid-minor', 'grid-major', 'area']) map.setPaintProperty(id, 'line-color', look.grid[0]);
@@ -227,29 +227,39 @@
     terrainMap = Game.mapFor(rec.meta.Theater);
     layers = null; painted = null; relief = null; groundSig = ''; groundTried = false;
     showGround();
-    if (!terrainMap) return;
+    if (!terrainMap) { Loading.done('ground'); return; }
     const m = terrainMap;   // (another map opened while this one's read: its own heights come, and these are dropped)
     let R = null;
-    try { R = await Game.relief(m, (s) => { if (terrainMap === m) setStatus(s); }); }
+    Loading.step('ground', 'READING THE GROUND', m.name);
+    try { R = await Game.relief(m, groundStep(m)); }
     catch (e) { console.error(e); if (terrainMap === m) setStatus('COULD NOT READ THE GROUND: ' + e.message); }
-    if (terrainMap !== m || !state.rec) return;
+    if (terrainMap !== m) return;   // (that one's loading now)
+    if (!state.rec) { Loading.done('ground'); return; }
     relief = R; groundTried = true;
     groundSig = ''; setStatus();
     drape();   // the heights are known: MapLibre's camera can use them now
     Plan.reliefReady();
-    if (state.ground === 'picture') await loadPicture();
+    if (state.ground === 'picture') await loadPicture(); else await Loading.painted();   // (its lines are made in the next frames)
+    if (terrainMap === m) Loading.done('ground');
   }
+  // How a map's reading or building is going, for the status line and the loading box
+  const groundStep = (m) => (s) => { if (terrainMap !== m) return; setStatus(s); const [what, ...of] = s.split(' · '); Loading.step('ground', what.replace(m.name, 'THE MAP'), [m.name, ...of].join(' · ')); };
   async function loadPicture() {
     const m = terrainMap;
+    if (!layers && m) Loading.step('ground', 'READING THE MAP PICTURE', m.name);
+    try { await readPicture(m); } finally { if (terrainMap === m) Loading.done('ground'); }
+  }
+  async function readPicture(m) {
+    const L0 = !layers;   // (not when it's only drawn again, in another look)
     if (!layers && m) {
       let L = null;
-      try { L = await Game.layers(m, (s) => { if (terrainMap === m) setStatus(s); }); }
+      try { L = await Game.layers(m, groundStep(m)); }
       catch (e) { console.error(e); if (terrainMap === m) setStatus('COULD NOT BUILD THE PICTURE: ' + e.message); }
       if (terrainMap !== m) return;
       layers = L;
       if (!L && relief && state.ground === 'picture') { setGround('contour', true); return; }   // (none to be had: only what's built in)
     }
-    if (state.rec) await paintGround();
+    if (state.rec) { if (L0) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(); }
   }
 
   // Recolours the map's pictures in the current look; a moment's work, so it waits a frame
@@ -1610,14 +1620,16 @@
   // Each thing opened takes a turn; one still being read when the next is opened stops
   // there, so a long recording can't take the place of what you opened after it
   let turn = 0;
-  const reading = (label, me) => (f) => { if (me !== turn) throw new Error('something else was opened'); setStatus('READING ' + label.toUpperCase() + '… ' + Math.round(f * 100) + '%'); };
+  const reading = (label, me) => (f) => { if (me !== turn) throw new Error('something else was opened'); setStatus('READING ' + label.toUpperCase() + '… ' + Math.round(f * 100) + '%'); Loading.step('rec', 'READING THE RECORDING', tidyName(label), f); };
+  const tidyName = (s) => s.replace(/^Tacview-(\d{4})(\d\d)(\d\d)-\d+-(NuclearOption-)?/i, '$1-$2-$3 · ').replace(/(\.tmp)?(\.zip|\.txt)?\.acmi/i, '').toUpperCase();
   async function openBytes(bytes, label) {
     const me = ++turn;
-    setStatus('READING ' + label.toUpperCase() + '…');
+    setStatus('READING ' + label.toUpperCase() + '…'); Loading.step('rec', 'READING THE RECORDING', tidyName(label));
     let rec;
     try { rec = await ACMI.load(bytes, reading(label, me)); }
     catch (e) {
       if (me !== turn) return;
+      Loading.done('rec');
       setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message);
       if (state.rec) setTimeout(() => { if (me === turn) setStatus(); }, 8000);   // (what was open still is)
       return;
@@ -1687,7 +1699,10 @@
     rec.isPlan = !!opts.plan;
     if (!opts.plan && Plan.active()) Plan.leave(true);
     const back = opts.back;
-    if (!opts.keep && !back) { setStatus('WORKING OUT WHO SHOT WHOM…'); await new Promise((r) => setTimeout(r, 0)); if (me !== turn) return; }
+    if (!opts.keep && !back) {
+      const what = opts.plan ? 'SETTING OUT THE PLAN' : 'WORKING OUT WHO SHOT WHOM';
+      setStatus(what + '…'); Loading.step('rec', what, rec.title.toUpperCase()); await Loading.painted(rec.objects.length > 8000); if (me !== turn) return;
+    }
     if (!back) { indexTime(rec); workOut(rec); }
     state.group = []; groupKeys = new Set();   // (a group belongs to its recording)
     rec.key = String(label || rec.title);   // which recording an AI squadron mate belongs to
@@ -1715,7 +1730,7 @@
     if (!opts.keep) customBriefing(rec);
     if (back) map.jumpTo(back.cam); else if (!opts.keep) frame(false);
     $('picker').hidden = true;
-    if (!opts.keep) setStatus();
+    if (!opts.keep) { setStatus(); Loading.done('rec'); }
     markView(); lastCard = -1;
     document.title = (opts.plan ? 'MISSION PLANNING // ' : 'AFTER ACTION // ') + rec.title.toUpperCase();
     if (!opts.plan) { store.set('lastPlan', null); Plan.recOpened(rec); Tour.maybe(); }
@@ -1768,18 +1783,19 @@
 
   async function openFromServer(f) {
     const me = ++turn;
+    Loading.step('rec', 'READING THE RECORDING', tidyName(f.name));
     let r = null;
     try {
-      if (window.HOSTED) { const file = await Replays.file(f); if (!file) { wanted = f.id; if (me === turn) pickReplays(); return; } f.file = file; r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
+      if (window.HOSTED) { const file = await Replays.file(f); if (!file) { wanted = f.id; if (me === turn) { Loading.done('rec'); pickReplays(); } return; } f.file = file; r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
       else r = await fetch('/api/recording?id=' + encodeURIComponent(f.id));
     } catch (e) { /* the server's gone, or the file */ }
     if (me !== turn) { if (r && r.body) r.body.cancel(); return; }
-    if (!r || !r.ok) { setStatus('COULD NOT OPEN ' + f.name); return; }
+    if (!r || !r.ok) { Loading.done('rec'); setStatus('COULD NOT OPEN ' + f.name); return; }
     const label = f.unfinished ? f.name + ' (unfinished)' : f.name;
     setStatus('READING ' + label.toUpperCase() + '…');
     let rec;
     try { rec = await ACMI.loadStream(r, reading(label, me), !!f.live); }
-    catch (e) { if (me === turn) setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
+    catch (e) { if (me === turn) { Loading.done('rec'); setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); } return; }
     if (me !== turn) return;
     store.set('last', f.id); rec.listed = lastOpened = f.id;
     history.replaceState(null, '', window.HOSTED ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
@@ -3850,8 +3866,9 @@
   async function boot() {
     styleScreen();
     if (window.EMBED) { loading = false; await Embed.start({ map, unitAt, tapSquad, squads: () => squadrons().length, shownName, ground: () => state.ground, setGround }); return; }
-    setStatus('LOOKING FOR YOUR GAME…');
-    try { await Game.init((m) => setStatus(m)); } catch (e) { console.error(e); }
+    setStatus('LOOKING FOR YOUR GAME…'); Loading.step('game', 'LOOKING FOR YOUR GAME');
+    try { await Game.init((m) => { setStatus(m); const [what, ...of] = m.split(' · '); Loading.step('game', what, of.join(' · ')); }); } catch (e) { console.error(e); }
+    Loading.done('game');
     loading = false;
     gameNote();
     setStatus();

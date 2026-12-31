@@ -1,7 +1,7 @@
 /* PALA: PALA's own, bought from Kramenka. Glossy facets, and the maker's name on everything. */
 'use strict';
 Looks.add('pala', {
-  name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', pitch: 42, bearing: 0,
+  name: 'PALA', era: 'KRAMENKA TACTICAL SUITE // EXPORT', wait: 'KRAMENKA TACTICAL SUITE // STAND BY', pitch: 42, bearing: 0,
   hit: 'angles', mark: 'wedges', sky: 'facets',
   blast: { how: 'cloud', hot: '#ff8a1e', core: '#fff0d0', edge: '#ffbe78' },
   group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',

@@ -1,7 +1,7 @@
 /* SLAB: a glowing relief, after Ace Combat 8. Open shapes round hot cores. */
 'use strict';
 Looks.add('slab', {
-  name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', pitch: 48, bearing: -8,
+  name: 'SLAB', era: 'TILTED RELIEF THEATRE // EMBER', wait: 'CASTING THE RELIEF', pitch: 48, bearing: -8,
   hit: 'callout', mark: 'callouts', sky: 'strata',
   blast: { how: 'dome', hot: '#ff8a3c', core: '#fff1d8', edge: '#ffc48a' },
   selected: '#7dffb4',   // the unit you've picked: its icon, trail and label

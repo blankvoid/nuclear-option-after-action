@@ -383,6 +383,25 @@ body.ended.tilted::before { opacity: 0; }
 #railtip b { font: 600 12px var(--head); letter-spacing: .08em; color: var(--ui-hi); text-transform: uppercase; }
 #railtip.ask { border-color: var(--red); } #railtip.ask b { color: var(--red); }
 #status.said { color: var(--ui-hi); }
+/* The box that says something's loading (js/loading.js). What moves is only transforms, so it goes on while the page is held up */
+#loading { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 12; box-sizing: border-box; width: min(400px, 88vw); padding: 14px 18px 12px; pointer-events: none; opacity: 1; transition: opacity .2s; }
+#loading.off { opacity: 0; }
+#loading[hidden], body.presenting #loading, body.bare #loading, body.embed #loading { display: none; }
+body.loading #status.said, body.loading #noground.busy { visibility: hidden; }   /* (it says the same) */
+#ld-kick { color: var(--dim); font: 11px var(--font); letter-spacing: .14em; }
+#ld-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 5px 0 9px; color: var(--ui-hi); }
+#ld-what { font: 600 16px var(--head); letter-spacing: .06em; } #ld-share { font: 13px var(--font); font-variant-numeric: tabular-nums; }
+#ld-bar { position: relative; height: 5px; overflow: hidden; background: var(--line); }
+#ld-bar i { position: absolute; inset: 0; background: var(--ui-hi); transform-origin: 0 50%; }
+#ld-fill { transform: scaleX(0); transition: transform .2s linear; }
+#ld-run { width: 30%; will-change: transform; animation: ldpace 1.2s ease-in-out infinite alternate; }
+#loading.known #ld-run { background: linear-gradient(90deg, transparent, var(--bg), transparent); opacity: .55; animation: ldrun 1.6s linear infinite; }
+@keyframes ldpace { from { transform: translateX(0); } to { transform: translateX(233.4%); } }
+@keyframes ldrun { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+#ld-about { min-height: 15px; margin-top: 8px; color: var(--dim); font: 11px/1.35 var(--font); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-look="retro"] #ld-bar { height: 10px; -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); }
+body[data-look="casefile"] #ld-bar { height: 9px; -webkit-mask: repeating-linear-gradient(115deg, #000 0 2px, transparent 2px 5px); mask: repeating-linear-gradient(115deg, #000 0 2px, transparent 2px 5px); }
+@media (prefers-reduced-motion: reduce) { #ld-run, #loading.known #ld-run { animation: none; } #loading:not(.known) #ld-run { width: 100%; opacity: .5; } #loading.known #ld-run { display: none; } #ld-fill, #loading { transition: none; } }
 #toolhint { position: absolute; left: 50%; bottom: calc(76px + var(--low)); transform: translateX(-50%); z-index: 8; padding: 5px 12px; color: var(--ui-hi); background: var(--panel); border: 1px solid var(--line); font: 12px var(--font); letter-spacing: .06em; white-space: normal; width: max-content; max-width: min(calc(100vw - 24px), 760px); box-sizing: border-box; text-align: center; pointer-events: none; }
 #toolhint[hidden] { display: none; }
 /* (it waits a moment, so the tour's first; .busy, over the picker too, is how the reading's going) */

@@ -1,7 +1,7 @@
 /* TACTICAL: a tilted holo table, after Ace Combat 7. Light: slices, beams and hexagons. */
 'use strict';
 Looks.add('tactical', {
-  name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', pitch: 55, bearing: 0,
+  name: 'TACTICAL', era: 'TILTED HOLO TABLE // CRIMSON', wait: 'RAISING THE HOLO TABLE', pitch: 55, bearing: 0,
   hit: 'cell', mark: 'hexes', sky: 'lattice',
   blast: { how: 'hex', hot: '#ff9a4d', core: '#fff6dc', edge: '#5fe0ff' },
   selected: '#ffe14d',   // the unit you've picked: its icon, trail and label

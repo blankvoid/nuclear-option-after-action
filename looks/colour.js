@@ -1,7 +1,7 @@
 /* COLOUR: daylight over the ground's own colours, like a well-made modern map or presentation. */
 'use strict';
 Looks.add('colour', {
-  name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', pitch: 50, bearing: 0, day: true,
+  name: 'COLOUR', era: 'DAYLIGHT FLYOVER // MODERN', wait: 'PREPARING THE FLYOVER', pitch: 50, bearing: 0, day: true,
   hit: 'pin', mark: 'pills', sky: 'soft',
   blast: { how: 'discs', hot: '#ff7a1a', core: '#e3203a', edge: '#ffc21a', word: '#c23a00' },
   // The one in daylight: the ground in its own colours under a pale sky, light glass

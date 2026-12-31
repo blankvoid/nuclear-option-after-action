@@ -1,7 +1,7 @@
 /* CASEFILE: a photocopied case file from the 1980s. Pen, pencil and a rubber stamp. */
 'use strict';
 Looks.add('casefile', {
-  name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', pitch: 0, bearing: -2, ink: true, flat: true,
+  name: 'CASEFILE', era: 'PHOTOSTAT CASE FILE // 1980s', wait: 'PULLING THE FILE', pitch: 0, bearing: -2, ink: true, flat: true,
   hit: 'pen', mark: 'pencilled', sky: 'pencil',
   blast: { how: 'pencil', hot: '#c4261c', core: '#7a120c', edge: '#be1e18' },
   selected: '#b0108a',   // the unit you've picked: its icon, trail and label
