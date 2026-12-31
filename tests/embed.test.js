@@ -72,7 +72,7 @@ test('every small map opens, with its ground and bases and nothing else of the g
 });
 
 test("what stands in the sea off Inverno, and Ignus's small islets, come with the ground as outlines; a map without any, or no list, is still a map", async () => {
-  const { Game } = page(['js/game.js']); await Game.init();
+  const { Game } = page(['js/game.js']), { maps } = JSON.parse(fs.readFileSync(path.join(ROOT, 'maps/index.json'), 'utf8')); await Game.init();
   const at = async (G, k) => G.relief(G.mapFor('NuclearOption.' + k)), R = await at(Game, 'terrain_inland1');
   assert.strictEqual(R.works.length, 1); assert.strictEqual((await at(Game, 'terrain1')).works.length, 0);
   const atoll = (await at(Game, 'terrain_naval')).works.find((w) => { const xs = w.filter((v, i) => i % 2 === 1); return Math.min(...xs) < -59700 && Math.max(...xs) > -59700; });
@@ -83,9 +83,15 @@ test("what stands in the sea off Inverno, and Ignus's small islets, come with th
     assert.ok(inside(x, z), x + ' ' + z);   // (all seven platforms)
     assert.ok(R.heights[Math.floor((0.5 - z / 163840) * R.h) * R.w + Math.floor((x / 163840 + 0.5) * R.w)] <= 0);   // (the heights haven't got them: if they do one day, they'd be drawn twice)
   }
+  assert.strictEqual(R.built.domes.length, 6);   // (the seventh, the most western, is still being built)
+  for (const [x, z, r, foot, top] of R.built.domes) { assert.ok(inside(x, z)); assert.ok(r > 400 && r < 600 && foot >= 0 && top > foot + 200); }
+  for (const k of maps) for (const l of (await at(Game, k)).built.lines) {   // bridges' skylines, and their towers from the sea up
+    assert.ok(l.length >= 6 && l.length % 3 === 0 && l.every(Number.isFinite), k);
+    if (l.length === 6) assert.ok(l[1] === 0 && l[4] > 100 && l[0] === l[3] && l[2] === l[5], k);
+  }
   assert.ok(!inside(-20800, 64200) && !inside(-26000, 63700));
   const w = page(['js/game.js']), was = w.fetch; w.fetch = async (u) => (/works/.test(u) ? { ok: false, status: 404 } : was(u)); await w.Game.init();
-  const S = await at(w.Game, 'terrain_inland1'); assert.strictEqual(S.works.length, 0); assert.strictEqual(S.w, R.w);
+  const S = await at(w.Game, 'terrain_inland1'); assert.strictEqual(S.works.length + S.built.domes.length + S.built.lines.length, 0); assert.strictEqual(S.w, R.w);
 });
 
 test('with no game files, every map is built in: ground, bases and names, but no pictures', async () => {
