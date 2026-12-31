@@ -5,7 +5,7 @@ Looks.add('pala', {
   hit: 'angles', mark: 'wedges', sky: 'facets',
   blast: { how: 'cloud', hot: '#ff8a1e', core: '#fff0d0', edge: '#ffbe78' },
   group: 'NUCLEAR OPTION', faction: 'orange', badge: 'kramenka', kicker: 'KRAMENKA TACTICAL SUITE 4 // EXPORT LICENCE: PALA',
-  ground: 'wire',
+  ground: 'contour',
   // PALA buys its own off the shelf: Kramenka's mission planner as sold abroad. Desert
   // sand in a glossy 3D view, white type, the maker's orange round the map and its
   // name on the screen

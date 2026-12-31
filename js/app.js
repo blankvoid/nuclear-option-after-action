@@ -259,7 +259,7 @@
       layers = L;
       if (!L && relief && state.ground === 'picture') { setGround('contour', true); return; }   // (none to be had: only what's built in)
     }
-    if (state.rec) { if (L0) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(L0 && ((f) => Loading.step('ground', 'DRAWING THE MAP', m.name, f))); }
+    if (state.rec) { if (L0 && m) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(L0 && ((f) => Loading.step('ground', 'DRAWING THE MAP', m.name, f))); }
   }
 
   // Recolours the map's pictures in the current look, the page going on meanwhile. Over when the ground's
@@ -2145,7 +2145,7 @@
     if (want && Looks.LOOKS[want]) {
       if (want !== state.look) changeLook(want, true);
       autoLook = true;
-      const g = Looks.get(want).ground;   // the ground the look is meant for, if it has one
+      const g = !window.EMBED && Looks.get(want).ground;   // the ground the look is meant for, if it has one (a page's own is the one it was copied in: embed.js)
       if (g && GROUNDS.includes(g)) { if (g !== state.ground) setGround(g, true); autoGround = true; }
       else restoreGround();
     } else {

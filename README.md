@@ -52,7 +52,7 @@ Place units, draw the arrows and zones, add a step, move things. Then **PRESENT*
 - **Objectives beside the notes.** When presenting, the box with a step's notes lists the objectives the step highlights, or else those attached to its phase. Both stay open if there's room. If not, the box opens with the notes and goes over to the objectives once there's been time to read them. Click a heading to open or fold either. It's in embeds, videos and pictures too, and **NOTES** puts it away.
 - **Look round at the end.** After the end card, a click opens a free look, in embeds too: every unit your side can see, wherever it was last, with lists of the squadrons and objectives. Click one to pick it out; an objective brings up the drawings of the steps that highlight it. To bring up a phase's too, pick the objective in the briefing (**B**) at one of its steps and press **ATTACH TO PHASE**. Nothing can be changed there.
 - **Send it as a link.** **EXPORT** → **COPY A LINK** puts the whole plan inside a web address: whoever opens it goes straight to your plan. Best for small briefings; for a big one, send the file.
-- **Put it on your squadron's site.** **COPY EMBED CODE** gives you a snippet to paste into a web page: visitors step through the briefing and look round the map, with no game needed.
+- **Put it on your squadron's site.** **COPY EMBED CODE** gives you a snippet to paste into a web page: once started, the briefing plays by itself, and a click skips ahead. At the end the buttons come up, to step through it again and look round the map. No game needed.
 - **Record it** from **SHARE**: let it play by itself, or step through at your own pace.
 
 **[The planning guide](docs/PLANNING.md)** has the rest.
