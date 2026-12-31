@@ -100,7 +100,7 @@
     p.steps.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + ' / ' + p.steps.length + (s.title || s.phase ? ' · ' + (s.title || s.phase).toUpperCase() : ''); $('em-step').appendChild(o); });
     $('em-open').href = full;
     const go = (i, smooth) => { stop(); Plan.toStep(i, smooth); moved(); };
-    $('em-prev').onclick = () => go(Plan.at() - (Plan.ended() ? 0 : 1), false);   // (from the end, back to the last)
+    $('em-prev').onclick = () => go(Plan.at() - (Plan.ended() || Plan.roaming() ? 0 : 1), false);   // (from the end, back to the last)
     $('em-next').onclick = () => { stop(); Plan.onward(); moved(); };
     $('em-step').onchange = (e) => { go(+e.target.value, false); e.target.blur(); };
     $('em-view').onclick = () => { stop(); hush(); Plan.lookBack(); };
@@ -133,8 +133,8 @@
   // the step on screen changed, by a button, a key or itself
   function moved() {
     const s = $('em-step'); if (!s || !app) return;
-    hush(); if (Plan.at() || Plan.ended()) hint(false);
-    const i = Plan.at(); s.value = i; $('em-prev').disabled = i <= 0; $('em-next').disabled = Plan.ended();
+    hush(); if (Plan.at() || Plan.ended() || Plan.roaming()) hint(false);
+    const i = Plan.at(); s.value = i; $('em-prev').disabled = i <= 0; $('em-next').disabled = Plan.roaming(); $('em-next').textContent = Plan.ended() || Plan.roaming() ? 'FREE LOOK' : 'NEXT ▶';
   }
   // What a unit is, with the pointer on it (or a finger's tap)
   const hush = () => { if (tip) tip.hidden = true; };   // (the step's changing: it's no longer there)
@@ -154,7 +154,7 @@
   // A click on the map that wasn't a drag (plan.js): a unit's squadron, or on to the next step.
   // One that's in no squadron says what it is, and that's all
   function tap(e, unit) {
-    if (Plan.ended()) return;
+    if (Plan.ended()) { stop(); Plan.onward(); moved(); return; }   // (a free look; there, clicks are plan.js's)
     if (unit && !Opening.titled()) { app.tapSquad(unit); name(e, unit); hint(false); return; }
     stop(); Plan.onward(); moved();
   }
