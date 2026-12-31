@@ -124,6 +124,14 @@
     const u = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(m.heights), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
     return finer(new Int8Array(u.buffer), m);
   }
+  // What stands in the sea but isn't in the heights, being models of their own (Inverno's round
+  // platforms and their bridge): outlines, [height, x, z, x, z, ...] each, for the small maps and
+  // the game's own ground alike. None, if they can't be had: the map's still good without
+  let works = null;
+  async function worksOf(key) {
+    works = works || smallFile('works');
+    try { return (await works)[String(key).toLowerCase()] || []; } catch (e) { works = null; return []; }
+  }
   async function simple(key) {
     const ix = await smallIndex(String(key).toLowerCase());
     if (!ix) return false;
@@ -704,7 +712,7 @@
       const R = await buildRelief(m, progress);
       await dbPut(key, R);
       return R;
-    })();
+    })().then(async (R) => { if (R) R.works = await worksOf(m.key); return R; });   // (after it's kept: they're not the game's to read again)
     shaped.set(key, job);
     job.then((R) => { if (!R) shaped.delete(key); }, () => shaped.delete(key));   // (none yet, with no game files to read: asked again once there are)
     return job;
