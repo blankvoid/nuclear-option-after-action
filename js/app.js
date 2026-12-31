@@ -2348,14 +2348,24 @@
       const s = getComputedStyle(nb), line = parseFloat(s.borderTopWidth) || 0;
       g.save(); g.shadowBlur = 0; g.globalAlpha = 0.85; g.fillStyle = look.ui.bg; g.fillRect(nr.left, nr.top, nr.width, nr.height); g.globalAlpha = 1;
       if (line) { g.strokeStyle = s.borderTopColor; g.lineWidth = line; g.strokeRect(nr.left + line / 2, nr.top + line / 2, nr.width - line, nr.height - line); }
-      g.fillStyle = s.getPropertyValue('--sel').trim() || look.ui.hi; g.fillRect(nr.left, nr.top, 3, nr.height); g.restore();
+      g.fillStyle = s.getPropertyValue('--sel').trim() || look.ui.hi; g.fillRect(nr.left, nr.top, 3, nr.height);
+      for (const el of nb.querySelectorAll('i')) {   // (its objectives' numbers, on the shape this look has for them)
+        const r = el.getBoundingClientRect(), c = getComputedStyle(el), at = [...c.clipPath.matchAll(/(-?[\d.]+)(%|px)\s+(-?[\d.]+)(%|px)/g)], b = parseFloat(c.borderTopWidth) || 0; if (r.bottom > nr.bottom) continue;
+        const of = (v, u, size) => (u === '%' ? v / 100 * size : +v);
+        g.beginPath();
+        if (at.length > 2) at.forEach((m, i) => g[i ? 'lineTo' : 'moveTo'](r.left + of(m[1], m[2], r.width), r.top + of(m[3], m[4], r.height)));
+        else if (c.borderTopLeftRadius.endsWith('%')) g.ellipse(r.left + r.width / 2, r.top + r.height / 2, (r.width - b) / 2, (r.height - b) / 2, 0, 0, Math.PI * 2);
+        else g.rect(r.left + b / 2, r.top + b / 2, r.width - b, r.height - b);
+        g.closePath(); g.fillStyle = c.backgroundColor; g.fill(); if (b) { g.strokeStyle = c.borderTopColor; g.lineWidth = b; g.stroke(); }
+      }
+      g.restore();
     }
-    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes p, #bookcap')) {
+    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes :is(p, h3, i, b, span, small), #bookcap')) {
       const n = el.firstChild;
       if (!n || n.nodeType !== 3 || !el.getClientRects().length) continue;
       const s = getComputedStyle(el);
       if (s.visibility === 'hidden') continue;
-      g.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; g.fillStyle = s.color;
+      g.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; g.fillStyle = s.color; g.shadowBlur = el.tagName === 'I' ? 0 : 8;
       if ('letterSpacing' in g) g.letterSpacing = s.letterSpacing === 'normal' ? '0px' : s.letterSpacing;
       for (const m of n.data.matchAll(/\S+/g)) {
         range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);

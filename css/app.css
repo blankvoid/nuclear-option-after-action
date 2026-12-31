@@ -418,7 +418,7 @@ body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: 
 #brief h3 { margin: 12px 0 4px; font: 700 12px var(--head); color: var(--dim); letter-spacing: .12em; }
 #brief .cond { color: var(--dim); letter-spacing: .05em; }
 #brief .desc { white-space: pre-wrap; margin: 8px 0 0; }
-#brief ol.obj { list-style: none; margin: 0; padding: 0; }
+:is(#brief, #plnotes) ol.obj { list-style: none; margin: 0; padding: 0; }
 #brief ol.obj li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; padding: 3px 4px; cursor: pointer; }
 #brief ol.obj li:hover { background: var(--wash-hi); }
 #brief ol.obj li.off { opacity: .5; }
@@ -428,12 +428,12 @@ body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: 
 #brief li[data-tied]::after { content: attr(data-tied); flex-basis: 100%; grid-column: 2 / -1; font-size: 10px; letter-spacing: .08em; color: var(--dim); }
 #brief.folded .keep { display: none; } #brief .keep small { color: var(--dim); }
 #brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
-#brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); clip-path: var(--chip, none); }
-body.chipline #brief ol.obj i { clip-path: none; background: none !important; color: var(--ui-hi); border: 1px solid; line-height: 16px; box-sizing: border-box; }
-body.chipround #brief ol.obj i { border-radius: 50%; }
-#brief ol.obj b { font-weight: 600; color: var(--ui-hi); }
-#brief ol.obj .st { color: var(--ui-hi); text-align: right; }
-#brief ol.obj small { grid-column: 2 / 4; color: var(--dim); }
+:is(#brief, #plnotes) ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); clip-path: var(--chip, none); }
+body.chipline :is(#brief, #plnotes) ol.obj i { clip-path: none; background: none !important; color: var(--ui-hi); border: 1px solid; line-height: 16px; box-sizing: border-box; }
+body.chipround :is(#brief, #plnotes) ol.obj i { border-radius: 50%; }
+:is(#brief, #plnotes) ol.obj b { font-weight: 600; color: var(--ui-hi); }
+:is(#brief, #plnotes) ol.obj .st { color: var(--ui-hi); text-align: right; }
+:is(#brief, #plnotes) ol.obj small { grid-column: 2 / 4; color: var(--dim); }
 #brief .show { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: var(--dim); }
 #brief .show input { accent-color: var(--ui-hi); vertical-align: -2px; }
 #brief details { margin-top: 10px; color: var(--dim); }
@@ -560,6 +560,8 @@ body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none
 /* a step's notes, presenting: down the left, under the title */
 #plnotes { position: absolute; left: 22px; top: calc(96px * var(--big, 1)); z-index: 6; width: calc(300px * var(--big, 1)); max-width: 40vw; max-height: 56vh; overflow: auto; padding: 10px 14px; box-sizing: border-box; box-shadow: inset 3px 0 0 var(--sel); }
 #plnotes p { margin: 0; font: calc(14px * var(--big, 1))/1.5 var(--font); color: var(--ui-hi); white-space: pre-wrap; overflow-wrap: anywhere; }
+#plnotes h3 { margin: 0 0 4px; font: 700 calc(12px * var(--big, 1)) var(--head); color: var(--dim); letter-spacing: .12em; } #plnotes p + h3 { margin-top: 12px; }
+#plnotes li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; padding: 2px 0; font: calc(12px * var(--big, 1))/1.5 var(--font); }
 body:not(.presenting) #plnotes, body.opening #plnotes, body.titled #plnotes, #plnotes[hidden] { display: none; }
 /* and the buttons to present by, up while the mouse moves */
 #plnav { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; display: flex; gap: 4px; padding: 4px; opacity: 0; pointer-events: none; transition: opacity .3s; }

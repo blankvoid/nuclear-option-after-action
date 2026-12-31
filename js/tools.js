@@ -401,6 +401,12 @@
   const free = () => !!(window.Plan && Plan.roaming && Plan.roaming());
   const secret = (ob) => (ob.hidden || enemyOf(ob)) && !(show.hidden && !free());
   const showing = () => !free() && (!!window.EMBED || !!(window.Plan && Plan.presenting && Plan.presenting()));
+  // some objectives by their ids, as the notes beside a briefing's map list them
+  function rowsFor(ids) {
+    const want = new Set(ids);
+    return objectives.filter((o) => !secret(o) && o.ids.some((id) => want.has(id))).sort((a, b) => numberOf(a) - numberOf(b)).map((o) => ({ n: numberOf(o), col: factionColour(o.faction), name: say(o),
+      count: o.way ? o.way.pts.length + ' WAYPOINTS' : o.from ? o.from.to.length + (o.from.to.length === 1 ? ' BEARING' : ' BEARINGS') : '', ends: ends(o).slice(3) }));
+  }
   // which of some stand out: those picked, else the step's own
   function standOut(list, kept, picked, shown) {
     const ids = picked.size && !shown ? picked : new Set(kept);
@@ -2048,6 +2054,6 @@
     ctx.restore();
   }
 
-  window.Tools = { allPlaces: () => placesOf(objectives.flatMap((o) => o.ids), null, app.state.t), listsAny: () => !!mission && objectives.concat(goals).some((o) => !secret(o)), pen, forHighlights, placesOf, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { listed: rowsFor, allPlaces: () => placesOf(objectives.flatMap((o) => o.ids), null, app.state.t), listsAny: () => !!mission && objectives.concat(goals).some((o) => !secret(o)), pen, forHighlights, placesOf, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();
