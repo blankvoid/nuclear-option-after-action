@@ -567,15 +567,17 @@
     }
     let dur = smooth && Math.abs(to - from) > 0.01 ? glideFor(from, to) : 0, look = 0, homeward = 1200, rush = null;   // rush: the camera's part of a hurry
     if (presenting) {
-      const v = app.state.follow ? null : viewFor(i, on), all = dur && on && !v && !plan.still ? newAt(i) : [];
-      const home = back || (all.length ? viewNow() : null), wide = all.length ? wideFor(all, home, to) : null;
+      const v = app.state.follow ? null : viewFor(i, on), lit = plan.still || (v && plan.steps[i].view) ? [] : litAt(i);
+      const all = (dur && on && !v && !plan.still ? newAt(i) : []).concat(lit);
+      const home = all.length ? (v ? sized(v) : back || viewNow()) : back, wide = all.length ? wideFor(all, home, to) : null;
+      held = !!wide && lit.length > 0 && !!wideFor(lit, home, to);
       if (wide) {   // out to what's new as the units move, and back once it's been seen
         const far = 500 * Math.max(0, Math.min(1, home.z - wide.z - 1));   // (a big move's given longer)
-        dur = Math.max(2800 + far * 1.5, atView(wide, () => glideFor(from, to)));
-        camTo(wide, Math.min(1600 + far, dur * 0.5), true); rush = () => camTo(wide, HURRY, true);
+        if (dur) dur = Math.max(2800 + far * 1.5, atView(wide, () => glideFor(from, to)));
+        camTo(wide, dur ? Math.min(1600 + far, dur * 0.5) : Opening.on() ? 1 : 700, true); rush = () => camTo(wide, HURRY, true);
         back = homeFrom(home, wide); app.state.touring = true;
         homeward += 500 * Math.max(0, Math.min(1, back.z - wide.z - 1));
-        look = 900 + 120 * Math.min(5, all.length);
+        look = held ? 0 : 900 + 120 * Math.min(5, all.length);   // (what's highlighted is what's being talked about: it's stayed with till the next step)
       } else if (v) { back = null; camTo(v, dur || (Opening.on() ? 1 : 700)); rush = () => camTo(v, HURRY); }   // (an opening starts from there)
       else if (back) { goBack(Math.min(1600, dur || 700)); rush = () => goBack(HURRY); }   // (stepped on before it was back)
       else if (dur && app.state.follow && near && near.z - viewNow().z > 0.1 && followedAt(to)) {   // (nothing new: all the way back in, going along with them)
@@ -584,7 +586,7 @@
         camTo(there, dur, true); rush = () => camTo(there, HURRY, true);
       } else stopCam();
     }
-    const arrive = () => { heading = -1; document.body.classList.remove('titled'); if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; if (held && back) app.state.touring = true; document.body.classList.remove('titled'); if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     // Nuclear strikes at the step: on to just before the first goes off, then slower, for it to be seen
     const booms = on ? (app.state.rec.blasts || []).filter((b) => b.at === to) : [], first = Math.min(...booms.map((b) => b.t)) - 0.2, stop = booms.length && first > from ? first : to, slow = stop < to ? (presenting ? 2600 : 1500) : 0;
@@ -697,7 +699,8 @@
   // the camera stays with it.
   // But where a step without one (or any, following) brings units or drawings that would be
   // off the screen, the camera goes out to take them in, then back to where it was
-  // (AUTO CAMERA, plan.still when it's off)
+  // (AUTO CAMERA, plan.still when it's off). Out to objectives the step highlights, however
+  // it's come to, it stays till the next step
   // Planning, the camera stays where you're working: SEE VIEW is how a step's own is looked at
   function seeView() {
     const v = plan.steps[cur()].view;
@@ -710,7 +713,8 @@
     app.say('STEP ' + (cur() + 1) + ' OPENS ON THIS VIEW WHEN PRESENTED');
   }
   let camJob = 0;
-  let back = null, tourTimer = 0;   // back: the view to go back to, while looking round at what's new
+  let back = null, held = false, tourTimer = 0;   // back: the view to go back to, while looking round at what's new; held: it's staying out till the next step
+  const lookingRound = () => !!back && !held;
   function stopCam() { cancelAnimationFrame(camJob); clearTimeout(tourTimer); app.state.gliding = app.state.touring = false; }
   function endTour() { if (back) { stopCam(); back = null; } }
   // the camera as it is; e: the height it's about, where it's free of the ground's
@@ -738,6 +742,13 @@
       return r ? [[tk.lon - r, tk.lat], [tk.lon + r, tk.lat], [tk.lon, tk.lat - r], [tk.lon, tk.lat + r]] : [[tk.lon, tk.lat]];
     })
       .concat(Tools.lines().filter((L) => L.from === id && !hides(L) && L.pts && L.pts.length).map((L) => L.pts));
+  }
+  // ...and where the objectives it highlights are, those it goes on highlighting too
+  const litAt = (i) => { const st = plan.steps[i]; return st.lit && st.lit.length ? Tools.placesOf(st.lit, st.aims, i * STEP) : []; };
+  // a kept view as it comes out on this screen (see camTo)
+  function sized(v) {
+    const box = app.map.getContainer(), free = viewNow().e !== undefined;
+    return { c: v.c, z: v.z + (v.w && v.h ? Math.log2(Math.min(box.clientWidth / v.w, box.clientHeight / v.h)) : 0), p: v.p, b: v.b, e: free ? (v.e !== undefined ? v.e : app.groundZ(v.c[0], v.c[1])) : undefined, follow: false };
   }
   // Following, the camera doesn't come all the way back from a long way out, only to where
   // there's SWING times the zoom between the two: it would swing in and out at every step.
@@ -780,6 +791,7 @@
   function goBack(ms) {
     const v = back;
     if (!v) return;
+    held = false;
     if (app.state.follow && !v.follow) { endTour(); return; }   // (one picked meanwhile: the camera goes to it by itself)
     const c = v.follow && app.state.follow && followedAt(heading >= 0 ? heading * STEP : app.state.t);
     camTo(c ? Object.assign({}, v, { c }) : v, ms, true, () => { back = null; });
@@ -1188,7 +1200,7 @@
       '<div class="row xtra"><button id="pl-dup" title="Make a copy of the plan, drawings and all, and open it (set FOR to the other side to brief them)">DUPLICATE</button>' +
       '<button id="pl-export" title="Save the plan to a file: all of it, or only what one side is to see">EXPORT</button>' +
       '<button id="pl-view" class="many" title="Keep the camera as it is now for this step: presenting, it moves there with the step (click again to set it afresh)">SET VIEW</button><button id="pl-seeview" title="Take the camera to this step\'s view, as it will be when presented" hidden>SEE VIEW</button><button id="pl-noview" title="Forget this step\'s view" hidden>×</button>' +
-      '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
+      '<button id="pl-still" class="many" title="Presenting, where a step brings units or drawings that are off the screen, the camera goes out to show them, then back. For highlighted objectives it stays out till the next step. A step with a view of its own keeps to that">AUTO CAMERA</button>' +
       '<button id="pl-before" title="A new step before this one: drag units to where they come from, or pass through, on the way here">STEP BEFORE</button>' +
       '<button id="pl-one" title="Put the whole mission on one step, everything there from the start" hidden>ONE STEP</button>' +
       '<button id="pl-mission"></button></div>' +
@@ -2078,8 +2090,8 @@
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
-      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + (notesOff ? '' : plan.steps[i].notes || '')).length, toured = !!back;
-      while (presenting && (back || performance.now() < until) && !cut()) await wait(50);
+      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + (notesOff ? '' : plan.steps[i].notes || '')).length, toured = lookingRound();
+      while (presenting && (lookingRound() || performance.now() < until) && !cut()) await wait(50);
       if (toured && presenting && !cut()) await wait(300);   // (a moment back where it was)
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
       goStep(i + 1, true);
@@ -2091,7 +2103,7 @@
   let lastEnv = null;   // (how units are drawn: for a paste)
   function draw(env) {
     handle = null; handles = []; knob = null; lastEnv = env;
-    if (plan && heading < 0 && !back && !app.state.gliding && !app.held() && performance.now() - clearAt > 400) { clearAt = performance.now(); clearOf($('plcaption')); }   // (the map moved by hand, or a strike dragged)
+    if (plan && heading < 0 && !lookingRound() && !app.state.gliding && !app.held() && performance.now() - clearAt > 400) { clearAt = performance.now(); clearOf($('plcaption')); }   // (the map moved by hand, or a strike dragged)
     if (!plan || presenting || audience) return;
     drawTags(env);
     if (Tools.active() && Tools.tool() !== 'select') return;
@@ -2972,7 +2984,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { noNotes, useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || !!back || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at
