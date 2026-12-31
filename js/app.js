@@ -1784,6 +1784,7 @@
   async function openFromServer(f) {
     const me = ++turn;
     Loading.step('rec', 'READING THE RECORDING', tidyName(f.name));
+    if (f.size > 2e7) { await Loading.painted(true); if (me !== turn) return; }   // (a big one holds the page still from the start)
     let r = null;
     try {
       if (window.HOSTED) { const file = await Replays.file(f); if (!file) { wanted = f.id; if (me === turn) { Loading.done('rec'); pickReplays(); } return; } f.file = file; r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
