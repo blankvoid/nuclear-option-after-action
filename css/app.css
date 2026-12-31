@@ -395,6 +395,7 @@ body:has(#planpanel:not([hidden]) #pl-guide:not([hidden])) #brief { max-height: 
 #brief ol.obj li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; padding: 3px 4px; cursor: pointer; }
 #brief ol.obj li:hover { background: var(--wash-hi); }
 #brief ol.obj li.off { opacity: .5; }
+#brief ol.obj li.on { background: var(--wash-hi); box-shadow: inset 3px 0 0 var(--sel); opacity: 1; }
 #brief ol.obj li.none { cursor: default; color: var(--dim); display: block; }
 #brief ol.obj i { width: 20px; height: 18px; font: 700 12px/18px var(--head); text-align: center; color: var(--bg); clip-path: var(--chip, none); }
 body.chipline #brief ol.obj i { clip-path: none; background: none !important; color: var(--ui-hi); border: 1px solid; line-height: 16px; box-sizing: border-box; }

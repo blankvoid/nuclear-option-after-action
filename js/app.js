@@ -3365,7 +3365,8 @@
     const best = unit || unitAt(e, true);
     if (!best && !e.shiftKey && Tools.pickAt(e, true)) return;   // an arrow, a line or a zone's edge
     if (best) { Tools.letGo(); select(best, true); }
-    else if (!state.follow) select(null);
+    else if (Tools.aimAt(e)) return;   // an objective's label or its route
+    else { Tools.unlight(); if (!state.follow) select(null); }
   });
   // Where the pointer is, as the game's map would say it ("Da75")
   map.on('mousemove', (e) => {
@@ -3379,7 +3380,7 @@
     const c = map.getCanvas();
     if (e.buttons) { if (c.style.cursor !== 'grabbing') c.style.cursor = Tools.active() && !Plan.cursor(null) ? '' : 'grabbing'; return; }
     const u = unitAt(e);
-    c.style.cursor = Plan.cursor(u) || Tools.cursor(e, u) || (unitAt(e, true) || Tools.over(e) ? 'pointer' : '');
+    c.style.cursor = Plan.cursor(u) || Tools.cursor(e, u) || (unitAt(e, true) || Tools.over(e) || Tools.aimAt(e, true) ? 'pointer' : '');
   });
   map.getCanvas().addEventListener('mouseleave', () => { const el = $('gridref'); if (el) el.textContent = ''; });
   map.on('dragstart', () => { if (state.follow) { state.follow = false; lastCard = -1; } });
@@ -3409,7 +3410,7 @@
     else if (k === 'Home') { frame(true); e.preventDefault(); }
     else if (k === 'f' || k === 'F') follows();
     else if (k === 'Tab' && state.rec) { nextSquad(e.shiftKey); e.preventDefault(); }
-    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('planpick').hidden) ($('pp-close') || { click() { $('planpick').hidden = true; } }).click(); else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else select(null); }
+    else if (k === 'Escape') { if (!$('picker').hidden) $('picker').hidden = true; else if (!$('planpick').hidden) ($('pp-close') || { click() { $('planpick').hidden = true; } }).click(); else if (!$('help').hidden) $('help').hidden = true; else if (!$('debrief').hidden) { $('debrief').hidden = true; markView(); } else if (menuOpen()) closeMenus(); else if (state.follow) { state.follow = false; lastCard = -1; } else if (state.selected || !Tools.unlight()) select(null); }
     else if ((k === 't' || k === 'T') && !look.flat) toggleTilt();
     else if (k === 'w' || k === 'W') toggleWeapons();
     else if (k === 'l' || k === 'L') toggleLabels();
