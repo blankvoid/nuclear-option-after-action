@@ -225,7 +225,7 @@
 
   async function loadTerrain(rec) {
     terrainMap = Game.mapFor(rec.meta.Theater);
-    layers = null; painted = null; relief = null; groundSig = ''; groundTried = false;
+    layers = null; painted = null; relief = null; groundSig = ''; groundTried = false; paintJob++;   // (one being drawn is of the last map)
     showGround();
     if (!terrainMap) { Loading.done('ground'); return; }
     const m = terrainMap;   // (another map opened while this one's read: its own heights come, and these are dropped)
@@ -259,17 +259,21 @@
       layers = L;
       if (!L && relief && state.ground === 'picture') { setGround('contour', true); return; }   // (none to be had: only what's built in)
     }
-    if (state.rec) { if (L0) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(); }
+    if (state.rec) { if (L0) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(L0 && ((f) => Loading.step('ground', 'DRAWING THE MAP', m.name, f))); }
   }
 
-  // Recolours the map's pictures in the current look; a moment's work, so it waits a frame
-  async function paintGround() {
-    const job = ++paintJob;
+  // Recolours the map's pictures in the current look, the page going on meanwhile. Over when the ground's
+  // as it should be: if it's to be drawn again before it's done (another look), once that is
+  let drawing = null;
+  function paintGround(share) { const mine = colourGround(share).then(() => (drawing === mine ? undefined : drawing)); return drawing = mine; }
+  async function colourGround(share) {
+    const job = ++paintJob, wanted = () => job === paintJob;
     if (!layers || state.ground !== 'picture') { painted = null; showGround(); return; }
     setStatus('DRAWING ' + terrainMap.name + ' · ' + look.name + '…');
     await new Promise((r) => setTimeout(r, 30));
-    if (job !== paintJob) return;
-    painted = Looks.paint(layers, look);
+    const c = wanted() && await Looks.paint(layers, look, wanted, share);
+    if (!wanted()) return;
+    painted = c;
     showGround();
   }
   function showGround() {
@@ -355,10 +359,11 @@
     if (look.flat) tiltTo(0); else if (state.tilt) tiltTo(look.pitch || 0);
     setTerrainHeight();
     groundSig = '';
-    paintGround();
+    return paintGround();
   }
   // Changing look in front of you: the old one is caught as a picture and fades away
   // over the new (the panels' colours fade with it, in the CSS)
+  let fades = 0;
   function changeLook(key, auto) {
     if (!state.rec) { setLook(key, auto); return; }
     map.once('render', () => {   // the map's own picture can only be read while it is drawn
@@ -371,10 +376,14 @@
         for (const c of [Lines.canvas, gcv]) g.drawImage(c, 0, 0, f.width, f.height);
         g.drawImage(cv, 0, 0, f.width, f.height);
         f.style.transition = 'none'; f.style.opacity = 1;
+      }
+      const ready = setLook(key, auto), me = ++fades;
+      // (once the ground's drawn in it, or it would come to the old one's; but not held long for a slow computer)
+      if (f) Promise.race([ready, new Promise((r) => setTimeout(r, 900))]).catch(() => {}).then(() => {
+        if (me !== fades) return;
         void f.offsetWidth;
         f.style.transition = 'opacity .8s ease-in-out'; f.style.opacity = 0;
-      }
-      setLook(key, auto);
+      });
       announceLook();
     });
     map.triggerRepaint();
