@@ -259,7 +259,7 @@
       layers = L;
       if (!L && relief && state.ground === 'picture') { setGround('contour', true); return; }   // (none to be had: only what's built in)
     }
-    if (state.rec) { if (L0) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(L0 && ((f) => Loading.step('ground', 'DRAWING THE MAP', m.name, f))); }
+    if (state.rec) { if (L0 && m) { Loading.step('ground', 'DRAWING THE MAP', m.name); await Loading.painted(true); if (terrainMap !== m) return; } await paintGround(L0 && ((f) => Loading.step('ground', 'DRAWING THE MAP', m.name, f))); }
   }
 
   // Recolours the map's pictures in the current look, the page going on meanwhile. Over when the ground's

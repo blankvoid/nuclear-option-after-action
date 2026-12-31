@@ -1,6 +1,7 @@
 /* One briefing, shown in somebody else's page (an <iframe>), under the name REMOTE ACCESS: the address has the plan in it,
- * as a plan link does, but after #show=. Whoever's reading steps through it and looks
- * round the map; there's nothing to change, and nothing's kept in their browser.
+ * as a plan link does, but after #show=. Once started it plays by itself, with only FULL
+ * SCREEN on it: a click goes on early. At the end the buttons come up, to step through it
+ * and look round the map; there's nothing to change, and nothing's kept in their browser.
  *
  * It's drawn on the small maps in maps/ (tools/make_maps.js), so nobody needs the game.
  * &look=<name> after the plan is the look it was sent in, &ground=wire the wireframe rather
@@ -32,7 +33,7 @@
     Store.set('ground', asked.get('ground') === 'wire' ? 'wire' : 'contour');
     addEventListener('hashchange', () => location.reload());
   }
-  let app = null, playing = 0, full = '', low = 0, tip = null, plan = null;
+  let app = null, playing = 0, full = '', low = 0, tip = null, plan = null, first = false, seen = true;   // (first: its first time through; seen: scrolled to, in the page it's in)
   // how long step i is held, playing: longer with more to read (its notes too, if they're up)
   const stay = (s, notes) => STILL + PER_LETTER * ((s.title || '') + (notes || '')).length;   // (notes: what else there is to read)
   const STILL = 2500, PER_LETTER = 45;   // ms a step is held while it plays: and longer to read a longer title
@@ -56,8 +57,9 @@
     bar(p);
     box.innerHTML = '<div class="panel"><small>REMOTE ACCESS' + (map ? ' · ' + esc(map) : '') + '</small><h2></h2><p>' + (n > 1 ? 'BRIEFING IN ' + n + ' STEPS' : 'BRIEFING') + '</p><button class="btn go">START BRIEFING</button></div>';
     box.querySelector('h2').textContent = p.title.toUpperCase();
-    box.querySelector('.go').onclick = () => { box.remove(); $('embar').hidden = false; Plan.present(); moved(); told(); };
+    box.querySelector('.go').onclick = () => { box.remove(); $('embar').hidden = false; first = n > 1; document.body.classList.toggle('first', first); Plan.present(); moved(); goOn(); told(); };
     hover();
+    new IntersectionObserver((l) => { seen = l[l.length - 1].intersectionRatio >= 0.25; }, { threshold: 0.25 }).observe(document.documentElement);
   }
 
   // The whole of it, as big as this window will take (a frame in a page is often a small one),
@@ -115,15 +117,19 @@
     for (const x of el.querySelectorAll('button')) x.addEventListener('click', () => x.blur());   // (so Space steps on, rather than pressing it again)
   }
   function stop() { playing = 0; if ($('em-play')) $('em-play').innerHTML = PLAY; }
-  async function play(p) {
+  // The first time through goes on playing, whatever's clicked or pressed on the way
+  function goOn() { if (first) play(plan, true); }
+  async function play(p, here) {   // (here: from this step, even the last)
     const me = playing = performance.now() || 1, wait = (ms) => new Promise((r) => setTimeout(r, ms)), on = () => playing === me;
     $('em-play').innerHTML = '❚❚<span> PAUSE</span>';
-    if (Plan.at() >= p.steps.length - 1) Plan.toStep(0, false);
+    // (time out of sight isn't time to read)
+    const hold = async (ms) => { for (let t = performance.now(); on() && ms > 0;) { await wait(100); const now = performance.now(); if (seen && !document.hidden) ms -= now - t; t = now; } };
+    if (!here && Plan.at() >= p.steps.length - 1) Plan.toStep(0, false);
     while (on()) {
-      while (on() && Plan.moving()) await wait(50);
+      while (on() && (Plan.moving() || Opening.titled())) await wait(50);
       const i = Plan.at();
       if (!on()) break;
-      await wait(stay(p.steps[i], Plan.toRead(i)));
+      await hold(stay(p.steps[i], Plan.toRead(i)));
       if (!on()) break;
       if (i >= p.steps.length - 1) { Plan.onward(); moved(); break; }
       Plan.toStep(i + 1, true); moved();
@@ -133,6 +139,7 @@
   // the step on screen changed, by a button, a key or itself
   function moved() {
     const s = $('em-step'); if (!s || !app) return;
+    if (first && (Plan.ended() || Plan.roaming())) { first = false; document.body.classList.remove('first'); }   // (been through it: the buttons, from now on)
     hush(); if (Plan.at() || Plan.ended() || Plan.roaming()) hint(false);
     const i = Plan.at(); s.value = i; $('em-prev').disabled = i <= 0; $('em-next').disabled = Plan.roaming(); $('em-next').textContent = Plan.ended() || Plan.roaming() ? 'FREE LOOK' : 'NEXT ▶';
   }
@@ -156,19 +163,19 @@
   function tap(e, unit) {
     if (Plan.ended()) { stop(); Plan.onward(); moved(); return; }   // (a free look; there, clicks are plan.js's)
     if (unit && !Opening.titled()) { app.tapSquad(unit); name(e, unit); hint(false); return; }
-    stop(); Plan.onward(); moved();
+    stop(); Plan.onward(); moved(); goOn();
   }
   // What a click does, said at the start for a few seconds
   let hinted = 0;
   function hint(on) { const el = $('emhint'); if (el) el.classList.toggle('gone', !on); clearTimeout(hinted); }
   async function told() {
     const el = document.createElement('div'); el.id = 'emhint'; el.className = 'panel gone';
-    const does = [plan.steps.length > 1 && (matchMedia('(hover: none)').matches ? 'TAP' : 'CLICK') + ' THE MAP FOR THE NEXT STEP', app.squads() && 'A UNIT FOR ITS SQUADRON'].filter(Boolean); if (!does.length) return;
+    const does = [plan.steps.length > 1 && (matchMedia('(hover: none)').matches ? 'TAP' : 'CLICK') + (first ? ' THE MAP TO SKIP AHEAD' : ' THE MAP FOR THE NEXT STEP'), app.squads() && 'A UNIT FOR ITS SQUADRON'].filter(Boolean); if (!does.length) return;
     el.textContent = does.join(' · '); document.body.appendChild(el);
     while (Opening.on() || Opening.titled()) await new Promise((r) => setTimeout(r, 100));
     if (Plan.at()) return;
     const n = $('plnotes'); if (n && n.offsetHeight) el.style.top = n.offsetTop + n.offsetHeight + 8 + 'px';   // (under the notes, if there are some)
     hint(true); hinted = setTimeout(() => hint(false), 7000);
   }
-  window.Embed = { start, moved: () => { if (window.EMBED) moved(); }, stop, tap, passes, foot: () => low, stay, code, address, wear: (a) => { app = a; } };   // (wear: for the tests)
+  window.Embed = { start, moved: () => { if (window.EMBED) { moved(); goOn(); } }, stop, tap, passes, foot: () => low, stay, code, address, wear: (a) => { app = a; } };   // (wear: for the tests)
 })();
