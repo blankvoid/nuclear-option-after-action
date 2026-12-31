@@ -40,3 +40,9 @@ test('one that never comes near the screen is not drawn, nor one gone to infinit
   assert.doesNotThrow(() => draw([[10, 10], [Infinity, 5], [20, 20], [30, 30]], [4, 4]));
   assert.deepStrictEqual(draw([[-9000, 5], [9000, 5]], []), [[[-9000, 5], [9000, 5]]]);
 });
+
+test('what the other files ask of the tools is there to be had', () => {
+  const list = src.slice(src.lastIndexOf('window.Tools = {')), js = path.join(__dirname, '..', 'js');
+  const has = (n) => new RegExp('[{,]\\s*(?:get |set |async )?' + n + '\\s*[,:(}]').test(list) || new RegExp('Tools\\.' + n + ' = ').test(src);
+  for (const f of fs.readdirSync(js)) for (const [, n] of fs.readFileSync(path.join(js, f), 'utf8').matchAll(/(?<![\w.])Tools\.(\w+)/g)) assert.ok(has(n), f + ': Tools.' + n);
+});
