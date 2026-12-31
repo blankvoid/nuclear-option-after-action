@@ -1622,7 +1622,14 @@
       if (state.rec) setTimeout(() => { if (me === turn) setStatus(); }, 8000);   // (what was open still is)
       return;
     }
-    if (me === turn) await openRec(rec, label);
+    if (me === turn) { await openRec(rec, label); return state.rec === rec ? rec : null; }
+  }
+  // A file of your own, chosen or dropped: known to the list from then on (and kept, by a browser that can't keep a folder)
+  async function openFile(f) {
+    const rec = await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+    if (!rec) return;
+    keepSide(rec, f);
+    if (Replays.takes && await Replays.keep(f, f, Flights.stars())) { const x = (await Replays.list()).recordings.find((r) => r.name === f.name && r.size === f.size); if (x && state.rec === rec) { rec.listed = lastOpened = x.id; store.set('last', x.id); } }
   }
   // Each 20 s of the recording, the objects in it at some point then: so a frame
   // looks at the few hundred there are, not the tens of thousands in a long game
@@ -1763,7 +1770,7 @@
     const me = ++turn;
     let r = null;
     try {
-      if (f.handle) { const file = await f.handle.getFile(); r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
+      if (window.HOSTED) { const file = await Replays.file(f); if (!file) { wanted = f.id; if (me === turn) pickReplays(); return; } f.file = file; r = new Response(file, { headers: { 'Content-Length': String(file.size) } }); }
       else r = await fetch('/api/recording?id=' + encodeURIComponent(f.id));
     } catch (e) { /* the server's gone, or the file */ }
     if (me !== turn) { if (r && r.body) r.body.cancel(); return; }
@@ -1775,7 +1782,7 @@
     catch (e) { if (me === turn) setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
     if (me !== turn) return;
     store.set('last', f.id); rec.listed = lastOpened = f.id;
-    history.replaceState(null, '', f.handle ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
+    history.replaceState(null, '', window.HOSTED ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     rec.live = !!rec.grow;   // (the game's still writing it: see follow)
     if (rec.live) rec.sight = true;
@@ -1783,9 +1790,14 @@
     await openRec(rec, label);
     keepSide(rec, f);
     if (rec.live && state.rec === rec) { goLive(); follow(rec, f); }
+    if (f.file) Replays.keep(f, f.file, Flights.stars());
   }
-  // the player's side, kept for the list of recordings (which can't tell without reading one)
+  // the player's side, and how they did, kept for the list of recordings
   function keepSide(rec, f) {
+    const you = rec.you, what = { m: rec.meta.Theater || '', s: Math.round(rec.end - rec.start) };
+    if (rec.friendly) what.c = rec.friendly;
+    if (you && rec.kills) { what.k = rec.kills.filter((k) => k.shooter && k.shooter.pilot === you && k.victim.pilot !== you).length; what.l = you.lives.filter((o) => o.destroyedAt !== null).length; }   // (as the debrief has them)
+    if (!rec.live) { Flights.note(f, what); Flights.save(); }   // (one still being played: once it's over)
     const sides = store.get('recSides', {});
     if (sides[f.name] !== (rec.friendly || '')) { sides[f.name] = rec.friendly || ''; store.set('recSides', sides); }
   }
@@ -3487,8 +3499,15 @@
   $('file').onchange = async () => {
     const f = $('file').files[0];
     $('file').value = '';   // (so the same file can be opened again)
-    if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+    if (f) await openFile(f);
   };
+  $('recdir-in').onchange = async () => {   // (the folder, in a browser that can't keep one)
+    const files = [...$('recdir-in').files], want = wanted; wanted = null; $('recdir-in').value = '';
+    if (!files.length) return;
+    const n = await Replays.take(files), f = n && want && (await fetchList()).recordings.find((r) => r.id === want && !r.away);
+    if (f) openFromServer(f); else { await showPicker(); if (!n) $('files').prepend(Object.assign(document.createElement('li'), { className: 'empty', textContent: 'NO RECORDINGS IN THAT FOLDER' })); }
+  };
+  $('recdir-in').addEventListener('cancel', () => { wanted = null; });
 
   // The unit drawn nearest the pointer, within 16 px. A missile or bomb only when no unit
   // is that close, and within 10 px: one leaving its launcher mustn't steal the click.
@@ -3594,7 +3613,7 @@
     if (window.EMBED) return;
     const f = e.dataTransfer.files[0];
     if (f && /\.json$/i.test(f.name)) { await Plan.importFile(f); return; }   // a plan
-    if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+    if (f) await openFile(f);
   });
 
   // ---------- picker ----------
@@ -3618,34 +3637,87 @@
   const unfolded = new Set(), ROWS = '#files li[data-row]';
   function sift() {
     const q = $('recfind').value.trim(); let n = 0;
-    for (const r of recRows) if (r.f) { r.li.hidden = q ? !Lists.match(q, r.n.name + (r.f.live ? ' live now' : r.f.unfinished ? ' unfinished' : ''), Lists.days(r.n.at)) : r.other ? !others : !!r.more && !unfolded.has(r.more); if (!r.li.hidden) n++; }
+    for (const r of recRows) if (r.f) { r.li.hidden = q ? !Lists.match(q, r.n.name + (r.f.live ? ' live now' : r.f.unfinished ? ' unfinished' : '') + ' ' + about(r.f).words, Lists.days(r.n.at)) : r.other ? !others : !!r.more && !unfolded.has(r.more); if (!r.li.hidden) n++; }
     for (const r of recRows) if (!r.f) r.li.hidden = r.is === 'found' ? !q : r.is === 'day' ? !recRows.some((x) => x.day === r && !x.li.hidden) && !!q : !!q;
     for (const r of recRows) if (r.is === 'found') r.li.textContent = n ? n + ' OF ' + recRows.filter((x) => x.f).length : 'NOTHING MATCHES THAT';
     for (const r of recRows) if (r.is === 'day') { const k = recRows.filter((x) => x.day === r && (!q || !x.li.hidden)).length; r.li.lastChild.textContent = k + (k === 1 ? ' FLIGHT' : ' FLIGHTS'); }
     $('files').classList.toggle('finding', !!q);
     Lists.reach($('files'), ROWS);
   }
+  // What's known of one: said in its row, and to find it by (sides, stars: read once for the lot)
+  let recSides = {}, recStars = new Set();
+  function about(f) {
+    const i = Flights.info(f) || {}, side = i.c || recSides[f.name] || '', m = i.m && Game.mapFor(i.m), map = m ? m.name : /^NuclearOption/i.test(i.m || '') ? '' : i.m || '';
+    const long = !i.s ? '' : i.s < 60 ? i.s + ' S' : i.s < 3600 ? Math.round(i.s / 60) + ' MIN' : Math.floor(i.s / 3600) + ' H ' + Math.floor(i.s / 60) % 60;
+    const score = i.k === undefined ? '' : i.k + (i.k === 1 ? ' KILL' : ' KILLS') + ' · ' + i.l + ' LOST';
+    return { side, map: String(map).toUpperCase(), bits: [String(map).toUpperCase(), long, score].filter(Boolean), words: [map, side && Emblems.short(Emblems.ofSide(side)), recStars.has(f.name) ? 'starred' : ''].filter(Boolean).join(' ') };
+  }
+  // Those not looked at yet, one after another while the list's up: a fraction of a second each, and
+  // only ever once (they're remembered)
+  let filling = false;
+  async function fillIn() {
+    if (filling) return;
+    filling = true; let n = 0;
+    try {
+      for (;;) {
+        const r = !$('picker').hidden && recRows.find((x) => x.f && !x.other && !x.f.away && !x.f.live && !Flights.info(x.f));
+        if (!r) break;
+        const f = r.f; let got = null;
+        try {
+          const blob = window.HOSTED ? await Replays.file(f) : null;
+          const part = blob ? async (a, b) => blob.slice(a, b) : async (a, b) => { const q = await fetch('/api/recording?id=' + encodeURIComponent(f.id), { headers: { Range: 'bytes=' + a + '-' + (b - 1) } }); if (!q.ok) throw new Error(q.status); const all = await q.blob(); return q.status === 206 ? all : all.slice(a, b); };
+          got = await Flights.skim({ size: f.size, part });
+        } catch (e) { /* cut short, or gone: its row stays as it was */ }
+        Flights.note(f, got || { x: 1 });
+        if (++n % 10 === 0) Flights.save();
+        for (const x of recRows) if (x.paint && (x.f ? x.f.id === f.id : x.key === r.more)) x.paint();
+        if ($('recfind').value.trim()) sift();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    } finally { filling = false; Flights.save(); }
+  }
+  // The rows again, where they were: one's been starred
+  function relist() {
+    const box = $('files').closest('.inner'), y = box.scrollTop, recs = listing.recordings;
+    $('files').textContent = ''; listRecs($('files'), recs); sift(); box.scrollTop = y;
+  }
   // The rows: a heading for each day, newest first, and a mission flown again and again in one day
   // folded into one row, which opens. The other games' at the end, behind a row of their own
   function listRecs(ul, recs) {
-    const sides = store.get('recSides', {}), all = recs.map((f) => ({ f, n: recName(f), other: fromOther(f) })).sort((a, b) => b.n.at - a.n.at);
+    const stars = recStars = Flights.stars(), all = recs.map((f) => ({ f, n: recName(f), other: fromOther(f) })).sort((a, b) => b.n.at - a.n.at);
+    recSides = store.get('recSides', {});
     const now = all.filter((r) => r.f.live && !r.other), ours = all.filter((r) => !r.other && !r.f.live), theirs = all.filter((r) => r.other);
     recRows = [];
     const add = (r, cls, click) => { r.li = document.createElement('li'); if (cls) r.li.className = cls; if (click) { r.li.dataset.row = ''; r.li.tabIndex = -1; r.li.setAttribute('role', 'button'); r.li.onclick = click; } ul.appendChild(r.li); recRows.push(r); return r; };
     const two = (r, a, b) => { r.li.innerHTML = '<span></span><small></small>'; r.li.firstChild.textContent = a; r.li.lastChild.textContent = b; };
     // in its player's side's colour, once it's been opened here; unfinished ones hatched
     const rec = (r, cls) => {
-      const f = r.f, side = sides[f.name], open = !!state.rec && state.rec.listed === f.id;
-      add(r, [cls, r.other && 'other', side && 'sided', f.live ? 'live' : f.unfinished && 'unfinished', open && 'open'].filter(Boolean).join(' '), () => openFromServer(f));
-      if (side) r.li.style.setProperty('--row', 'var(--' + side + ')');
-      two(r, r.n.name + (open ? ' · OPEN' : ''), (f.live ? '● LIVE NOW · ' : f.unfinished ? 'UNFINISHED · ' : '') + (r.other ? r.n.when : r.n.time) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
-      r.li.title = f.name + '\nin ' + f.folder + (f.live ? '\nBeing played now: opens a second or two behind it' : f.unfinished ? '\nThe game didn\'t close this one: it plays as far as it goes' : '');
+      const f = r.f, open = !!state.rec && state.rec.listed === f.id, starred = stars.has(f.name);
+      add(r, [cls, r.other && 'other', f.live ? 'live' : f.unfinished && 'unfinished', open && 'open', f.away && 'away'].filter(Boolean).join(' '), () => openFromServer(f));
+      r.li.removeAttribute('role');   // (it has a button of its own)
+      two(r, r.n.name + (open ? ' · OPEN' : ''), '');
+      r.paint = () => {
+        const a = about(f); r.li.classList.toggle('sided', !!a.side); if (a.side) r.li.style.setProperty('--row', 'var(--' + a.side + ')');
+        r.li.children[1].textContent = [f.live ? '● LIVE NOW' : f.unfinished && 'UNFINISHED', ...a.bits, r.other || starred ? r.n.when : r.n.time].filter(Boolean).join(' · ');
+      };
+      r.paint();
+      if (!r.other && !f.live) {   // (one being played goes by another name once it's over)
+        const b = document.createElement('button'); b.className = 'star'; b.tabIndex = -1; b.textContent = starred ? '★' : '☆'; b.title = starred ? 'Take its star off: it goes back to its day' : 'Star it: it stays at the top'; b.setAttribute('aria-pressed', starred); b.setAttribute('aria-label', 'Star ' + r.n.name);
+        b.onclick = async (e) => {
+          e.stopPropagation(); const on = Flights.star(f); relist();
+          const again = recRows.find((x) => x.f && x.f.id === f.id); if (again && !again.li.hidden) again.li.querySelector('.star').focus({ preventScroll: true });
+          if (on && Replays.takes && !f.away) { const file = await Replays.file(f); if (file) Replays.keep(f, file, Flights.stars()); }
+        };
+        r.li.appendChild(b);
+      }
+      r.li.title = f.name + '\n' + (f.folder ? 'in ' + f.folder + ' · ' : '') + (f.size / 1048576).toFixed(1) + ' MB' + (f.live ? '\nBeing played now: opens a second or two behind it' : f.unfinished ? '\nThe game didn\'t close this one: it plays as far as it goes' : '') + (f.away ? '\nYour browser can\'t remember the folder: choose it again and this opens' : '');
     };
     if (theirs.length && !ours.length && !now.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No Nuclear Option recordings here yet, only other games\'.'; ul.appendChild(li); }
     add({ is: 'found' }, 'empty');
     for (const r of now) rec(r);   // (one being played now, first)
-    const byDay = new Map();
-    for (const r of ours) { const k = r.n.at.toDateString(); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(r); }
+    const best = ours.filter((r) => stars.has(r.f.name)), byDay = new Map();
+    if (best.length) { const top = add({ is: 'day' }, 'day'); two(top, '★ STARRED', ''); for (const r of best) { r.day = top; rec(r); } }
+    for (const r of ours) if (!best.includes(r)) { const k = r.n.at.toDateString(); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(r); }
     for (const [k, list] of byDay) {
       const at = list[0].n.at, ago = Lists.since(at), day = add({ is: 'day' }, 'day');
       const date = at.toLocaleDateString(undefined, Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
@@ -3659,9 +3731,10 @@
         if (same.length < 2) { rec(r); continue; }
         const key = k + '/' + r.n.name, cut = same.filter((x) => x.f.unfinished).length;
         if (same.some((x) => x.f.id === lastOpened)) unfolded.add(key);
-        const say = () => { const o = unfolded.has(key); two(m, (o ? '▾ ' : '▸ ') + r.n.name + ' × ' + same.length, (cut ? cut + ' UNFINISHED · ' : '') + same[same.length - 1].n.time + ' TO ' + same[0].n.time); m.li.setAttribute('aria-expanded', o); };
-        const m = add({ is: 'more' }, 'more', () => { if (!unfolded.delete(key)) unfolded.add(key); say(); sift(); });
-        say();
+        const say = () => { const o = unfolded.has(key), a = about(same[0].f), one = !!a.side && same.every((x) => about(x.f).side === a.side); two(m, (o ? '▾ ' : '▸ ') + r.n.name + ' × ' + same.length, [cut && cut + ' UNFINISHED', a.map, same[same.length - 1].n.time + ' TO ' + same[0].n.time].filter(Boolean).join(' · ')); m.li.setAttribute('aria-expanded', o);
+          m.li.classList.toggle('sided', one); if (one) m.li.style.setProperty('--row', 'var(--' + a.side + ')'); };
+        const m = add({ is: 'more', key }, 'more', () => { if (!unfolded.delete(key)) unfolded.add(key); say(); sift(); });
+        say(); m.paint = say;
         for (const x of same) { x.more = key; rec(x, 'in'); }
       }
     }
@@ -3680,12 +3753,15 @@
   // On a website, what to say where the recordings would be
   function hostedNote(l) {
     const usual = 'usually Documents\\Tacview, or AppData\\LocalLow\\Shockfront\\NuclearOption';
-    if (!Replays.can) return 'Press OPEN A FILE to choose a recording: they\'re ' + usual.replace('usually ', 'usually in ') + '. Or try the DEMO above. (Chrome and Edge can also remember the folder and list them here.)';
+    if (Replays.takes) return 'Choose your REPLAY FOLDER and your recordings are listed here (' + usual + '). Your browser will ask to "upload" them, which here just means letting this page read them: nothing leaves your computer. It can\'t remember a folder, but the list stays, and so do the flights you open. Or try the DEMO above.';
+    if (!Replays.can) return 'Press OPEN A FILE to choose a recording: they\'re ' + usual.replace('usually ', 'usually in ') + '. Or try the DEMO above.';
     if (l.gone) return 'Couldn\'t read the folder ' + l.name + ': it may have been moved or renamed. Choose it again above.';
     if (l.name) return 'No recordings in ' + l.name + ' yet. They\'re ' + usual.replace('usually ', 'usually in ') + ': choose another folder above if yours are elsewhere.';
     return 'Choose your REPLAY FOLDER and your recordings are listed here each time (' + usual + '). OPEN A FILE opens just one, or try the DEMO.';
   }
+  let wanted = null;   // the one to open once its folder's been chosen again
   async function pickReplays() {
+    if (Replays.takes) { $('recdir-in').click(); return; }
     try { if (await Replays.choose()) showPicker(); }
     catch (e) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'The browser wouldn\'t open that folder: ' + e.message; $('files').prepend(li); }
   }
@@ -3696,7 +3772,7 @@
     const l = await fetchList();
     place = kept;
     ul.innerHTML = '';
-    $('recdir').hidden = !Replays.can;
+    $('recdir').hidden = !Replays.can && !Replays.takes;
     if (l.ask) {   // chosen on an earlier visit: the browser asks before the page can read it again
       const li = document.createElement('li'); li.className = 'ask';
       li.innerHTML = '<span></span><small>Pick "Allow on every visit" and this step goes</small>';
@@ -3712,6 +3788,7 @@
     $('recfind').hidden = l.recordings.length < 9; if ($('recfind').hidden) $('recfind').value = '';
     sift();
     // back where it was, the one that's open in view and ready for the arrows
+    fillIn();
     const box = ul.closest('.inner'), at = recRows.find((r) => r.f && r.f.id === lastOpened && !r.li.hidden);
     box.scrollTop = place;
     const inView = () => { const a = at.li.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; };
@@ -3727,6 +3804,7 @@
       const d = document.createElement('details'), s = document.createElement('summary'), ul = document.createElement('ul');
       s.textContent = 'LOOKING IN ' + there.length + ' FOLDER' + (there.length === 1 ? '' : 'S');
       for (const f of there) { const li = document.createElement('li'); li.textContent = f; ul.appendChild(li); }
+      if (l.kept && l.kept.n) { const p = document.createElement('p'); p.textContent = l.kept.n + (l.kept.n === 1 ? ' FLIGHT' : ' FLIGHTS') + ' KEPT IN THIS BROWSER · ' + Math.max(1, Math.round(l.kept.size / 1048576)) + ' MB: they open without the folder'; d.append(p); }
       if (l.name) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'FORGET THIS FOLDER'; b.onclick = async () => { await Replays.forget(); showPicker(); }; ul.appendChild(b); }
       d.append(s, ul); fl.appendChild(d);
     }
@@ -3785,7 +3863,7 @@
     const l = await fetchList();
     // (by its name as well: links from before 2026.12.23 numbered the folders)
     const f = (want && (l.recordings.find((r) => r.id === want) || l.recordings.find((r) => r.name === String(want).replace(/^\d+\//, '')))) || null;
-    if (f) await openFromServer(f);
+    if (f && !f.away) await openFromServer(f);
     else showPicker(true);
   }
 

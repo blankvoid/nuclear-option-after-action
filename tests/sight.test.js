@@ -74,8 +74,8 @@ test('kills are only listed through the check for what your side saw', () => {
   const app = read('js/app.js'), bare = app.split('\n').filter((l) => /rec\.kills\.(filter|find|forEach|map|slice)|of rec\.kills\b/.test(l) && !/sawKill|killsOf/.test(l)).map((l) => l.trim().slice(0, 60));
   const tally = app.slice(app.indexOf('  function result(rec) {'), app.indexOf('return { title:', app.indexOf('  function result(rec) {')));
   assert.ok(/if \(sawLost\(o\)\)/.test(tally) && /known\(o, /.test(tally), 'the ending counts only what your side would know');
-  // where a weapon's own hit is looked up, and what's worked out from all of them
-  assert.ok(bare.length <= 5, bare.join('\n'));
+  // where a weapon's own hit is looked up, and what's worked out from all of them (your own score, for the list of recordings, among them)
+  assert.ok(bare.length <= 6, bare.join('\n'));
 });
 test('a radar\'s cover stops at a hill, and at the horizon', () => {
   // flat, with a ridge 1000 m high 9 to 11 km east; 300 m to a point

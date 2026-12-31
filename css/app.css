@@ -306,6 +306,9 @@ body.ended.tilted::before { opacity: 0; }
 #files li small { color: var(--dim); white-space: nowrap; }
 #files li.empty { cursor: default; color: var(--dim); }
 #files li.day { cursor: default; border: 0; margin: 14px 0 6px; padding: 0 0 3px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: .1em; color: var(--ui-hi); background: none; }
+#files li:not(.day) span { flex: 1; } #files li .star { background: none; border: 0; padding: 0 2px; margin: -2px -4px -2px 0; color: var(--dim); font-size: 15px; line-height: 1; cursor: pointer; }
+#files li .star:hover, #files li .star:focus, #files li .star[aria-pressed="true"] { color: var(--ui-hi); }
+#files li.away { opacity: .6; }
 #files:not(.finding) li.in { margin-left: 18px; }
 #files li.open { border-color: var(--ui); color: var(--ui-hi); background-color: var(--wash); }
 #files li:focus, #planpick .plist li:focus, #planpick .mgroup button:focus-visible { outline: 2px solid var(--ui-hi); outline-offset: -2px; }
@@ -767,3 +770,9 @@ body.overdark { --bg: #1a1208; --panel: #1a1208; --ui: #e9c84e; --ui-hi: #e9c84e
 body.overdark :is(#head, #status) { text-shadow: none; }
 body.overdark { --blue: #93a9ff; --red: #ff8878; --green: #74d09e; --orange: #f0a463; --violet: #c79df2; --neutral: #cbbd95; --squad: #62d2c2; --sel: #62d2c2;
   --ai-blue: #7488cc; --ai-red: #cf7063; --ai-green: #60a881; --ai-orange: #c08550; --ai-violet: #a081c2; --ai-neutral: #a59a7a; }
+/* a recording's row where there's little width: what's known of it under its name, the star beside both */
+@media (max-width: 640px) {
+  #files li[data-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
+  #files li[data-row] span, #files li[data-row] small { grid-column: 1; white-space: normal; overflow-wrap: anywhere; }
+  #files li .star { grid-column: 2; grid-row: 1 / span 2; padding: 8px; margin: -6px -8px -6px 0; font-size: 18px; }
+}
