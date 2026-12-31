@@ -568,3 +568,16 @@ test("choosing a side takes what's the other side's only off the map while plann
   w.Plan.leave(true); await wait(20);
   assert.deepStrictEqual(onFile(w, 'Strike').tokens.map((t) => t.id + (t.see || '')), ['oursBoscali', 'theirsPrimeva', 'known', 'musingnone']);
 });
+
+test('the objectives a step highlights go in a link, and a copy for one side has only its own', async () => {
+  const w = page(), L = w.PlanLink; await wait(5);
+  w.Game.missions = () => ({ raid: { objectives: [{ id: 'Ours aim', faction: 'Boscali' }, { id: 'THEIR AIM', faction: 'Primeva' }, { id: 'Any aim', faction: '' }, { id: 'UNSEEN AIM', faction: 'Boscali', hidden: true }] } });
+  const steps = [{ id: 's1', title: 'In', lit: ['Ours aim', 'THEIR AIM', 'UNSEEN AIM', 'NOT IN IT'] }, { id: 's2', title: 'Then', lit: ['THEIR AIM'] }, { id: 's3', title: 'Out', lit: ['Any aim'] }];
+  await w.open(plan({ mission: 'Raid', side: 'Boscali', steps })); await wait(5);
+  const lits = (p) => JSON.parse(JSON.stringify(p.steps.map((s) => s.lit || null)));
+  assert.deepStrictEqual(lits(w.Plan.copyFor('Boscali')), [['Ours aim'], null, ['Any aim']]);
+  assert.deepStrictEqual(lits(w.Plan.copyFor('Primeva')), [['THEIR AIM'], ['THEIR AIM'], ['Any aim']]);
+  const p = plan({ steps }), back = await L.read(new URL(await L.pack(p)).hash);
+  assert.deepStrictEqual(lits(back), steps.map((s) => s.lit));
+  assert.deepStrictEqual(lits(L.clean(plan({ steps: [{ id: 's1', lit: 'x' }, { id: 's2', lit: [1, {}, ''] }, { id: 's3', lit: ['ok'] }] }))), [null, null, ['ok']]);
+});

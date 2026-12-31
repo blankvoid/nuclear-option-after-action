@@ -83,7 +83,7 @@
       num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
     }
     // (since 28 December 2026: who has the bases at each step, where a mission hands any over)
-    const dead = p.tokens.some((t) => t.dead), extra = dead || !!p.brief || p.steps.some((s) => s.notes), later = extra || p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
+    const lit = p.steps.some((s) => s.lit), dead = lit || p.tokens.some((t) => t.dead), extra = dead || !!p.brief || p.steps.some((s) => s.notes), later = extra || p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
     if (later || p.steps.some((s) => s.holds)) for (const s of p.steps) {
       const held = Object.entries(s.holds || {}); num(s.holds ? held.length + 1 : 0);
       for (const [b, h] of held) { word(b); num(h.faction === undefined ? 0 : 1); if (h.faction !== undefined) word(h.faction); for (const k of ['off', 'capturable']) num(h[k] === undefined ? 0 : h[k] ? 2 : 1); }
@@ -100,6 +100,8 @@
     }
     // (and after that: the units destroyed as they go, rather than just gone)
     if (dead) for (const t of p.tokens) num(t.dead ? 1 : 0);
+    // (and after that, 31 December: the objectives each step highlights)
+    if (lit) for (const s of p.steps) { num((s.lit || []).length); (s.lit || []).forEach(word); }
     return w;
   }
   function unwrite(nums, words) {   // (what comes out still goes through clean)
@@ -143,6 +145,7 @@
       if (num()) p.brief = JSON.parse(word());
     }
     if (r.more()) for (const t of p.tokens) if (num()) t.dead = true;
+    if (r.more()) for (const s of p.steps) { const l = times(num(), word); if (l.length) s.lit = l; }
     return p;
   }
 
@@ -184,7 +187,7 @@
     const out = {
       objectives: list(v.objectives, 1000).map(obj).filter((o) => text(o.id, 120)).map((o) => put({ id: text(o.id, 120), name: text(o.name, 120), type: typeof o.type === 'number' ? o.type : text(o.type, 40), faction: text(o.faction, 40), spots:
         list(o.spots, 500).map(obj).map((s) => { const at = spot(s.at); return put({}, at ? { at, unit: s.unit ? '1' : undefined, type: text(s.type, 80), r: size(s.r) } : { base: text(s.base, 120), unit: s.base ? undefined : text(s.unit, 160), r: size(s.r) }); }).filter((s) => s.at || s.base || s.unit) },
-      { hidden: o.hidden === true ? true : undefined, score: num(o.score) ? o.score : undefined, way: text(o.way, 120) || undefined, leg: text(o.way, 120) && num(o.leg) ? o.leg : undefined })),
+      { hidden: o.hidden === true ? true : undefined, score: num(o.score) ? o.score : undefined, way: text(o.way, 120) || undefined, leg: text(o.way, 120) && num(o.leg) ? o.leg : undefined, no: num(o.no) && o.no > 0 ? Math.round(o.no) : undefined })),
       bases: list(v.bases, 200).map(obj).filter((b) => text(b.id, 120) && spot(b.at)).map((b) => put({ id: text(b.id, 120), name: text(b.name, 120) || text(b.id, 120), faction: text(b.faction, 40), at: spot(b.at), r: size(b.r) || 0, capturable: b.capturable === true }, { off: b.off === true ? true : undefined })),
       env: Object.fromEntries(SKY.filter((k) => num(env[k])).map((k) => [k, env[k]])),
     };
@@ -201,6 +204,7 @@
       if (show.length) t.show = Object.fromEntries(show);
       if (Array.isArray(v.c) && v.c.length === 2 && v.c.every(place) && ['z', 'p', 'b', 'w', 'h'].every((k) => num(v[k]))) t.view = { c: v.c, z: v.z, p: v.p, b: v.b, w: v.w, h: v.h };
       if (Array.isArray(s.aims)) t.aims = list(s.aims, 200).map((a) => text(a, 120)).filter(Boolean);
+      if (Array.isArray(s.lit)) { const l = list(s.lit, 200).map((a) => text(a, 120)).filter(Boolean); if (l.length) t.lit = l; }
       if (s.sky) { const k = Object.fromEntries(SKY.filter((x) => num(obj(s.sky)[x])).map((x) => [x, s.sky[x]])); if (Object.keys(k).length) t.sky = k; }
       if (s.holds) t.holds = Object.fromEntries(Object.entries(obj(s.holds)).slice(0, 200).filter(([b]) => text(b, 120) && b !== '__proto__').map(([b, h]) => {
         const q = {}; h = obj(h); if (typeof h.faction === 'string') q.faction = text(h.faction, 40);

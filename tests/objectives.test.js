@@ -55,3 +55,10 @@ test('bearings are known by their names, if the base is there and they do lie th
   assert.equal(bearings({ spots: [at(231), at(100, 'Site 02 | Northgate outbound 140°')] }, bases), null);
   assert.equal(bearings({ spots: [at(231)] }, bases.slice(0, 1)), null); assert.equal(bearings({ spots: [at(90, 'Defend K92')] }, bases), null);
 });
+
+const stand = new Function(src.slice(src.indexOf('  function standOut('), src.indexOf('  function light(')) + '\nreturn standOut;')();
+test("a step's own highlight stands out, till others are picked by hand; presenting, it's always the step's", () => {
+  const list = [{ ids: ['a', 'a2'] }, { ids: ['b'] }, { n: '?' }], got = (...a) => stand(list, ...a).map((o) => o.ids[0]);
+  assert.deepStrictEqual(got(['a2'], new Set(), false), ['a']); assert.deepStrictEqual(got(['a'], new Set(['b']), false), ['b']);
+  assert.deepStrictEqual(got(['a'], new Set(['b']), true), ['a']); assert.deepStrictEqual(got([], new Set(['b']), true), []);
+});
