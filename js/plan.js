@@ -2725,8 +2725,11 @@
     const m = plan.mission && Game.missions()[plan.mission.toLowerCase()], b = m ? m.custom && m : plan.brief;
     if (!b) return undefined;
     const all = who === '*', side = m ? missionSide(m) : b.side;
-    return PlanLink.brief(Object.assign({}, b, { side: side || undefined, description: all || !side || side === who ? b.description : '',
-      objectives: (b.objectives || []).filter((o) => all || (!o.hidden && (!FACTION[o.faction] || o.faction === who))) }));
+    // the enemy's bases, only those anyone sees on the map or that the side's own objectives name: a mission may have made others, out of sight
+    const map = Game.mapFor && Game.mapFor(plan.map), aims = new Set((b.objectives || []).filter((o) => !o.hidden && o.faction === who).flatMap((o) => (o.spots || []).map((s) => s.base)));
+    const plain = (x) => !FACTION[x.faction] || x.faction === who || aims.has(x.id) || aims.has(x.name) || ((map && map.bases) || []).some((y) => Math.hypot(y.x - x.at[0], y.z - x.at[1]) < 2500);
+    return PlanLink.brief(Object.assign({}, b, { bases: (b.bases || []).filter((x) => all || (x.at && plain(x))), side: side || undefined, description: all || !side || side === who ? b.description : '',
+      objectives: (b.objectives || []).filter((o) => all || (!o.hidden && (!FACTION[o.faction] || o.faction === who))).sort((a, b) => !!a.hidden - !!b.hidden) }));   // (there's a limit: the hidden ones go last)
   }
   // ...and as one that came with a plan, for the tools (as game.js reads a mission)
   function brief() {

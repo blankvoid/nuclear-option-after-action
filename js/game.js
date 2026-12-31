@@ -384,6 +384,7 @@
       if (o.Type === 'DialogueBox' && o.body) out.messages.push((o.title ? o.title + ': ' : '') + o.body);
       if (o.score) ob.score = o.score;
       if (o.seconds) ob.seconds = o.seconds;
+      if (o.completeOrder === 'InOrder' && ob.type === 'ReachWaypoints' && ob.spots.length > 2) { ob.way = ob.id; ob.leg = 1; }   // (one aim, its waypoints flown in order)
       out.objectives.push(ob);
     }
     const outs = Array.isArray(M.outcomes) ? M.outcomes : arr(M.objectives && M.objectives.Outcomes);
@@ -392,6 +393,7 @@
       // (the other way: what a ShowMessage says is its first piece of data)
       else if (o && o.TypeName === 'ShowMessage' && Array.isArray(o.Data) && o.Data[0] && o.Data[0].StringValue) out.messages.push(o.Data[0].StringValue);
     }
+    ways(out.objectives, objs, outs);
     // Routes: units sent somewhere, from where they start through their waypoints
     for (const k of ['vehicles', 'ships', 'aircraft']) {
       for (const u of arr(M[k])) {
@@ -409,6 +411,41 @@
     return out;
   }
 
+  // ---------- waypoints flown one after another ----------
+  // A route is often made as one objective per waypoint, each starting the next: thirty of
+  // them, to the game, and one thing to do, to whoever flies it. Those in a chain get the
+  // same way (the first one's id) and a leg, their place in it. What's between two of them
+  // may be hidden (a timer, a count); another aim to meet there ends the route. So does a new
+  // name before the number ("IN 15/15", "OUT 01/28")
+  const LONG = 6;   // (from here on its waypoints aren't steps of their own in a plan: see phases)
+  const stem = (n) => { const m = /^(.*?)[\s_#-]*\d/.exec(n || ''); return m ? m[1].toLowerCase() : null; };   // (null: no number in it)
+  function ways(list, raw, outs) {
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    const starts = new Map(outs.filter((o) => o && (o.Type === 'StartObjective' || o.TypeName === 'StartObjective')).map((o) => [o.UniqueName, o.objectivesToStart || arr(o.Data).map((d) => d && d.StringValue).filter(Boolean)]));
+    const then = new Map(raw.filter(Boolean).map((o) => older(o)).map((o) => [o.UniqueName, arr(o.Outcomes).flatMap((n) => starts.get(n) || [])]));
+    const by = new Map(list.map((o) => [o.id, o])), leg = (o) => o && !o.hidden && !o.way && o.type === 'ReachWaypoints' && o.spots.some((s) => s.at);
+    const next = new Map(), into = new Map();
+    for (const o of list) {
+      if (!leg(o)) continue;
+      const seen = new Set([o.id]), hit = [];
+      for (let from = [o.id]; from.length && !hit.length;) {
+        const on = [];
+        for (const a of from) for (const b of then.get(a) || []) { if (seen.has(b) || !by.has(b)) continue; seen.add(b); const x = by.get(b); if (!leg(x) && !x.hidden && !QUIET.has(x.type)) continue; (leg(by.get(b)) && by.get(b).faction === o.faction ? hit : on).push(b); }
+        from = on;
+      }
+      if (hit.length === 1) { next.set(o.id, hit[0]); into.set(hit[0], (into.get(hit[0]) || 0) + 1); }   // (one that starts several isn't a route)
+    }
+    for (const o of list) {
+      if (!leg(o) || into.get(o.id) === 1) continue;
+      const chain = [o.id];
+      while (next.has(chain[chain.length - 1]) && into.get(next.get(chain[chain.length - 1])) === 1) chain.push(next.get(chain[chain.length - 1]));
+      let part = [], was = null;
+      const put = () => { if (part.length > 1) part.forEach((id, i) => { by.get(id).way = part[0]; by.get(id).leg = i + 1; }); part = []; };
+      for (const id of chain) { const s = stem(by.get(id).name); if (s !== null && was !== null && s !== was) put(); if (s !== null) was = s; part.push(id); }
+      put();
+    }
+  }
+
   // ---------- a mission's phases ----------
   // A mission is a chain: an objective met (or a timer run out) starts others, and brings
   // units on or takes them off. This plays the chain through as its side would have it,
@@ -420,7 +457,7 @@
   // reveals; sky: the time and weather, once they're not as it began (as m.env has them).
   // How long an aim takes isn't in the file, so AIM stands for it against the timers.
   // Units that only come if things go otherwise make a last one (maybe: true).
-  const AIM = 480, SAME = 90;   // seconds: an aim met; and what's this close together is one phase
+  const AIM = 480, LEG = 60, SAME = 90;   // seconds: an aim met; a route's next waypoint; and what's this close together is one phase
   const QUIET = new Set(['None', 'WaitSeconds', 'DialogueBox', 'CompleteOtherObjective']);
   function phases(M, m, side) {
     const arr = (v) => (Array.isArray(v) ? v : []), said = (o) => arr(o.Data).filter((d) => d && d.StringValue).map((d) => d.StringValue);
@@ -429,6 +466,8 @@
     const over = (v) => (v && v.IsOverride ? v.Value : undefined);   // (a setting an outcome may leave alone)
     const outs = new Map(list('outcomes').map((o) => [o.UniqueName, { type: typeof o.Type === 'string' ? o.Type : o.TypeName || '', who: o.objectivesToStart || o.UnitsToSpawn || o.UnitsToRemove || o.UnitsToReveal || said(o), sky: { time: over(o.timeOfDay), cloud: over(o.cloudAltitude), wind: over(o.windSpeed), windFrom: over(o.windHeading), weather: over(o.weather) }, complete: /complete/i.test(o.options || ''), airbase: o.airbase, set: { faction: over(o.faction), off: over(o.disabled), capturable: over(o.capturable) } }]));
     const units = new Map(m.start.map((u) => [u.name, u]));
+    // (a route's later waypoints: no phase of their own, and no eight minutes to each)
+    const long = new Set(m.objectives.filter((o) => o.leg >= LONG).map((o) => o.way)), onward = new Set(m.objectives.filter((o) => o.leg > 1 && long.has(o.way)).map((o) => o.id));
     const does = (o) => arr(o.Outcomes).map((n) => outs.get(n)).filter(Boolean);
     const away = new Set();   // units not on the map yet
     for (const o of outs.values()) if (o.type === 'SpawnUnit') for (const n of o.who) if (units.has(n)) away.add(n);
@@ -514,7 +553,7 @@
     // comes in or, with that one's aims met, of the next)
     const put = (p) => { p.seen.push(...seen); seen = []; p.sky = sky; };
     const note = () => {
-      const news = fresh.on.length || handed.length || fresh.aims.some((o) => /^Reach/.test(o.Type) || !told.has(name(o).toLowerCase()));   // (a waypoint is somewhere new each time)
+      const news = fresh.on.length || handed.length || fresh.aims.some((o) => !onward.has(o.UniqueName) && (/^Reach/.test(o.Type) || !told.has(name(o).toLowerCase())));   // (a waypoint is somewhere new each time)
       if (out.length && fresh.aims.length && !news) out[out.length - 1].aims.push(...fresh.aims.map((o) => o.UniqueName).filter((n) => !out[out.length - 1].aims.includes(n)));
       for (const o of fresh.aims) told.add(name(o).toLowerCase());
       if (!out.length || (news && (cut || clock - last > SAME))) out.push({ fresh: { aims: [], on: [], off: [], dead: [], by: '' }, aims: [], seen: [], sky: null });
@@ -535,7 +574,7 @@
         if (o.Type === 'CompleteOtherObjective' && arr(o.targetObjectives).length && o.targetObjectives.every((n) => done.has(n)) && !ends(o)) { id = k; due = clock; break; }
         if (r.due < due) { id = k; due = r.due; }
       }
-      const aim = next(due < Infinity), at = aim ? Math.max(met, run.get(aim.UniqueName).at) + AIM : Infinity;
+      const aim = next(due < Infinity), at = aim ? Math.max(met, run.get(aim.UniqueName).at) + (onward.has(aim.UniqueName) ? LEG : AIM) : Infinity;
       if (due === Infinity && !aim) break;
       if (due <= at) {
         clock = Math.max(clock, due);

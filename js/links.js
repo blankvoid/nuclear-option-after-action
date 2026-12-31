@@ -184,7 +184,7 @@
     const out = {
       objectives: list(v.objectives, 200).map(obj).filter((o) => text(o.id, 120)).map((o) => put({ id: text(o.id, 120), name: text(o.name, 120), type: typeof o.type === 'number' ? o.type : text(o.type, 40), faction: text(o.faction, 40), spots:
         list(o.spots, 500).map(obj).map((s) => { const at = spot(s.at); return put({}, at ? { at, unit: s.unit ? '1' : undefined, type: text(s.type, 80), r: size(s.r) } : { base: text(s.base, 120), unit: s.base ? undefined : text(s.unit, 160), r: size(s.r) }); }).filter((s) => s.at || s.base || s.unit) },
-      { hidden: o.hidden === true ? true : undefined, score: num(o.score) ? o.score : undefined })),
+      { hidden: o.hidden === true ? true : undefined, score: num(o.score) ? o.score : undefined, way: text(o.way, 120) || undefined, leg: text(o.way, 120) && num(o.leg) ? o.leg : undefined })),
       bases: list(v.bases, 200).map(obj).filter((b) => text(b.id, 120) && spot(b.at)).map((b) => put({ id: text(b.id, 120), name: text(b.name, 120) || text(b.id, 120), faction: text(b.faction, 40), at: spot(b.at), r: size(b.r) || 0, capturable: b.capturable === true }, { off: b.off === true ? true : undefined })),
       env: Object.fromEntries(SKY.filter((k) => num(env[k])).map((k) => [k, env[k]])),
     };
