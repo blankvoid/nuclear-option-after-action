@@ -608,3 +608,18 @@ test('the free look after a briefing has every unit where it was last, through e
   assert.strictEqual(c.from, 's2');   // (a strike still goes off when it did)
   assert.strictEqual(JSON.stringify(plan), was);
 });
+
+test('an objective belongs to the steps that highlight it, and to all of a phase it is attached to if none of that does', async () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'js', 'plan.js'), 'utf8'), i = src.indexOf('  function stepsAbout('), about = new Function(src.slice(i, src.indexOf('\n  }\n', i) + 5) + 'return stepsAbout;')();
+  const steps = [{ id: 's1', phase: 'In', ties: ['a', 'b'] }, { id: 's2' }, { id: 's3', phase: 'Work', ties: ['b'] }, { id: 's4', lit: ['b', 'c'] }, { id: 's5' }];
+  assert.deepStrictEqual(['a', 'b', 'c', 'd'].map((id) => [...about([id, id + '2'], steps)].sort()), [[0, 1], [0, 1, 3], [3], []]);
+  const w = page(), L = w.PlanLink; await wait(5); const ties = (p) => JSON.parse(JSON.stringify(p.steps.map((s) => s.ties || null)));
+  assert.deepStrictEqual(ties(await L.read(new URL(await L.pack(plan({ steps }))).hash)), [['a', 'b'], null, ['b'], null, null]);
+  assert.deepStrictEqual(ties(L.clean(plan({ steps: [{ id: 's1', ties: ['a'] }, { id: 's2', phase: 'In', ties: [2, 'b'] }] }))), [null, ['b']]);   // (no phase there, nothing to attach to)
+  w.Game.missions = () => ({ raid: { objectives: [{ id: 'a', faction: 'Boscali' }, { id: 'b', faction: 'Primeva' }, { id: 'c', faction: 'Boscali', hidden: true }] } });
+  await w.open(plan({ mission: 'Raid', side: 'Boscali', steps: [{ id: 's1', title: '', phase: 'In', ties: ['b'] }, { id: 's2', title: '' }] })); await wait(5);
+  w.Plan.toStep(1, false); w.Plan.tie(['a', 'a2'], true); w.Plan.tie(['c'], true);   // (kept at the step that opens the phase)
+  assert.deepStrictEqual([...w.Plan.steps().ties], ['b', 'a', 'c']);
+  assert.deepStrictEqual(ties(w.Plan.copyFor('Boscali')), [['a'], null]); assert.deepStrictEqual(ties(w.Plan.copyFor('Primeva')), [['b'], null]);   // (nothing of the other side's, or hidden)
+  w.Plan.tie(['a2', 'a'], false); assert.deepStrictEqual([...w.Plan.steps().ties], ['b', 'c']);
+});

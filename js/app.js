@@ -3469,7 +3469,7 @@
     }
   }
 
-  Tools.init({ roomy,
+  Tools.init({
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, select, selectBox, toggleGroup, unitAt, unseen, knownAt, finds,
     unitOf: (k) => (k.lives ? lifeAt(k, state.t) : k), radarOn: (o, t) => sightFor(state.rec).lit(o, t),
