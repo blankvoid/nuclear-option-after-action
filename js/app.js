@@ -3878,7 +3878,8 @@
     if (state.rec || Plan.active()) return;   // (or a file dropped)
     // a plan open when the page was last closed: back to it
     if (!asked && await Plan.resume()) return;
-    const l = await fetchList();
+    Loading.step('list', 'FINDING YOUR RECORDINGS');
+    const l = await fetchList().finally(() => setTimeout(() => Loading.done('list'), 0));   // (done once the one to open has begun)
     // (by its name as well: links from before 2026.12.23 numbered the folders)
     const f = (want && (l.recordings.find((r) => r.id === want) || l.recordings.find((r) => r.name === String(want).replace(/^\d+\//, '')))) || null;
     if (f && !f.away) await openFromServer(f);
