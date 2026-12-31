@@ -2483,7 +2483,13 @@
     // the title and captions, word by word where the page has them
     g.save(); g.scale(W / innerWidth, H / innerHeight);
     g.textBaseline = 'middle'; g.textAlign = 'left'; g.shadowColor = look.dark ? look.ui.hi : look.ui.bg; g.shadowBlur = 8;
-    const range = document.createRange();
+    const range = document.createRange(), nb = $('plnotes'), nr = nb && nb.getClientRects().length && nb.getBoundingClientRect();
+    if (nr && getComputedStyle(nb).visibility !== 'hidden') {   // (the notes' box, as they're over the map)
+      const s = getComputedStyle(nb), line = parseFloat(s.borderTopWidth) || 0;
+      g.save(); g.shadowBlur = 0; g.globalAlpha = 0.85; g.fillStyle = look.ui.bg; g.fillRect(nr.left, nr.top, nr.width, nr.height); g.globalAlpha = 1;
+      if (line) { g.strokeStyle = s.borderTopColor; g.lineWidth = line; g.strokeRect(nr.left + line / 2, nr.top + line / 2, nr.width - line, nr.height - line); }
+      g.fillStyle = s.getPropertyValue('--sel').trim() || look.ui.hi; g.fillRect(nr.left, nr.top, 3, nr.height); g.restore();
+    }
     for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes p, #bookcap')) {
       const n = el.firstChild;
       if (!n || n.nodeType !== 3 || !el.getClientRects().length) continue;
@@ -2493,8 +2499,13 @@
       if ('letterSpacing' in g) g.letterSpacing = s.letterSpacing === 'normal' ? '0px' : s.letterSpacing;
       for (const m of n.data.matchAll(/\S+/g)) {
         range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
-        const r = range.getBoundingClientRect();
-        g.fillText(m[0], r.left, r.top + r.height / 2);
+        // (one that's broken over two lines, at a hyphen say, goes letter by letter)
+        for (const [c, k] of range.getClientRects().length > 1 ? Array.from(m[0].matchAll(/./gu), (x) => [x[0], x.index]) : [[m[0], 0]]) {
+          range.setStart(n, m.index + k); range.setEnd(n, m.index + k + c.length);
+          const r = range.getBoundingClientRect();
+          if (nr && nb.contains(el) && r.bottom > nr.bottom) continue;   // (scrolled out of the notes' box)
+          g.fillText(c, r.left, r.top + r.height / 2);
+        }
       }
     }
     g.restore();

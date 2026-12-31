@@ -382,6 +382,16 @@
     if (el) { el.hidden = !text; if (text) { el.innerHTML = '<p></p>'; el.firstChild.textContent = text; } }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s) => s.notes); b.classList.toggle('on', !notesOff); }
   }
+  // how much of the map a step's notes will cover: [left, top, right, bottom], or null without any
+  function noteBox(i) {
+    const el = $('plnotes'), text = (!notesOff && plan.steps[i] && plan.steps[i].notes) || '';
+    if (!el || !text) return null;
+    const was = [el.innerHTML, el.hidden], at = app.map.getContainer().getBoundingClientRect();
+    el.innerHTML = '<p></p>'; el.firstChild.textContent = text; el.hidden = false; el.style.setProperty('display', 'block', 'important');   // (put there and taken away again before anything's drawn)
+    const r = el.getBoundingClientRect();
+    el.innerHTML = was[0]; el.hidden = was[1]; el.style.removeProperty('display');
+    return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top] : null;
+  }
   function noNotes(off) { notesOff = off; notes(); }
   // Presenting, the buttons for whoever has only a mouse: they come up as it moves
   let navTimer = 0;
@@ -569,8 +579,8 @@
     if (presenting) {
       const v = app.state.follow ? null : viewFor(i, on), lit = plan.still || (v && plan.steps[i].view) ? [] : litAt(i);
       const all = (dur && on && !v && !plan.still ? newAt(i) : []).concat(lit);
-      const home = all.length ? (v ? sized(v) : back || viewNow()) : back, wide = all.length ? wideFor(all, home, to) : null;
-      held = !!wide && lit.length > 0 && !!wideFor(lit, home, to);
+      const home = all.length ? (v ? sized(v) : back || viewNow()) : back, wide = all.length ? wideFor(all, home, to, i) : null;
+      held = !!wide && lit.length > 0 && !!wideFor(lit, home, to, i);
       if (wide) {   // out to what's new as the units move, and back once it's been seen
         const far = 500 * Math.max(0, Math.min(1, home.z - wide.z - 1));   // (a big move's given longer)
         if (dur) dur = Math.max(2800 + far * 1.5, atView(wide, () => glideFor(from, to)));
@@ -763,14 +773,17 @@
   }
   // The view that takes in what's new, as near as it can be (never nearer than home), and
   // what was being looked at too if that's hardly any wider; null when it would all be on
-  // the screen anyway
-  function wideFor(all, home, to) {
+  // the screen anyway. Clear of the step's notes, too: beside them or below, whichever's nearer in
+  function wideFor(all, home, to, i) {
     const m = app.map, box = m.getContainer(), W = box.clientWidth, H = box.clientHeight;
-    const x0 = W * 0.06, x1 = W * 0.94, y0 = H * 0.13, y1 = H * 0.76;   // (clear of the title and the caption)
+    let x0 = W * 0.06, y0 = H * 0.13;
+    const x1 = W * 0.94, y1 = H * 0.76, note = noteBox(i), NAME = 55;   // (clear of the title and the caption; NAME: room for what's written at a place)
     const mid = home.follow && app.state.follow && followedAt(to) || home.c, pts = all.flat();
     const spread = (ps) => { const q = ps.map((p) => m.project(p)), xs = q.map((a) => a.x), ys = q.map((a) => a.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const inside = (b) => b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
-    if (atView(Object.assign({}, home, { c: mid }), () => inside(spread(pts)))) return null;
+    const under = (ps) => !!note && ps.some((p) => { const a = m.project(p); return a.x > note[0] - NAME && a.x < note[2] + NAME && a.y > note[1] - 12 && a.y < note[3] + 12; });
+    const there = Object.assign({}, home, { c: mid }), seen = atView(there, () => inside(spread(pts)));
+    if (seen && !atView(there, () => under(pts))) return null;
     const fit = (ps) => {
       const lon = ps.map((p) => p[0]), lat = ps.map((p) => p[1]), SW = [Math.min(...lon), Math.min(...lat)], NE = [Math.max(...lon), Math.max(...lat)];
       const cam = m.cameraForBounds([SW, NE], { bearing: home.b, padding: Math.min(W, H) * 0.15 });
@@ -784,8 +797,10 @@
       });
       return v;
     };
-    const both = fit(pts.concat([mid])), only = fit(pts);
-    return only.z - both.z > 0.35 ? only : both;
+    const best = () => { const both = fit(pts.concat([mid])), only = fit(pts); return only.z - both.z > 0.35 ? only : both; }, v = best();
+    if (!atView(v, () => under(pts))) return v;
+    const ways = [[note[2] + NAME, y0], [x0, note[3] + 24]].filter((q) => x1 - q[0] > W * 0.4 && y1 - q[1] > H * 0.2).map((q) => { [x0, y0] = q; return best(); }).filter((q) => !atView(q, () => under(pts)));
+    return ways.sort((a, b) => b.z - a.z)[0] || (seen ? null : v);
   }
   // back to the view before, or to the squadron it was following, where that is now
   function goBack(ms) {
