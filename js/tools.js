@@ -24,6 +24,7 @@
 
   let app = null;          // { map, state, store, colorOf(side), fmt*, select, gh, heightE, shownName, ... }
   let rec = null, mission = null, tmap = null;
+  let goals = [];          // those that are nowhere on the map: { name, faction, score, ids }
   let objectives = [];     // shown ones, deduplicated, with their spots placed: { name, type, faction, spots: [{ lon, lat, r, o }] }
   let routes = [], bases = [];
   const $ = (id) => document.getElementById(id);
@@ -204,7 +205,7 @@
     if (was !== storeKey()) past = [];
     picks = same ? at.map((i) => lines[i]).filter(Boolean) : [];
     touched = same && lines[one] || null;
-    objectives = []; routes = []; bases = [];
+    objectives = []; goals = []; routes = []; bases = [];
     if (mission) place();
     renderBrief();
     if (!mission) $('brief').hidden = true;
@@ -240,8 +241,19 @@
       return mb ? { x: mb.x, z: mb.z, r: 1000, name: mb.name } : null;
     };
     const seen = new Map();
-    for (const ob of mission.objectives) {
-      if (PLUMBING.has(ob.type)) continue;
+    // a route's waypoints in the order they're flown, where its first one is in the list
+    const legs = new Map(); for (const o of mission.objectives) if (o.way) { if (!legs.has(o.way)) legs.set(o.way, []); legs.get(o.way).push(o); }
+    const stemOf = (n) => { const m = /^(.*?)[\s_#-]*\d/.exec(n); return m ? tidy(m[1]) : ''; };
+    // bearings: waypoints with no size can't be reached, they only point somewhere. A few alike but for their numbers are one entry
+    const alike = (o) => (!o.way && o.type === 'ReachWaypoints' && stemOf(o.name) && o.spots.length === 1 && o.spots[0].at && !o.spots[0].r ? 'points|' + stemOf(o.name).toLowerCase() + '|' + o.faction + '|' + o.hidden : '');
+    const many = new Map(); for (const o of mission.objectives) { const k = alike(o); if (k) many.set(k, (many.get(k) || 0) + 1); }
+    const inTurn = mission.objectives.flatMap((o) => (!o.way ? [o] : legs.get(o.way)[0] === o ? legs.get(o.way).slice().sort((a, b) => a.leg - b.leg) : []));
+    let head = null;   // the route's first waypoint
+    goals = [];
+    for (const ob of inTurn) {
+      // what it all adds up to ("Six deliveries"), or a score to reach: nowhere on the map, but said in the briefing
+      if ((ob.type === 'CompleteOtherObjective' || (ob.type === 'FactionScore' && !ob.spots.length)) && !ob.hidden && ob.name !== ob.type) goals.push({ name: tidy(ob.name), faction: ob.faction, score: ob.score, ids: [ob.id] });
+      if (PLUMBING.has(ob.type) || (!ob.spots.length && ob.name === ob.type)) continue;   // (the latter's one the mission's editor left behind)
       const spots = [];
       for (const s of ob.spots) {
         if (s.base) { const b = baseNamed(s.base); if (b) spots.push({ lon: b.x / DEG, lat: b.z / DEG, r: b.r, base: b.name }); continue; }
@@ -253,17 +265,24 @@
       }
       // One entry per aim: a mission repeats an objective over its phases with other
       // targets ("Destroy TBM launchers" eight times), so those are put together
-      const key = [ob.name.toLowerCase(), ob.faction, ob.type].join('|');
+      if (ob.way && (!head || head.way !== ob.way)) head = ob;
+      const points = many.get(alike(ob)) > 3 ? alike(ob) : '', name = ob.way ? tidy(head.name) : points ? stemOf(ob.name) : tidy(ob.name);
+      // (a route flown again later, "Wave 2", is the same one: it has the same name and way)
+      const key = points || (ob.way ? 'way|' : '') + [(ob.way ? head : ob).name.toLowerCase(), ob.faction, ob.type].join('|');
       let into = seen.get(key);
-      if (!into) { into = { name: tidy(ob.name), type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], ids: [], at: new Map() }; seen.set(key, into); objectives.push(into); }
+      if (!into) { into = { name, type: ob.type, faction: ob.faction, hidden: true, score: ob.score, spots: [], ids: [], at: new Map() }; seen.set(key, into); objectives.push(into); }
       into.hidden = into.hidden && ob.hidden;
       into.ids.push(ob.id);
+      if (ob.way) { into.way = into.way || { first: ob.way, pts: [], names: [] }; if (into.way.first === ob.way) for (const sp of spots) { const p = into.way.pts, l = p[p.length - 1]; if (!l || metres([l.lon, l.lat], [sp.lon, sp.lat]) > 60) { p.push(sp); into.way.names.push(tidy(ob.name)); } } }
+      if (points) (into.points = into.points || []).push(tidy(ob.name));
       for (const sp of spots) {
         sp.ids = [ob.id];
         const k = Math.round(sp.lon * 1e5) + ':' + Math.round(sp.lat * 1e5);
         if (!into.at.has(k)) { into.at.set(k, sp); into.spots.push(sp); } else into.at.get(k).ids.push(ob.id);
       }
     }
+    // a long route goes by what its waypoints' names share; a short one, by its ends
+    for (const o of objectives) if (o.way) { const n = o.way.names; o.name = o.way.pts.length > NAMED ? stemOf(n[0]) || n[0] : n.length > 1 && n[0] !== n[n.length - 1] ? n[0] + ' → ' + n[n.length - 1] : n[0]; }
     // shown ones first, then yours (the recording's author's side) before theirs
     const mine = rec.friendly ? Object.keys(FACTION_SIDE).find((f) => FACTION_SIDE[f] === rec.friendly) || null : null;
     briefFor = mine;
@@ -297,6 +316,7 @@
     const full = (ob.name || '').toUpperCase();
     // (one that says what to do in its own words: "Defend the base" may be done by destroying
     // its attackers, and "DESTROY · DEFEND THE BASE" says the opposite)
+    if (ob.way) return 'ROUTE · ' + full;
     if (OWN_VERB.test(full)) return full;
     let n = full.replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
     if (!n || /^(AIRBASE|FACTION ?SCORE)$/.test(n)) return verb;
@@ -319,6 +339,7 @@
   function standing(ob, t) {
     const when = whenOf(ob);
     if (when === 'later' || when === 'done') return when.toUpperCase();
+    if (ob.way) { const n = ob.way.pts.length, i = when ? ob.way.pts.findIndex(underWay) : -1; return i >= 0 ? 'WAYPOINT ' + (i + 1) + ' OF ' + n : n + ' WAYPOINTS'; }
     const units = ob.spots.filter((s) => s.o && underWay(s));
     if (units.length && units.every((s) => s.o.planTok)) return units.length + (units.length === 1 ? ' UNIT' : ' UNITS');   // (a plan: nothing's been destroyed)
     if ((ob.type === 'DestroyUnits') && units.length) {
@@ -350,6 +371,12 @@
     const was = skyBits(s.skyWas || (mission && mission.env) || {});
     return skyBits(s.sky).filter((b) => !was.includes(b)).join(' · ');
   }
+  // where a route goes, by the names of its ends, less what's the same in all of them
+  function ends(o) {
+    if (!o.way || o.way.pts.length <= NAMED) return '';
+    const n = o.way.names, last = (s) => s.replace(/^.*?\d+(\s*\/\s*\d+)?[\s|:·.-]*/, '') || s;
+    return n[0] === n[n.length - 1] ? '' : ' · ' + last(n[0]) + ' → ' + last(n[n.length - 1]);
+  }
   function renderBrief() {
     const el = $('brief');
     if (!mission) { el.innerHTML = ''; return; }
@@ -364,10 +391,11 @@
       (briefFor ? '<div class="for">' + (mark || '') + '<span>' + esc(Emblems.name(Emblems.ofSide(FACTION_SIDE[briefFor])) || briefFor.toUpperCase()) + ' · YOUR BRIEFING</span></div>' : '') +
       '<div class="cond"' + (st0 && st0.sky ? ' title="As this step has them: the mission changes them as it goes"' : '') + '>' + bits.join(' · ') + '</div>' +
       (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
+      (goals.some((g) => show.hidden || !enemyOf(g)) ? '<h3>OVERALL</h3><ol class="obj">' + goals.filter((g) => show.hidden || !enemyOf(g)).map((g) => '<li class="goal"><i style="background:' + factionColour(g.faction) + '">★</i><b>' + esc(g.name.toUpperCase()) + '</b><span class="st">' + (g.score ? 'TO ' + g.score + ' POINTS' : '') + '</span><small>' + esc((g.faction || 'BOTH').toUpperCase()) + '</small></li>').join('') + '</ol>' : '') +
       '<h3>OBJECTIVES</h3><ol class="obj">' +
       (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' +
         esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
-        '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '')) + '</small></li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
+        '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '') + ends(o)) + '</small>' + (o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
       '</ol>' +
       (theirs ? '<p class="src">+ ' + theirs + ' OF THE ENEMY\'S, NOT IN YOUR BRIEFING: TICK ' + 'HIDDEN AND THE ENEMY\'S TO SEE THEM.</p>' : '') +
       '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', briefFor ? 'HIDDEN AND THE ENEMY\'S' : 'HIDDEN ONES']]
@@ -1104,7 +1132,95 @@
     was.main = main.k; was.numbered = new Set(by.slice(1).map((m) => m.k));
     return by;
   }
+  // A route: a line through its waypoints in turn, a dot at each and an arrowhead now and then, and a
+  // bracket round either end. A short one has a plate at each waypoint, with its name (in a plan's
+  // step, only at the one to fly to next); a long one, one at the start, its number at the end too
+  const NAMED = 8;   // waypoints: the most that have their names
+  function drawWay(env, ob) {
+    const { ctx, P, big } = env, col = factionColour(ob.faction), was = wasOf(ob), pts = ob.way.pts, d = 11 * big;
+    const s = pts.map((q) => P(q.lon, q.lat, gz(env, q.lon, q.lat))), line = pts.map((q) => [q.lon, q.lat]);
+    ctx.setLineDash([]); ctx.lineJoin = ctx.lineCap = 'round';
+    for (const [w, c, a] of [[5.5, env.look.ui.bg, 0.55], [2.2, col, 0.9]]) { ctx.beginPath(); groundPath(env, line); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a; ctx.stroke(); }
+    ctx.fillStyle = col; ctx.globalAlpha = 1;
+    let run = 0;
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], b = s[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!a[2] || !b[2]) { run = 0; continue; }
+      if (i < s.length - 1 && l > 7 * big) { ctx.beginPath(); ctx.arc(b[0], b[1], 2.4 * big, 0, Math.PI * 2); ctx.fill(); }
+      if ((run += l) < 90 * big || l < 12 * big) continue;
+      run = 0;
+      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, h = 6 * big;
+      ctx.beginPath(); ctx.moveTo(x + ux * h, y + uy * h); ctx.lineTo(x - ux * h - uy * h * 0.9, y - uy * h + ux * h * 0.9); ctx.lineTo(x - ux * h + uy * h * 0.9, y - uy * h - ux * h * 0.9); ctx.closePath(); ctx.fill();
+    }
+    const on = (p) => p[2] && p[0] > -d && p[1] > -d && p[0] < innerWidth + d && p[1] < innerHeight + d, A = s[0], B = s[s.length - 1];
+    for (const p of [A, B]) if (on(p)) markOf(env.look).corners(ctx, { x: p[0], y: p[1], d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
+    if (pts.length <= NAMED && ob.way.names.length === pts.length) {
+      pts.forEach((q, i) => { if (on(s[i])) plates.push({ n: String(numberOf(ob)), text: underWay(q) ? ob.way.names[i].toUpperCase() : '', count: '', col, x: s[i][0], y: s[i][1] - d, met: !underWay(q), others: [], was: wasOf(q).plate }); });
+      return;
+    }
+    // (either end off the screen: the plate goes by the one that isn't, or by the first waypoint in view)
+    const at = on(A) ? A : on(B) ? B : s.find(on);
+    if (at) plates.push({ n: String(numberOf(ob)), text: say(ob), count: '', col, x: at[0], y: at[1] - d, met: false, others: at === A && on(B) ? [[B[0], B[1] - d]] : [], was: was.plate });
+  }
+  // Many targets close together are one place to go: an outline round them, in place of a
+  // bracket each, till you're near enough to tell them apart. Solid round what's to be destroyed,
+  // dotted round what's to be found, and with a rampart's teeth round your own to be kept safe
+  const FLOCK = 5, REACH = 3000, ROUND = 700;   // how many, how far apart at most (m), and the room left round them (m)
+  const KEEP = /\b(DEFEND|PROTECT|ESCORT|HOLD)\b/i;
+  const flocks = new WeakMap();   // by objective: { sig, list: [{ of: the targets, pts: the outline }] }
+  function areas(env, ob, seen, col) {
+    const there = seen.filter((q) => !q.gone);
+    if (there.length < FLOCK) return;
+    const { ctx, P, big } = env, sig = there.map((q) => Math.round(q.lon * DEG / 40) + ',' + Math.round(q.lat * DEG / 40)).join(';');
+    let f = flocks.get(ob);
+    if (!f || f.sig !== sig) {
+      const left = new Set(there), list = [];
+      while (left.size) {
+        const [q] = left, of = [q]; left.delete(q);
+        for (let i = 0; i < of.length; i++) for (const o of left) if (metres([of[i].lon, of[i].lat], [o.lon, o.lat]) < REACH) { left.delete(o); of.push(o); }
+        if (of.length >= FLOCK) list.push({ of: new Set(of.map((o) => o.k)), pts: round(of) });
+      }
+      flocks.set(ob, f = { sig, list });
+    }
+    const keep = KEEP.test(ob.name) && ob.spots.every((s) => !s.o || s.o.side === sideOfFaction(ob.faction));
+    for (const { of, pts } of f.list) {
+      const s = pts.map(([lon, lat]) => P(lon, lat, gz(env, lon, lat)));
+      if (s.some((p) => !p[2])) continue;
+      const xs = s.map((p) => p[0]), ys = s.map((p) => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+      if (Math.max(w / innerWidth, h / innerHeight) > 0.4) continue;   // (near enough: a bracket each)
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
+      ctx.beginPath(); for (const p of s) ctx.lineTo(p[0], p[1]); ctx.closePath();
+      ctx.globalAlpha = 0.08; ctx.fillStyle = col; ctx.fill();
+      ctx.globalAlpha = 0.5; ctx.strokeStyle = env.look.ui.bg; ctx.lineWidth = 4.5 * big; ctx.stroke();
+      if (ob.type === 'SpotUnit') ctx.setLineDash([1, 6 * big]);
+      ctx.globalAlpha = 0.95; ctx.strokeStyle = col; ctx.lineWidth = 2 * big; ctx.stroke(); ctx.setLineDash([]);
+      const cx = xs.reduce((a, b) => a + b, 0) / s.length, cy = ys.reduce((a, b) => a + b, 0) / s.length;
+      if (keep) {
+        ctx.beginPath();
+        let run = 0;
+        for (let i = 0; i < s.length; i++) {
+          const a = s[i], b = s[(i + 1) % s.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          let nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
+          if (nx * ((a[0] + b[0]) / 2 - cx) + ny * ((a[1] + b[1]) / 2 - cy) < 0) { nx = -nx; ny = -ny; }
+          for (; run < l; run += 11 * big) { const x = a[0] + (b[0] - a[0]) * run / l, y = a[1] + (b[1] - a[1]) * run / l; ctx.moveTo(x, y); ctx.lineTo(x + nx * 6 * big, y + ny * 6 * big); }
+          run -= l;
+        }
+        ctx.stroke();
+      }
+      // one mark for the lot, at its top, for the plate to stand on
+      const top = s.reduce((a, b) => (b[1] < a[1] ? b : a)), first = seen.find((q) => of.has(q.k));
+      for (let i = seen.length - 1; i >= 0; i--) if (of.has(seen[i].k) && !seen[i].gone) seen.splice(i, 1);
+      seen.push({ x: top[0], y: top[1] + 13 * big, p: top, gone: false, k: first.k, area: true, off: top[0] < 0 || top[1] < 0 || top[0] > innerWidth || top[1] > innerHeight });
+    }
+  }
+  // the outline round some places, with room to spare: the hull of a circle about each
+  function round(of) {
+    const all = of.flatMap((q) => Array.from({ length: 16 }, (_, i) => [q.lon + Math.cos(i * Math.PI / 8) * ROUND / DEG, q.lat + Math.sin(i * Math.PI / 8) * ROUND / DEG])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = (l) => { const h = []; for (const p of l) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (p[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (p[0] - h[h.length - 2][0]) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); };
+    return half(all).concat(half(all.slice().reverse()));
+  }
   function drawTargets(env, ob) {
+    if (ob.way && ob.way.pts.length > 1) { if (ob.spots.some(underWay)) drawWay(env, ob); return; }
     const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [], was = wasOf(ob.key || ob);
     let units = 0, lost = 0;
     const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';
@@ -1115,16 +1231,17 @@
       if (s.o || mine) { units++; if (gone) lost++; }
       const lon = st ? st.lon : s.lon, lat = st ? st.lat : s.lat;
       const p = P(lon, lat, st && env.flying(s.o) ? env.unitZ(s.o, st) : gz(env, lon, lat));
-      if (!p[2]) continue;
+      if (!p[2]) { seen.push({ gone, k: s.o || s, lon, lat, off: true }); continue; }
       if (s.r && !s.base) { ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.8 * big; ctx.setLineDash([6, 4]); ring(env, lon, lat, s.r); ctx.stroke(); ctx.setLineDash([]); }
-      if (p[0] < -d || p[1] < -d || p[0] > innerWidth + d || p[1] > innerHeight + d) continue;
-      seen.push({ x: p[0], y: p[1], p, gone, k: s.o || s });
+      seen.push({ x: p[0], y: p[1], p, gone, k: s.o || s, lon, lat, off: p[0] < -d || p[1] < -d || p[0] > innerWidth + d || p[1] > innerHeight + d });
     }
+    if (/^(DestroyUnits|SpotUnit)$/.test(ob.type) && !ob.n) areas(env, ob, seen, col);
+    for (let i = seen.length - 1; i >= 0; i--) if (seen[i].off) seen.splice(i, 1);   // (off the screen: only of use to an area's outline)
     seen.sort((a, b) => a.gone - b.gone);   // (those still there first)
     const marks = crowd(seen, d, was);
-    for (const { x, y, p, gone } of marks) {
+    for (const { x, y, p, gone, area } of marks) {
       ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.globalAlpha = gone ? 0.4 : 1;
-      markOf(env.look).corners(ctx, { x, y, d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
+      if (!area) markOf(env.look).corners(ctx, { x, y, d, col, big, bg: env.look.ui.bg, ui: env.look.ui, rgba: Wire.rgba, seed: numberOf(ob) + 2 });
       if (env.look.beam && !gone) beam(ctx, p, col, env.look.beam);
     }
     ctx.globalAlpha = 1;
