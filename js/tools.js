@@ -7,7 +7,7 @@
  * clicks, drags and keys (Tools.click, Tools.key, and its own listeners here), so a
  * tool in use takes the mouse and the map doesn't pan under it.
  *
- * window.Tools = { pen, init(app), setRecording(rec, map, mission), draw(env, under), click(e, near), cursor(e, near), key(e), active() }
+ * window.Tools = { init(app), setRecording(rec, map, mission), draw(env, under), click(e, near), cursor(e, near), key(e), active() }
  */
 (function () {
   'use strict';
@@ -1978,6 +1978,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { pen, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();
