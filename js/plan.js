@@ -376,16 +376,22 @@
     if (fresh) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
   }
   // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away),
-  // and under them the objectives it's about: those it highlights, or with none, those attached to its phase
+  // and under them the objectives it's about: those it highlights, or with none, those attached to its phase.
+  // With both, each folds to its heading at a click. The notes are open first, and once there's been time to
+  // read them the objectives are instead: once a step, and not if one's been clicked there
   function aimsFor(i) {
     const s = plan && plan.steps[i], ph = s && phaseAt(i); if (!s || !Tools.listed) return [];
     const own = s.lit ? Tools.listed(s.lit) : [];
     return own.length || !ph ? own : Tools.listed(plan.steps[ph.at].ties || []);
   }
   const AIMS = 8;   // the most listed: past that, how many more. (Where a route goes is only said in a short list: a video can't scroll)
-  function noteHtml(i) {
+  let part = { key: '', notes: true, aims: false, due: 0 };   // the step on screen's: which are open; due: the timer that turns it over
+  function noteHtml(i, open = part) {
     const st = plan && plan.steps[i], l = st ? aimsFor(i) : [], cut = l.length > AIMS ? AIMS - 1 : l.length;
-    return (st && st.notes ? '<p>' + esc(st.notes) + '</p>' : '') + (l.length ? '<h3>' + (l.length > 1 ? 'OBJECTIVES' : 'OBJECTIVE') + '</h3><ol class="obj">' +
+    const both = !!(st && st.notes && l.length), title = l.length > 1 ? 'OBJECTIVES' : 'OBJECTIVE';
+    const head = (k, say) => '<button data-part="' + k + '" aria-expanded="' + !!open[k] + '" title="Click to ' + (open[k] ? 'fold' : 'open') + '">' + say + '</button>';
+    return (both ? head('notes', 'NOTES') : '') + (st && st.notes && (!both || open.notes) ? '<p>' + esc(st.notes) + '</p>' : '') +
+      (both ? head('aims', title + (l.length > 1 ? ' · ' + l.length : '')) : l.length ? '<h3>' + title + '</h3>' : '') + (l.length && (!both || open.aims) ? '<ol class="obj">' +
       l.slice(0, cut).map((o) => '<li><i style="background:' + o.col + '">' + o.n + '</i><b>' + esc(o.name) + '</b><span class="st">' + esc(o.count) + '</span>' + (o.ends && l.length < 4 ? '<small>' + esc(o.ends) + '</small>' : '') + '</li>').join('') +
       (cut < l.length ? '<li><small>+ ' + (l.length - cut) + ' MORE</small></li>' : '') + '</ol>' : '');
   }
@@ -393,19 +399,28 @@
   const toRead = (i) => (notesOff ? '' : (plan.steps[i].notes || '') + aimsFor(i).slice(0, AIMS).map((o) => o.name).join(''));
   let notesOff = false;
   function notes() {
-    const el = $('plnotes'), html = presenting && !roaming && !notesOff && plan ? noteHtml(cur()) : '';
-    if (el) { el.hidden = !html; if (html) el.innerHTML = html; }
+    const el = $('plnotes'), on = presenting && !roaming && !notesOff && !!plan, key = presenting && plan ? plan.id + '|' + plan.steps[cur()].id : '';
+    if (key !== part.key) { clearTimeout(part.due); part = { key, notes: true, aims: false, due: 0 }; }
+    const html = on ? noteHtml(cur()) : '';
+    if (el) { el.hidden = !html; if (html && el.innerHTML !== html) el.innerHTML = html; }
+    if (html && !part.due && heading < 0 && html.includes('data-part')) {   // (there, and not on the way)
+      const mine = part; mine.due = setTimeout(() => { if (part === mine) { mine.notes = false; mine.aims = true; notes(); } }, Math.max(3000, 1000 + 45 * plan.steps[cur()].notes.length));
+    }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s, i) => s.notes || aimsFor(i).length); b.classList.toggle('on', !notesOff); }
   }
-  // how much of the map a step's notes will cover: [left, top, right, bottom], or null without any
+  function fold(b) {
+    const k = b.dataset.part; b.blur(); clearTimeout(part.due); part.due = -1;
+    part[k] = !part[k]; notes();
+  }
+  // how much of the map a step's notes will cover, whichever's open: [left, top, right, bottom], or null without any
   function noteBox(i) {
-    const el = $('plnotes'), html = notesOff ? '' : noteHtml(i);
+    const el = $('plnotes'), sides = notesOff ? [] : [noteHtml(i, { notes: true }), noteHtml(i, { aims: true })], html = sides[0];
     if (!el || !html) return null;
     const was = [el.innerHTML, el.hidden], at = app.map.getContainer().getBoundingClientRect();
     el.innerHTML = html; el.hidden = false; el.style.setProperty('display', 'block', 'important');   // (put there and taken away again before anything's drawn)
-    const r = el.getBoundingClientRect();
+    const r = el.getBoundingClientRect(); el.innerHTML = sides[1]; const low = Math.max(r.bottom, el.getBoundingClientRect().bottom);
     el.innerHTML = was[0]; el.hidden = was[1]; el.style.removeProperty('display');
-    return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top] : null;
+    return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, low - at.top] : null;
   }
   function noNotes(off) { notesOff = off; notes(); }
   // Presenting, the buttons for whoever has only a mouse: they come up as it moves
@@ -3077,7 +3092,7 @@
     const keys = document.createElement('div'); keys.id = 'plkeys'; keys.hidden = true;
     document.body.appendChild(keys);
     const said = document.createElement('div'); said.id = 'plnotes'; said.className = 'panel'; said.hidden = true;
-    document.body.appendChild(said);
+    document.body.appendChild(said); $('plnotes').onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) fold(b); };
     const nav = document.createElement('div'); nav.id = 'plnav'; nav.className = 'panel';
     nav.innerHTML = '<button id="pn-back" title="The step before (←)">◀ BACK</button><button id="pn-on" title="The next step (Space or →)">NEXT ▶</button><button id="pn-notes" title="Show or hide the notes" hidden>NOTES</button><button id="pn-full" title="Full screen, or out of it (F11)">FULL SCREEN</button><button id="pn-end" title="Stop presenting (Esc)">END</button>';
     nav.onclick = (e) => { const b = e.target.closest('button'); if (b) navigate(b); };
