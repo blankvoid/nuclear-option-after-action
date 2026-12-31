@@ -47,7 +47,7 @@ test('a click picks a unit\'s squadron, or on the empty map is the next step', (
   w.Embed.wear({ tapSquad: (u) => { did.push('squad ' + u); return true; }, map: { cooperativeGestures: { isEnabled: () => true, isBypassed: (e) => !!e.metaKey } } });
   w.Embed.tap({}, 'ANVIL 1'); w.Embed.tap({}, null); assert.deepStrictEqual(did, ['squad ANVIL 1', 'on']);
   w.Opening.up = true; w.Embed.tap({}, 'ANVIL 1'); assert.strictEqual(did.pop(), 'on'); w.Opening.up = false;   // (under a phase's title, it can't be seen)
-  w.Plan.over = true; w.Embed.tap({}, 'ANVIL 1'); w.Embed.tap({}, null); assert.strictEqual(did.length, 2);   // (over: there's nothing under the end card to click)
+  w.Plan.over = true; w.Embed.tap({}, 'ANVIL 1'); assert.strictEqual(did.pop(), 'on');   // (over: wherever the end card's clicked, it's on to the free look)
   assert.deepStrictEqual([{}, { ctrlKey: true }, { metaKey: true }].map(w.Embed.passes), [true, false, false]);   // (a wheel is the page's, but with Ctrl or a Mac's Cmd)
 });
 

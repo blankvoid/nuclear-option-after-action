@@ -218,7 +218,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 body.presenting #squads { bottom: 16px; zoom: var(--big, 1); }
 /* presenting a plan: the map, the title, the caption and how far the briefing has got */
 body.presenting #status, body.presenting #gridref, body.presenting #roster, body.presenting #card, body.presenting #feed,
-body.presenting #bar, body.presenting #planpanel, body.presenting #toolrail, body.presenting #toolhint, body.presenting #brief,
+body.presenting #bar, body.presenting #planpanel, body.presenting #toolrail, body.presenting #toolhint, body.presenting:not(.roaming) #brief,
 body.presenting #sub { display: none !important; }
 /* (--big: bigger on a big window, as the units are: see sizeUp in app.js) */
 body.presenting #plcaption { bottom: 64px; }
@@ -699,7 +699,7 @@ body:has(#plcard:not([hidden])) #planpanel #pl-guide { display: none; }
   #roster { right: 8px; margin-top: 12px; max-height: 32vh !important; }
   #card { left: 58px; right: 8px; top: auto; bottom: calc(76px + var(--low)); max-width: none; max-height: 34vh; overflow: auto; }
   #feed { left: 58px; right: 8px; max-width: none; }
-  #card:not([hidden]) ~ #feed, body:has(#card:not([hidden])) #squads { display: none; }
+  #card:not([hidden]) ~ #feed, body:not(.roaming):has(#card:not([hidden])) #squads { display: none; }
   #squads { right: 8px; }
   #brief { left: 58px; right: 8px; width: auto; z-index: 6; }
   #plcard { left: 8px; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 8; }
@@ -738,7 +738,8 @@ body.embed { --low: 0px !important; }   /* (it has a bar of its own) */
 #folders ul { list-style: none; padding: 0 0 0 14px; margin: 6px 0 0; font-size: 12px; word-break: break-all; }
 
 /* one briefing, in somebody else's page (embed.js): the map, and a bar to step through it */
-body.embed :is(#status, #gridref, #roster, #card, #feed, #bar, #planpanel, #toolrail, #toolhint, #brief, #sub, #noground, #plcount, #plkeys, #picker, #planpick, #lookcard) { display: none !important; }
+body.embed :is(#status, #gridref, #roster, #card, #feed, #bar, #planpanel, #toolrail, #toolhint, #sub, #noground, #plcount, #picker, #planpick, #lookcard) { display: none !important; }
+body.embed:not(.roaming) :is(#brief, #plkeys) { display: none !important; }
 body.embed:not(.presenting) :is(#head, #plcaption, #squads, #ckey) { display: none; }   /* (till it's started) */
 #emstart { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); text-align: center; }
 #emstart .panel { padding: 20px 28px; max-width: 86vw; }
@@ -755,8 +756,16 @@ body.embed:not(.presenting) :is(#head, #plcaption, #squads, #ckey) { display: no
 #embar select { flex: 0 1 240px; min-width: 70px; background: var(--wash); color: var(--ui-hi); border: 1px solid var(--line); font: 13px var(--font); padding: 6px; }
 #emtip { position: absolute; z-index: 12; padding: 4px 9px; font-size: 13px; color: var(--ui-hi); pointer-events: none; white-space: nowrap; }
 body.embed.presenting #squads { bottom: 60px; }
+/* after the end, a free look: the map and two lists */
+body.roaming #plcaption { display: none; }
+body.roaming #brief { left: 22px; top: calc(96px * var(--big, 1)); width: 340px; max-width: calc(100vw - 44px); box-sizing: border-box; max-height: calc(100% - 200px) !important; }
+body.roaming #brief.folded { width: auto; }
+body.roaming #squads { max-height: 45vh; }
+body.embed.roaming #plkeys { bottom: 60px; }
 @media (max-width: 760px), (max-height: 460px) {
-  body.embed #squads { display: none; }
+  body.embed:not(.roaming) #squads { display: none; }
+  body.roaming #brief { left: 8px; top: 64px; max-width: calc(100vw - 16px); max-height: 45vh !important; }
+  body.roaming #plkeys { bottom: 56px; font-size: 11px; letter-spacing: .06em; } body.embed.roaming #plkeys { bottom: 100px; }
   body.embed.presenting #plcaption b { font-size: 24px; }
 }
 #em-more { display: flex; gap: 6px; } #em-dots { display: none; }

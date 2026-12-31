@@ -47,9 +47,9 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   for (const f of ['js/store.js', 'js/lists.js', 'js/replays.js', 'js/missions.js', 'js/acmi.js', 'js/links.js', 'js/plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
   w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start(i) { w.Opening.begun = i; }, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
-  w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines) };
+  w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines), listsAny: () => true, allPlaces: () => [], unlight: () => false, aimAt: () => false };
   const openRec = async (rec) => { state.rec = rec; lines = store.get(rec.linesKey, []); };
-  const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
+  const app = new Proxy({ state, store, openRec, map: Object.assign(element(), { getZoom: () => 9, getMinZoom: () => 5, project: (p) => ({ x: p[0], y: p[1] }), unproject: (p) => ({ lng: p[0], lat: p[1] }), cameraForBounds: () => null, getPitch: () => 0, getBearing: () => 0, getCenter: () => ({ lng: 0, lat: 0 }), getContainer: () => ({ clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) }), keyboard: { enable() {}, disable() {} }, doubleClickZoom: { enable() {}, disable() {} } }), say: (m) => said.push(m), groundAt: () => 0, seek: (t) => { state.t = t; }, squadUnits: () => [], squadOf: () => null, sizeClass: () => 1, loading: () => false, bases: () => [], select() {} },
     { get: (t, k) => (k in t ? t[k] : () => null) });
   w.Plan.init(app);
   return Object.assign(w, { app, state, said, files, kept, store, element: (id) => w.document.getElementById(id), others,
@@ -462,6 +462,20 @@ test('going on from the last step says the briefing is over, and it stays till i
   w.Plan.toStep(1, false); press(); press('Escape'); assert.equal(over(), null); assert.ok(!w.Plan.presenting());
 });
 
+test('on from the end card there is a free look at the whole plan, and back from it is the last step', async () => {
+  const w = page(); await wait(5);
+  let now = 5000; w.performance = { now: () => now }; w.matchMedia = () => ({ matches: false });
+  const press = (key = 'ArrowRight') => w.Plan.key({ key, preventDefault() {} }), up = () => [...w.recorded()].filter((o) => o.t0 <= w.state.t && w.state.t <= o.t1).map((o) => o.props.CallSign).sort(), saved = () => JSON.stringify(w.store.get('plan.' + w.Plan.id()).tokens);
+  const tk = (id, more) => Object.assign({ id, type: 'jet', side: 'Violet', label: id, lon: 0, lat: 0, agl: 0, hdg: 0 }, more);
+  await w.open(plan({ side: 'Boscali', steps: [{ id: 's1', title: '' }, { id: 's2', title: '' }], tokens: [tk('EARLY', { until: 's1' }), tk('LATE', { from: 's2' }), tk('SECRET', { see: 'Primeva' })] })); await wait(5);
+  const was = saved();
+  w.Plan.present(); w.Plan.toStep(1, false); press(); press(); assert.ok(w.Opening.over && !w.Plan.roaming(), 'a click too many');
+  now += 2000; press(); assert.ok(w.Plan.roaming() && w.Plan.presenting()); assert.equal(w.Opening.over, null);
+  assert.deepEqual(up(), ['EARLY', 'LATE']);   // (and not what's kept from this side)
+  press(); assert.ok(w.Plan.roaming()); press('Delete'); press('ArrowLeft'); assert.ok(!w.Plan.roaming() && w.Plan.presenting()); assert.equal(w.Plan.at(), 1);
+  press(); now += 2000; press(); press('Escape'); assert.ok(!w.Plan.roaming() && !w.Plan.presenting()); assert.equal(saved(), was);
+});
+
 test("a step's caption comes in once, not again on arriving", async () => {
   const w = page(); await wait(5);
   let now = 0, due = [], came = 0;
@@ -580,4 +594,17 @@ test('the objectives a step highlights go in a link, and a copy for one side has
   const p = plan({ steps }), back = await L.read(new URL(await L.pack(p)).hash);
   assert.deepStrictEqual(lits(back), steps.map((s) => s.lit));
   assert.deepStrictEqual(lits(L.clean(plan({ steps: [{ id: 's1', lit: 'x' }, { id: 's2', lit: [1, {}, ''] }, { id: 's3', lit: ['ok'] }] }))), [null, null, ['ok']]);
+});
+
+test('the free look after a briefing has every unit where it was last, through every step, and leaves the plan as it was', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'js', 'plan.js'), 'utf8'), cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+  const plan = { steps: [{ id: 's1' }, { id: 's2' }, { id: 's3' }], tokens: [
+    { id: 'a', lon: 0, lat: 0, agl: 5, until: 's2', dead: true, keys: { s2: { lon: 1, lat: 1 }, s3: { lon: 9, lat: 9 } }, bend: { s2: [0, 1] } },
+    { id: 'b', lon: 2, lat: 2, from: 's3', until: 's3' }, { id: 'c', type: 'bomb', lon: 3, lat: 3, from: 's2' }] };
+  const was = JSON.stringify(plan);
+  const gathered = new Function('plan', 'ktOf', cut('  function fromIdx(', '\n') + '\n' + cut('  function untilIdx(', '\n') + '\n' + cut('  function poseAt(', '\n  // The way') + '\n' + cut('  function gathered(', '\n  function roam(') + '\nreturn gathered;')(plan, (t) => (t === 'bomb' ? 20 : 0));
+  const [a, b, c] = JSON.parse(JSON.stringify(gathered(plan).tokens));
+  assert.deepStrictEqual(a, { id: 'a', lon: 1, lat: 1, agl: 5, hdg: 0 }); assert.deepStrictEqual([b.lon, b.from, b.until], [2, undefined, undefined]);
+  assert.strictEqual(c.from, 's2');   // (a strike still goes off when it did)
+  assert.strictEqual(JSON.stringify(plan), was);
 });

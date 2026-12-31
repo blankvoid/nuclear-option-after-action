@@ -378,7 +378,7 @@
   // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away)
   let notesOff = false;
   function notes() {
-    const el = $('plnotes'), st = plan && plan.steps[cur()], text = (presenting && !notesOff && st && st.notes) || '';
+    const el = $('plnotes'), st = plan && plan.steps[cur()], text = (presenting && !roaming && !notesOff && st && st.notes) || '';
     if (el) { el.hidden = !text; if (text) { el.innerHTML = '<p></p>'; el.firstChild.textContent = text; } }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s) => s.notes); b.classList.toggle('on', !notesOff); }
   }
@@ -551,6 +551,7 @@
   const aim = () => (heading >= 0 ? heading : cur());
   function goStep(i, smooth, said, fell) {   // said: its phase's title has been up; fell: what's destroyed on the way has been seen to go
     if (!plan) return;
+    if (roaming) unroam();
     const over = unfinish();   // (the end's fading: let it)
     leading = false;
     if (!said) { if (struck > performance.now()) struck = -1e9; Opening.untitle(over); document.body.classList.remove('titled'); }
@@ -662,18 +663,62 @@
     }
     return { units, lines: Tools.lines().filter((L) => !hidden_(L) && Array.isArray(L.pts) && L.pts.length > 1).map((L) => ({ pts: L.pts, kind: L.kind, name: L.name || '', col: Tools.colour ? Tools.colour(L.color) : '' })) };
   }
+  // ---------- after the end: a free look ----------
+  // On from the end card, the whole plan at once, to look round: every unit the side sees, at
+  // the last place it had, whichever steps it was there for, with the lists of its squadrons and
+  // objectives. A click picks one out, on the map or in the lists; nothing can be changed
+  let roaming = false, briefWas = true, endedAt = 0;
+  function gathered(p) {
+    const n = p.steps.length - 1;
+    return Object.assign({}, p, { tokens: p.tokens.map((tk) => (ktOf(tk.type) ? tk :
+      Object.assign({}, tk, poseAt(tk, Math.max(fromIdx(tk), Math.min(n, untilIdx(tk)))), { from: undefined, until: undefined, dead: undefined, keys: undefined, bend: undefined }))) });
+  }
+  function roam() {
+    if (roaming || !presenting || filming) return;
+    stopCam(); back = null; held = false; roaming = true; briefWas = $('brief').hidden;
+    document.body.classList.remove('ended'); document.body.classList.add('roaming');
+    app.select(null); redraw(); Opening.untitle(true);
+    const small = innerWidth <= 720 || innerHeight <= 460;
+    $('brief').classList.toggle('folded', small); $('brief').hidden = !Tools.listsAny(); $('brief').scrollTop = 0;
+    app.updateSquads(); if (small) $('squads').classList.add('folded');
+    counter(); notes(); overview(900);
+    const h = $('plkeys'), tap = matchMedia('(hover: none)').matches; clearTimeout(endTimer);
+    h.textContent = (tap ? 'TAP' : 'CLICK') + ' A UNIT OR AN OBJECTIVE TO PICK IT OUT' + (tap || small ? '' : ' · DRAG TO MOVE · RIGHT-DRAG TO TURN'); h.hidden = false; h.classList.remove('gone');
+    endTimer = setTimeout(() => h.classList.add('gone'), 7000);
+  }
+  function unroam() {
+    roaming = false; document.body.classList.remove('roaming'); $('plkeys').hidden = true;
+    $('brief').classList.toggle('folded', app.isFolded('brief')); $('squads').classList.toggle('folded', app.isFolded('squads'));
+    Tools.unlight(); app.select(null); redraw(); $('brief').hidden = briefWas; app.updateSquads();
+    counter(); notes();
+  }
+  // all of it on the screen, clear of the lists
+  function overview(ms) {
+    const all = gathered(plan).tokens.filter((t) => !hidden_(t)).map((t) => [[t.lon, t.lat]]).concat(Tools.allPlaces()), pts = all.flat(), now = viewNow();
+    if (!pts.length) return;
+    const lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]), W = app.map.getContainer().clientWidth, wide = (id, on) => { const e = $(id); return on && e && e.getClientRects().length ? e.offsetWidth + 40 : W * 0.06; };
+    const home = { c: [(Math.min(...lon) + Math.max(...lon)) / 2, (Math.min(...lat) + Math.max(...lat)) / 2], z: 12, p: Math.min(now.p, 45), b: now.b, e: now.e, follow: false };
+    camTo(wideFor(all, home, 0, -1, W > 1000 ? [wide('brief', true), wide('squads', true)] : null) || home, ms, true);
+  }
+  // a click there: a unit's squadron, or an objective, picked out; on nothing, all let go of
+  function look(e, unit) {
+    if (unit) { Tools.unlight(); app.tapRow(unit); } else if (Tools.aimAt(e)) app.select(null); else letGo();
+  }
+  function letGo() { const had = !!(app.state.selected || app.state.group.length), lit = Tools.unlight(); if (had) app.select(null); app.updateSquads(); return had || lit; }
+
   // The last step's been, and the look says so in its own way (opening.js): till it's stepped back from, or ended
   function finish() {
     if (back) goBack(500);
     const phases = plan.steps.filter((st) => st.phase).map((st) => st.phase), map = Game.mapFor && Game.mapFor(plan.map);
-    document.body.classList.add('ended'); $('plkeys').hidden = true;
-    Opening.ending({ title: plan.title, map: map && map.name, steps: plan.steps.length, phases, facts: facts(), whole: picture(), by: plan.side || '', hint: filming || window.EMBED ? '' : '\u2190 BACK TO THE LAST STEP \u00b7 ESC ENDS' });
+    document.body.classList.add('ended'); $('plkeys').hidden = true; endedAt = performance.now();
+    Opening.ending({ title: plan.title, map: map && map.name, steps: plan.steps.length, phases, facts: facts(), whole: picture(), by: plan.side || '', hint: filming ? '' : window.EMBED ? (matchMedia('(hover: none)').matches ? 'TAP' : 'CLICK') + ' THE MAP FOR A FREE LOOK' : 'CLICK FOR A FREE LOOK \u00b7 \u2190 BACK TO THE LAST STEP \u00b7 ESC ENDS' });
     counter();
   }
   function unfinish() { if (!Opening.ended()) return false; document.body.classList.remove('ended'); Opening.untitle(true); counter(); return true; }
-  const backward = () => { if (!unfinish()) goStep(aim() - 1, false); };
+  const backward = () => { if (roaming) goStep(plan.steps.length - 1, false); else if (!unfinish()) goStep(aim() - 1, false); };
   function onward() {
-    if (Opening.ended()) return;   // (it's over: BACK, or END)
+    if (roaming) return;
+    if (Opening.ended()) { if (performance.now() - endedAt > 1000) roam(); return; }   // (it's over: a free look, or BACK, or END. Not for a click too many)
     if (heading >= 0) { if (hurry()) return; land(); if (cur() === plan.steps.length - 1) return; }   // (there: the end's another press)
     if (presenting && cur() === plan.steps.length - 1) { finish(); return; }
     goStep(cur() + 1, true);
@@ -774,10 +819,11 @@
   // The view that takes in what's new, as near as it can be (never nearer than home), and
   // what was being looked at too if that's hardly any wider; null when it would all be on
   // the screen anyway. Clear of the step's notes, too: beside them or below, whichever's nearer in
-  function wideFor(all, home, to, i) {
+  // (sides: the room to leave at the left and the right, for lists there)
+  function wideFor(all, home, to, i, sides) {
     const m = app.map, box = m.getContainer(), W = box.clientWidth, H = box.clientHeight;
-    let x0 = W * 0.06, y0 = H * 0.13;
-    const x1 = W * 0.94, y1 = H * 0.76, note = noteBox(i), NAME = 55;   // (clear of the title and the caption; NAME: room for what's written at a place)
+    let x0 = sides ? sides[0] : W * 0.06, y0 = H * 0.13;
+    const x1 = sides ? W - sides[1] : W * 0.94, y1 = H * 0.76, note = noteBox(i), NAME = 55;   // (clear of the title and the caption; NAME: room for what's written at a place)
     const mid = home.follow && app.state.follow && followedAt(to) || home.c, pts = all.flat();
     const spread = (ps) => { const q = ps.map((p) => m.project(p)), xs = q.map((a) => a.x), ys = q.map((a) => a.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const inside = (b) => b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
@@ -1150,7 +1196,7 @@
     document.body.classList.toggle('stepped', plan.steps.length > 1);
     const shown = (t) => t && !hides(t), one = app.state.selected && app.state.selected.planTok, sel = shown(one) ? one : null;
     const group = one ? null : (app.state.group || []).map((o) => o.planTok).filter(shown);
-    app.openRec(toRecording(plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, group, t: app.state.t });
+    app.openRec(toRecording(roaming ? gathered(plan) : plan), 'plan:' + plan.id, { plan: true, keep: true, select: sel, group, t: app.state.t });
   }
   // The same plan open in another tab, and changed there: taken in here too, so neither
   // tab saves over the other's work. (Mid-drag, once that's done.) It can be undone
@@ -1579,6 +1625,7 @@
     if (!plan) return false;
     if (presenting) {   // a briefing: a click steps on, a drag moves the map; nothing is picked or moved
       const still = pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5;
+      if (still && roaming) { look(e, unit); return true; }
       if (still && !Opening.on() && filming !== 'auto') { if (window.EMBED) Embed.tap(e, unit); else onward(); }   // (there, a unit's squadron can be picked)
       return true;
     }
@@ -2340,6 +2387,7 @@
     if (bendDrag || turning) return 'grabbing';
     if ((overHandle || overKnob) && !presenting) return 'grab';
     if (drag) return 'grabbing';
+    if (roaming) return unit ? 'pointer' : null;
     if (presenting) return 'default';
     if (unit && unit.planTok && (!Tools.active() || Tools.tool() === 'select')) return 'grab';
     return placing ? 'crosshair' : null;
@@ -2358,6 +2406,7 @@
     if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
     presenting = on; filming = on && film || null; near = null;
     document.body.classList.toggle('presenting', on);
+    if (!on && roaming) unroam();
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
     if (on) app.map.keyboard.disable(); else app.map.keyboard.enable();
     if (on) {
@@ -2401,8 +2450,10 @@
     const el = $('plcount');
     if (!el) return;
     el.hidden = !presenting;
-    if ($('pn-on')) $('pn-on').disabled = Opening.ended();
+    const over = Opening.ended();
+    if ($('pn-on')) { $('pn-on').disabled = roaming || (over && !!filming); $('pn-on').textContent = over || roaming ? 'FREE LOOK' : 'NEXT ▶'; }
     if (!presenting) return;
+    if (roaming) { el.innerHTML = '<span>FREE LOOK</span>'; return; }
     const i = cur(), n = plan.steps.length, runs = [];   // (each phase's steps, together)
     plan.steps.forEach((st, j) => { if (st.phase || !j) runs.push([]); runs[runs.length - 1].push(j); });
     el.classList.toggle('many', n > 24);
@@ -2417,7 +2468,7 @@
       if (held) return true;
       const k = e.key;
       if (Opening.on() && k !== 'Escape') { if (!/^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k)) { Opening.stop(); e.preventDefault(); } return true; }   // (on to the first step)
-      if (k === 'Escape') present(false);
+      if (k === 'Escape') { if (!roaming || !letGo()) present(false); }
       else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') { if (e.shiftKey && aim() < plan.steps.length - 1) goStep(aim() + 1, false); else if (!e.repeat) onward(); }   // (held down a moment too long, it's still one press)
       else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') backward();
       else if (k === 'Home') goStep(0, false);
@@ -2480,7 +2531,7 @@
   // is then, for a step with no view of its own to come back to
   let opened = null;
   async function show(p, fill) { await importPlan(p, p.title, true); fill(); opened = viewNow(); }
-  function lookBack() { back = null; app.select(null); app.state.follow = false; camTo(viewFor(cur(), false) || opened, 700, true); }
+  function lookBack() { if (roaming) { letGo(); overview(700); return; } back = null; app.select(null); app.state.follow = false; camTo(viewFor(cur(), false) || opened, 700, true); }
   function noLink(why) {
     const el = $('planpick'); app.onlyOpen('planpick'); history.replaceState(null, '', location.pathname);
     el.querySelector('.inner').innerHTML = '<h2>THAT PLAN LINK DIDN\'T OPEN</h2><p class="hint">' + esc(why) + '</p><div class="row"><button class="btn" id="pp-close">CLOSE</button></div>';
@@ -2999,7 +3050,7 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at

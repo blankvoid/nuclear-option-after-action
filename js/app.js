@@ -2772,20 +2772,40 @@
   const squadsEl = document.createElement('div'); squadsEl.id = 'squads'; squadsEl.className = 'panel'; squadsEl.hidden = true;
   document.body.appendChild(squadsEl);
   let squadsKey = '', squadsList = [];
+  // Looking round after a briefing, everything's in the list: a unit in no squadron by its own name, or with the others of its kind
+  function everyone() {
+    const by = new Map();
+    for (const o of state.rec.objects) {
+      if (!groupable(o) || !knownAt(o, state.t)) continue;
+      const n = squadOf(o) || String(o.props.CallSign || '').trim().toUpperCase() || String(shownName(o) || o.name || '').toUpperCase(), k = o.side + '|' + n;
+      if (!by.has(k)) by.set(k, { name: n, side: o.side, units: [] });
+      by.get(k).units.push(o);
+    }
+    const far = (q) => (q.side === state.rec.friendly ? 0 : 1);   // (its own side's first)
+    return [...by.values()].sort((a, b) => far(a) - far(b) || (a.side + a.name).localeCompare(b.side + b.name));
+  }
+  const roaming = () => !!state.rec && Plan.roaming();
+  const isPicked = (q) => { const l = state.selected ? [state.selected] : state.group; return l.length === q.units.length && q.units.every((o) => l.includes(gkey(o)) || l.includes(o)); };
+  // one of them picked out and looked at, or let go of
+  function pickRow(q, there) {
+    if (isPicked(q)) { clearGroup(); select(null); updateSquads(); return; }
+    Tools.unlight(); setGroup(q.units); state.follow = false; if (!there) frameGroup(q.units); updateSquads();
+  }
+  function tapRow(o) { const q = everyone().find((r) => r.units.includes(o)); if (q) pickRow(q, true); }
   function updateSquads() {
-    const qs = state.rec ? squadrons() : [];
-    const key = (state.rec ? state.rec.friendly : '') + '|' + state.look + '|' + qs.map((q) => q.side + q.name + q.units.length).join('|');   // (their colours: the side it's seen from, and the look)
+    const free = roaming(), qs = !state.rec ? [] : free ? everyone() : squadrons();
+    const key = (free ? 'all|' : '') + (state.rec ? state.rec.friendly : '') + '|' + state.look + '|' + qs.map((q) => q.side + q.name + q.units.length).join('|');   // (their colours: the side it's seen from, and the look)
     squadsList = qs;   // (always: a plan's edit makes its units anew, though the names are the same)
     if (key !== squadsKey) {
       squadsKey = key;
       squadsEl.hidden = !qs.length;
-      squadsEl.innerHTML = '<div class="sqtop">SQUADRONS · TAB</div>' + qs.map((q, i) => '<button data-i="' + i + '" title="Pick ' + esc(q.name) + ' and follow the middle of them (again to let go)"><i></i><span></span><small>' + q.units.length + '</small></button>').join('');
+      squadsEl.innerHTML = '<div class="sqtop">' + (free ? 'SQUADRONS AND UNITS' : 'SQUADRONS · TAB') + '</div>' + qs.map((q, i) => '<button data-i="' + i + '" title="Pick ' + esc(q.name) + ' and follow the middle of them (again to let go)"><i></i><span></span><small>' + q.units.length + '</small></button>').join('');
       qs.forEach((q, i) => { const b = squadsEl.querySelector('[data-i="' + i + '"]'); b.querySelector('span').textContent = q.name; b.querySelector('i').style.background = sideColor(q.units[0]); });
       document.body.style.setProperty('--squads-h', (squadsEl.hidden ? 0 : squadsEl.offsetHeight + 10) + 'px');
     }
     const cur = groupSquad(), side = cur && (state.group[0].lives ? lifeAt(state.group[0], state.t) || {} : state.group[0]).side;
     squadsList.forEach((q, i) => {   // the picked one's mark in the colour its units are drawn in
-      const b = squadsEl.querySelector('[data-i="' + i + '"]'), on = q.name === cur && q.side === side;
+      const b = squadsEl.querySelector('[data-i="' + i + '"]'), on = free ? isPicked(q) : q.name === cur && q.side === side;
       b.classList.toggle('on', on);
       b.querySelector('i').style.background = on ? COLOR.squad : sideColor(q.units[0]);
     });
@@ -2793,6 +2813,7 @@
   squadsEl.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const q = squadsList[+b.dataset.i]; if (!q) return;
+    if (roaming()) { pickRow(q); return; }
     if (b.classList.contains('on')) { clearGroup(); select(null); updateSquads(); return; }
     setGroup(q.units);
     state.follow = true; followAt = 0; followZoom = nearer(); lastCard = -1;
@@ -2815,16 +2836,18 @@
     setGroup(cur.map((x) => (x.lives ? lifeAt(x, state.t) : x)).filter(Boolean));
     if (!state.group.length && !state.selected) select(null);
   }
-  function frameGroup() {
+  // room for the lists at the sides, in a window of any size
+  const roomy = () => { const w = innerWidth, h = innerHeight; return w <= 900 ? { top: h * 0.2, bottom: h * 0.25, left: w * 0.12, right: w * 0.12 } : { top: 110, bottom: 110, left: 420, right: 280 }; };
+  function frameGroup(list = state.group) {
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
-    for (const k of state.group) {
+    for (const k of list) {
       const o = k.lives ? lifeAt(k, state.t) : k, st = o && (knownAt(o, state.t) || (!unseen(o, state.t) && lastState(o)));
       if (!st) continue;
       w = Math.min(w, st.lon); e = Math.max(e, st.lon); s = Math.min(s, st.lat); n = Math.max(n, st.lat);
     }
     if (w > e) return;
     const pad = 1500 / Wire.DEG;   // at least a few km round them
-    map.fitBounds([[w - pad, s - pad], [e + pad, n + pad]], { padding: narrow() ? NARROW : { top: 110, bottom: 120, left: 300, right: 280 }, duration: 700, maxZoom: 13, pitch: map.getPitch(), bearing: map.getBearing() });
+    map.fitBounds([[w - pad, s - pad], [e + pad, n + pad]], { padding: roaming() ? roomy() : narrow() ? NARROW : { top: 110, bottom: 120, left: 300, right: 280 }, duration: 700, maxZoom: roaming() ? 11 : 13, pitch: map.getPitch(), bearing: map.getBearing() });
   }
   // The group's card: what's in it, how it's doing, and what it's done so far
   function groupCard(el) {
@@ -3300,7 +3323,7 @@
     }
   }
 
-  Tools.init({
+  Tools.init({ roomy,
     map, state, store, closeMenus, shownName, sideColor, fmtAlt, fmtSpd,
     wingPair, select, selectBox, toggleGroup, unitAt, unseen, knownAt, finds,
     unitOf: (k) => (k.lives ? lifeAt(k, state.t) : k), radarOn: (o, t) => sightFor(state.rec).lit(o, t),
@@ -3338,7 +3361,7 @@
     wear: (k) => { setLook(k); fillMenu(MENUS[1]); markMenus(); }, wornIn: () => { setStatus(); announceLook(); },
   });
   // Planning (plan.js): a mission or a blank map, with units placed by hand
-  Plan.init({ recard: () => { lastCard = -1; },
+  Plan.init({ updateSquads: () => updateSquads(), tapRow, isFolded: (id) => folded.has(id), recard: () => { lastCard = -1; },
     reachText: fmtReach,
     map, state, store, select, unitAt, closeMenus, onlyOpen, openRec, seek, setPlaying, squadUnits, squadOf, fmtAlt,
     squadColour: () => COLOR.squad, stopFilm, snapFollow, held: () => buttonsDown > 0,
