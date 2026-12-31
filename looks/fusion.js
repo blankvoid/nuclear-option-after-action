@@ -1,7 +1,7 @@
 /* FUSION: a sensor's picture, put together from several. Heat, noise and brackets. */
 'use strict';
 Looks.add('fusion', {
-  name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', pitch: 28, bearing: 0,
+  name: 'FUSION', era: 'CLASSIFIED SENSOR FUSION // MODERN', wait: 'FUSING SENSOR DATA', pitch: 28, bearing: 0,
   hit: 'cross', mark: 'gates', sky: 'cold',
   blast: { how: 'heat', hot: '#ffb43c', core: '#ffffff', edge: '#9dffb8' },
   selected: '#fff04a',   // the unit you've picked: its icon, trail and label

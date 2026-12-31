@@ -1,7 +1,7 @@
 /* BDF: the Boscali Defense Force's own. A staff officer's symbols, and nothing for show. */
 'use strict';
 Looks.add('bdf', {
-  name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', pitch: 0, bearing: 0, flat: true,
+  name: 'BDF', era: 'BOSCALI COMMAND NET // RESTRICTED', wait: 'BOSCALI COMMAND NET // STAND BY', pitch: 0, bearing: 0, flat: true,
   hit: 'frame', mark: 'staff', sky: 'chart',
   blast: { how: 'plot', hot: '#ffc04a', core: '#fff4d0', edge: '#f0f5f2' },
   group: 'NUCLEAR OPTION', faction: 'violet', badge: 'boscali', kicker: 'BDF COMMAND NET // RESTRICTED',
