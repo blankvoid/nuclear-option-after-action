@@ -39,9 +39,9 @@ test('a place kept as across and down goes where the place itself does', () => {
 
 test('rings are laid out once, and again when the ground under them changes', () => {
   const src = read('js/tools.js'), cut = (a, b) => { const i = src.indexOf('\n  ' + a), j = src.indexOf('\n  ' + b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
-  let asked = 0, high = 100; const pts = [], pen = { beginPath() { pts.length = 0; }, moveTo: (x, y) => pts.push([x, y]), lineTo: (x, y) => pts.push([x, y]) };
+  let asked = 0, high = 100; const pts = [], pen = { getLineDash: () => [], beginPath() { pts.length = 0; }, moveTo: (x, y) => pts.push([x, y]), lineTo: (x, y) => pts.push([x, y]) };
   const w = world(['js/wire.js'], { DEG: 111319.49 });
-  vm.runInContext(cut('function metres(', 'function bearingOf(') + cut('function groundPath(', 'function label(') + '\nwindow.ring = ring;', w);
+  vm.runInContext(cut('function metres(', 'function bearingOf(') + cut('function pen(', 'function label(') + '\nwindow.ring = ring;', w);
   const P = Object.assign(() => {}, { at: (u, v, z) => [u * 1000, v * 1000 - z, true] }), env = (ground) => ({ ctx: pen, P, E: 2, raised: true, ground, gh: () => { asked++; return high; } }), A = {}, B = {};
   w.ring(env(A), 0.1, 0.1, 5000); const first = JSON.stringify(pts), n = asked; assert.ok(n > 90);
   w.ring(env(A), 0.1, 0.1, 5000); assert.equal(asked, n, 'kept'); assert.equal(JSON.stringify(pts), first);
