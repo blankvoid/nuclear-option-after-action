@@ -301,6 +301,11 @@ body.ended.tilted::before { opacity: 0; }
 #files li:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #files li small { color: var(--dim); white-space: nowrap; }
 #files li.empty { cursor: default; color: var(--dim); }
+#files li.day { cursor: default; border: 0; margin: 14px 0 6px; padding: 0 0 3px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: .1em; color: var(--ui-hi); background: none; }
+#files:not(.finding) li.in { margin-left: 18px; }
+#files li.open { border-color: var(--ui); color: var(--ui-hi); background-color: var(--wash); }
+#files li:focus, #planpick .plist li:focus, #planpick .mgroup button:focus-visible { outline: 2px solid var(--ui-hi); outline-offset: -2px; }
+#pp-missions { margin: 4px 0 10px; } #pp-missions > summary { cursor: pointer; color: var(--ui); font-size: 13px; letter-spacing: .06em; padding: 6px 0; }
 #files li.fold { justify-content: flex-start; border-color: transparent; color: var(--ui); }
 #files li.ask { border-color: var(--ui); color: var(--ui-hi); }
 #files li.ask small { white-space: normal; text-align: right; }

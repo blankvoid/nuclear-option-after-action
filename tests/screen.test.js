@@ -50,7 +50,7 @@ test('the lists and panels open one at a time', () => {
     c.onlyOpen(x);
     assert.deepEqual(Object.keys(els).filter((k) => !els[k].hidden), [x]);
   }
-  for (const [what, id] of [['async function showPicker() {', 'picker'], ['function toggleHelp() {', 'help'], ['function toggleDebrief() {', 'debrief']]) assert.ok(piece(what, '}').includes("onlyOpen('" + id + "')"), what);
+  for (const [what, id] of [['async function showPicker(quiet) {', 'picker'], ['function toggleHelp() {', 'help'], ['function toggleDebrief() {', 'debrief']]) assert.ok(piece(what, '}').includes("onlyOpen('" + id + "')"), what);
   assert.match(read('js/plan.js'), /function open\(\) \{\s+app\.onlyOpen\('planpick'\)/);
 });
 

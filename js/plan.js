@@ -2483,22 +2483,22 @@
     for (const m of missions) { const k = mapKey(m.map); if (!byMap.has(k)) byMap.set(k, []); byMap.get(k).push(m); }
     const saved = index();   // (the browser's list at once; the folder's when the server answers)
     el.querySelector('.inner').innerHTML =
-      '<h2>PLAN</h2><p class="hint">Start from a blank map, or from a mission with its units and objectives in place.</p><input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION" aria-label="Find a plan or mission">' +
-      '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
-      '<h2 class="sub">A BLANK MAP</h2><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
+      '<h2>PLAN</h2><div class="row"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><span class="gap"></span><button class="btn" id="pp-close">CLOSE</button></div>' +
+      '<input id="pp-find" type="search" placeholder="FIND A PLAN OR MISSION, BY NAME OR DATE" title="Words in any order. Down goes to the list, Enter opens" aria-label="Find a plan or mission"><p class="hint" id="pp-zero" hidden>NOTHING MATCHES THAT</p>' +
+      '<h2 class="sub">START A NEW ONE</h2><p class="hint">From a blank map, or from a mission with its units and objectives in place.</p><div class="row">' + Object.keys(maps).map((k) => '<button class="btn" data-blank="' + esc(k) + '">' + esc(mapName(k)).toUpperCase() + '</button>').join('') + '</div>' +
+      '<details id="pp-missions"' + (app.store.get('planMissions', !saved.length) ? ' open' : '') + '><summary>FROM A MISSION: THE GAME\'S, THE WORKSHOP\'S AND YOUR OWN</summary>' +
       '<h2 class="sub" id="pp-game">A MISSION FROM THE GAME</h2>' + (Game.small() ? '<p class="hint">To start from one of the game\'s own missions, choose your Nuclear Option folder (in Steam: right-click it, Manage, Browse local files). Your browser will ask to "upload" it, which here just means letting this page read it.</p><div class="row"><label class="btn" for="game-dir">CHOOSE GAME FOLDER…</label></div>' : '') + [...byMap].map(([k, list]) => missionGroup(esc, mapName(k), list)).join('') +
-      '<div id="pp-customs"><h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div><div class="row" id="pp-folders"></div></div>' +
-      '<div class="row" id="pp-end"><label class="btn" title="A plan file, or a mission file from the game\'s mission editor">OPEN A PLAN OR MISSION FILE…<input id="pp-file" type="file" accept=".json" hidden></label><button class="btn" id="pp-close">CLOSE</button><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
-    el.hidden = false;
-    $('pp-find').oninput = findIn;
-    $('pp-find').onkeydown = (e) => {
-      if (e.key === 'Escape') el.hidden = true;
-      // Enter opens what's found, once there's only the one (a plan's row, or its button)
-      if (e.key !== 'Enter' || !$('pp-find').value.trim()) return;
-      const hits = [...el.querySelectorAll(FOUND)].filter((x) => !x.hidden && !(x.closest('details') && x.closest('details').hidden));
-      if (hits.length === 1) hits[0].click(); else app.say(hits.length ? hits.length + ' FOUND: CLICK THE ONE YOU WANT' : 'NOTHING OF THAT NAME');
-    };
-    if (window.matchMedia && matchMedia('(pointer: fine)').matches) $('pp-find').focus({ preventScroll: true });   // (not on a phone, whose keyboard would cover the list)
+      '<div id="pp-customs"><h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom"><b>LOOKING…</b></div><div class="row" id="pp-folders"></div></div></details>' +
+      '<div id="pp-yours">' + yours(saved, null, mapName, []) + '</div>' +
+      '<div class="row" id="pp-end"><span class="gap"></span><a class="hub" href="https://github.com/blankvoid/nuclear-option-after-action" target="_blank" rel="noopener" title="What After Action does, how to get your own copy, and its code">AFTER ACTION ON GITHUB ↗</a></div>';
+    el.hidden = false; missionsOpen = null;
+    const inner = el.querySelector('.inner'), down = lookedFor.down;   // (as it was left: what was looked for, and how far down)
+    $('pp-find').value = lookedFor.q; findIn(); inner.scrollTop = down;
+    $('pp-find').oninput = () => { lookedFor.q = $('pp-find').value; findIn(); };
+    inner.onscroll = () => { if (inner.offsetParent && $('pp-yours')) lookedFor.down = inner.scrollTop; };
+    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
+    const ms = $('pp-missions'); if (ms) ms.onclick = (e) => { if (e.target.tagName === 'SUMMARY' && e.target.parentNode === ms && !$('pp-find').value.trim()) app.store.set('planMissions', !ms.open); };
+    if (window.matchMedia && matchMedia('(pointer: fine)').matches) { $('pp-find').focus({ preventScroll: true }); $('pp-find').select(); }   // (not on a phone, whose keyboard would cover the list)
     el.onclick = async (e) => {
       const b = e.target.closest('[data-back],[data-del],[data-dup],[data-over],[data-plan],[data-demo],[data-blank],[data-mission],[data-custom],[data-folder],[data-mpick],[data-mallow],[data-mforget]');
       if (!b) return;
@@ -2541,7 +2541,7 @@
       const demos = await demosHere();
       const box = $('pp-yours');
       if (box && box.isConnected) box.innerHTML = yours(index(), disk, mapName, demos);
-      findIn();
+      findIn(); if (el.contains(box) && down) inner.scrollTop = down;
     };
     relist();
     $('pp-close').onclick = () => { el.hidden = true; };
@@ -2559,23 +2559,33 @@
     return '<div class="mgroup"><b>' + esc(title).toUpperCase() + '</b>' + plain.filter((n) => !side(n)).map(one).join('') +
       (more.length ? '<details><summary>TUTORIALS AND FREE FLIGHT</summary>' + more.map(one).join('') + '</details>' : '') + '</div>';
   }
+  const lookedFor = { q: '', down: 0 };   // in PLAN's list, kept while the page is open
+  let missionsOpen = null;   // whether its missions were folded away, before looking for something opened them
   const FOUND = 'li[data-plan], li[data-demo], button[data-blank], button[data-mission], button[data-custom]';
   // FIND: only what has the words in it, and no headings over nothing
   function findIn() {
     const box = $('planpick').querySelector('.inner'), f = $('pp-find'); if (!f) return;
-    const q = f.value.trim().toLowerCase(), hit = (x) => !q || (x.textContent + ' ' + (x.dataset.mission || '')).toLowerCase().includes(q);
+    const q = f.value.trim(), text = (x) => (x.tagName === 'LI' ? x.querySelector('span').textContent + ' ' + x.querySelector('small').textContent : x.textContent + ' ' + (x.dataset.mission || ''));
+    const hit = (x) => !q || Lists.match(q, text(x), x.dataset.when);
     for (const x of box.querySelectorAll(FOUND)) x.hidden = !hit(x);
     for (const x of box.querySelectorAll('button[data-folder]')) x.hidden = x.previousElementSibling.hidden;   // (goes with its mission)
     for (const x of box.querySelectorAll('[data-mforget], [data-mallow]')) x.hidden = !!q;
     for (const d of box.querySelectorAll('.mgroup details')) { d.hidden = !d.querySelector('button:not([hidden])'); d.open = !!q && !d.hidden; }
     for (const g of box.querySelectorAll('.mgroup')) g.hidden = !!q && !g.querySelector('button:not([hidden])');
     for (const s of box.querySelectorAll('.mset')) s.hidden = !!q && ![...s.querySelectorAll(FOUND)].some((x) => !x.hidden);
+    const ms = $('pp-missions');
+    if (ms && box.contains(ms)) {   // (open while there's something of theirs found, then as it was)
+      if (q) { if (missionsOpen === null) missionsOpen = ms.open; ms.hidden = ![...ms.querySelectorAll(FOUND)].some((x) => !x.hidden); ms.open = !ms.hidden; }
+      else { ms.hidden = false; if (missionsOpen !== null) { ms.open = missionsOpen; missionsOpen = null; } }
+    }
     // a heading goes, with the note under it, when there's nothing left before the next one
     for (const h of box.querySelectorAll('h2.sub')) {
-      const under = []; for (let x = h.nextElementSibling; x && x.tagName !== 'H2' && x.id !== 'pp-end' && x.id !== 'pp-customs'; x = x.nextElementSibling) under.push(x);
+      const under = []; for (let x = h.nextElementSibling; x && x.tagName !== 'H2' && x.id !== 'pp-end' && x.id !== 'pp-customs' && x.id !== 'pp-yours'; x = x.nextElementSibling) under.push(x);
       const none = !!q && !under.some((x) => (x.matches(FOUND) ? !x.hidden : [...x.querySelectorAll(FOUND)].some((y) => !y.hidden)));
-      h.hidden = none; for (const x of under) if (x.matches('.hint, .row')) x.hidden = none;
+      h.hidden = none; for (const x of under) if (x.matches('.hint, .row')) x.hidden = none || (!!q && x.matches('.row') && ![...x.querySelectorAll(FOUND)].some((y) => !y.hidden));
     }
+    const zero = $('pp-zero'); if (zero) zero.hidden = !q || [...box.querySelectorAll(FOUND)].some((x) => !x.hidden);
+    Lists.reach(box, FOUND);
   }
 
   // YOUR PLANS (each once: a file in plans/ with the server, else the browser's copy), and the demos
@@ -2588,13 +2598,14 @@
     if (d) for (const f of d.list) if (f.id) byId.set(f.id, Object.assign({}, byId.get(f.id), f));
     const gone = d ? lost() : [], away = new Set(gone.map((x) => x.id));
     const list = [...byId.values()].filter((x) => !away.has(x.id)).sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')));
+    const dated = (p) => ' data-when="' + esc(Lists.days(new Date(p.modified || NaN))) + '"';   // (to be found by)
     const when = (m) => { const t = new Date(m); return isNaN(t) ? '' : ' · ' + t.toLocaleString(); };
     return (list.length ? '<h2 class="sub">YOUR PLANS</h2>' +
       '<p class="hint">' + (d ? 'Saved as you go, as files in the project\'s plans/ folder.' : window.HOSTED ? 'Kept in this browser only: EXPORT THE PLAN, under SHARE, saves one as a file, to keep or pass on.' : 'Kept in this browser only: with the server running (start.bat, or start.sh), they\'re saved as files in the project\'s plans/ folder too.') + '</p>' +
-      '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
+      '<ul class="plist">' + list.map((p) => '<li data-plan="' + esc(p.id) + '"' + dated(p) + rowSide(p) + (plan && plan.id === p.id ? ' class="open"' : '') + '><span>' + esc(p.title) + (plan && plan.id === p.id ? ' · OPEN' : '') + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + (p.file ? ' · ' + esc(p.file) : '') + '</small>' + (app.state.rec && !plan ? '<button class="over" data-over="' + esc(p.id) + '" title="Its routes and waypoints over the recording that\'s open">OVER REPLAY</button>' : '') + '<button class="dup" data-dup="' + esc(p.id) + '" title="Duplicate this plan, and open the copy">COPY</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this plan">×</button></li>').join('') + '</ul>' : '') +
       (gone.length ? '<h2 class="sub">NOT IN plans/</h2><p class="hint">Their files have gone from the plans/ folder: deleted or moved there, or this is a new copy of After Action. This browser still has them. <button class="btn" data-back="*">PUT ' + (gone.length > 1 ? 'ALL ' + gone.length : 'IT') + ' BACK</button></p>' +
-        '<ul class="plist">' + gone.map((p) => '<li data-plan="' + esc(p.id) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + '</small><button class="over" data-back="' + esc(p.id) + '" title="Save it to plans/ again">PUT BACK</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this browser\'s copy too">×</button></li>').join('') + '</ul>' : '') +
+        '<ul class="plist">' + gone.map((p) => '<li data-plan="' + esc(p.id) + '"' + dated(p) + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS' + when(p.modified) + '</small><button class="over" data-back="' + esc(p.id) + '" title="Save it to plans/ again">PUT BACK</button><button class="del" data-del="' + esc(p.id) + '" title="Delete this browser\'s copy too">×</button></li>').join('') + '</ul>' : '') +
       (demos.length ? '<h2 class="sub">DEMOS</h2><p class="hint">Opening one starts a plan of your own from it; the demo stays as it is.</p><ul class="plist">' + demos.map((p) => '<li data-demo="' + esc(p.file) + '"' + rowSide(p) + '><span>' + esc(p.title) + '</span><small>' +
         (side[p.side] || '') + esc(mapName(p.map)) + ' · ' + p.n + ' UNITS</small></li>').join('') + '</ul>' : '');
   }
@@ -2681,12 +2692,12 @@
     const el = $('planpick'); app.onlyOpen('planpick'); $('picker').hidden = true;
     const own = (Game.maps()[mapKey(plan.map)] || {}).name || plan.map, list = Object.values(Game.missions()).filter((m) => !m.custom && mapKey(m.map) === mapKey(plan.map));
     el.querySelector('.inner').innerHTML = '<h2>A MISSION FOR THIS PLAN</h2><p class="hint">The plan takes on its weather, time, objectives and airbases. Your units, steps, phases and drawings stay as they are. Only missions on ' + esc(own) + ' are here.</p>' +
-      '<input id="pp-find" type="search" placeholder="FIND A MISSION" aria-label="Find a mission">' +
+      '<input id="pp-find" type="search" placeholder="FIND A MISSION" aria-label="Find a mission"><p class="hint" id="pp-zero" hidden>NOTHING MATCHES THAT</p>' +
       '<h2 class="sub" id="pp-game">FROM THE GAME</h2>' + (list.length ? missionGroup(esc, own, list) : '<p class="hint">' + (Game.small() ? 'Choose your Nuclear Option folder, from PLAN, to have the game\'s own missions here.' : 'The game has none on this map.') + '</p>') +
       '<div id="pp-customs"><h2 class="sub">CUSTOM MISSIONS</h2><div class="mgroup" id="pp-custom" data-map="' + esc(mapKey(plan.map)) + '"><b>LOOKING\u2026</b></div><div class="row" id="pp-folders"></div></div>' +
       '<div class="row" id="pp-end"><label class="btn" title="A mission file from the game\'s mission editor">OPEN A MISSION FILE\u2026<input id="pp-file" type="file" accept=".json" hidden></label>' + (plan.mission ? '<button class="btn" id="pp-none" title="The plan keeps its units, steps and drawings">NO MISSION</button>' : '') + '<button class="btn" id="pp-close">CLOSE</button></div>';
     el.hidden = false; $('pp-find').oninput = findIn;
-    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; if (e.key !== 'Enter' || !$('pp-find').value.trim()) return; const hits = [...el.querySelectorAll(FOUND)].filter((x) => !x.hidden); if (hits.length === 1) hits[0].click(); else app.say(hits.length ? hits.length + ' FOUND: CLICK THE ONE YOU WANT' : 'NOTHING OF THAT NAME'); };
+    $('pp-find').onkeydown = (e) => { if (e.key === 'Escape') el.hidden = true; };
     if (window.matchMedia && matchMedia('(pointer: fine)').matches) $('pp-find').focus({ preventScroll: true });
     el.onclick = (e) => {
       const b = e.target.closest('[data-mission],[data-custom],[data-folder],[data-mpick],[data-mallow],[data-mforget],#pp-none,#pp-close');
@@ -2912,6 +2923,7 @@
     addEventListener('pagehide', () => { if (plan) flush(true); if (plan) keepLast(cur()); });
     const pick = document.createElement('div'); pick.id = 'planpick'; pick.hidden = true; pick.innerHTML = '<div class="panel inner"></div>';
     document.body.appendChild(pick);
+    Lists.keys(pick.querySelector('.inner'), () => $('pp-find'), FOUND);
     if (PlanLink.has(location.hash)) {   // come by a plan link: the maps are read first, so say what's going on
       pick.querySelector('.inner').innerHTML = '<h2>OPENING A PLAN…</h2><p class="hint">Getting the maps ready: a few seconds, longer the first time.</p>'; pick.hidden = false;
     }

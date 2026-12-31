@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=ea2cb40f06">
+<link rel="stylesheet" href="css/app.css?v=aa7c2f1117">
 </head>
 <body>
 <div id="map"></div>
@@ -72,7 +72,7 @@
       <span class="gap"></span>
       <button id="close-picker" class="btn">CLOSE</button>
     </div>
-    <input id="recfind" type="search" placeholder="FIND A RECORDING" aria-label="Find a recording" hidden>
+    <input id="recfind" type="search" placeholder="FIND BY NAME OR DATE" title="Words in any order: cold front 28 dec. Down goes to the list, Enter opens" aria-label="Find a recording" hidden>
     <ul id="files"></ul>
     <p class="hint">Nuclear Option saves one each flight once <b>auto-start recording</b> is on in its TACVIEW settings. You can also drop an <code>.acmi</code> file anywhere on this page.</p>
     <div class="hint" id="folders"></div>
@@ -177,41 +177,42 @@
 </div>
 
 <script src="vendor/maplibre/maplibre-gl.js"></script>
-<script src="js/store.js?v=ea2cb40f06"></script>
-<script src="js/ask.js?v=ea2cb40f06"></script>
-<script src="js/replays.js?v=ea2cb40f06"></script>
-<script src="js/missions.js?v=ea2cb40f06"></script>
-<script src="js/acmi.js?v=ea2cb40f06"></script>
-<script src="js/unity.js?v=ea2cb40f06"></script>
-<script src="js/game.js?v=ea2cb40f06"></script>
-<script src="js/looks.js?v=ea2cb40f06"></script>
+<script src="js/store.js?v=aa7c2f1117"></script>
+<script src="js/ask.js?v=aa7c2f1117"></script>
+<script src="js/lists.js?v=aa7c2f1117"></script>
+<script src="js/replays.js?v=aa7c2f1117"></script>
+<script src="js/missions.js?v=aa7c2f1117"></script>
+<script src="js/acmi.js?v=aa7c2f1117"></script>
+<script src="js/unity.js?v=aa7c2f1117"></script>
+<script src="js/game.js?v=aa7c2f1117"></script>
+<script src="js/looks.js?v=aa7c2f1117"></script>
 <!-- the looks, in the order of the menu -->
-<script src="looks/retro.js?v=ea2cb40f06"></script>
-<script src="looks/flat.js?v=ea2cb40f06"></script>
-<script src="looks/tactical.js?v=ea2cb40f06"></script>
-<script src="looks/slab.js?v=ea2cb40f06"></script>
-<script src="looks/fusion.js?v=ea2cb40f06"></script>
-<script src="looks/casefile.js?v=ea2cb40f06"></script>
-<script src="looks/colour.js?v=ea2cb40f06"></script>
-<script src="js/sign.js?v=ea2cb40f06"></script>
-<script src="looks/bdf.js?v=ea2cb40f06"></script>
-<script src="looks/pala.js?v=ea2cb40f06"></script>
-<script src="js/emblems.js?v=ea2cb40f06"></script>
-<script src="js/lines.js?v=ea2cb40f06"></script>
-<script src="js/wire.js?v=ea2cb40f06"></script>
-<script src="js/towns.js?v=ea2cb40f06"></script>
-<script src="js/blasts.js?v=ea2cb40f06"></script>
-<script src="js/sky.js?v=ea2cb40f06"></script>
-<script src="js/ships.js?v=ea2cb40f06"></script>
-<script src="js/ground.js?v=ea2cb40f06"></script>
-<script src="js/sight-table.js?v=ea2cb40f06"></script>
-<script src="js/sight.js?v=ea2cb40f06"></script>
-<script src="js/tools.js?v=ea2cb40f06"></script>
-<script src="js/opening.js?v=ea2cb40f06"></script>
-<script src="js/links.js?v=ea2cb40f06"></script>
-<script src="js/plan.js?v=ea2cb40f06"></script>
-<script src="js/tour.js?v=ea2cb40f06"></script>
-<script src="js/embed.js?v=ea2cb40f06"></script>
-<script src="js/app.js?v=ea2cb40f06"></script>
+<script src="looks/retro.js?v=aa7c2f1117"></script>
+<script src="looks/flat.js?v=aa7c2f1117"></script>
+<script src="looks/tactical.js?v=aa7c2f1117"></script>
+<script src="looks/slab.js?v=aa7c2f1117"></script>
+<script src="looks/fusion.js?v=aa7c2f1117"></script>
+<script src="looks/casefile.js?v=aa7c2f1117"></script>
+<script src="looks/colour.js?v=aa7c2f1117"></script>
+<script src="js/sign.js?v=aa7c2f1117"></script>
+<script src="looks/bdf.js?v=aa7c2f1117"></script>
+<script src="looks/pala.js?v=aa7c2f1117"></script>
+<script src="js/emblems.js?v=aa7c2f1117"></script>
+<script src="js/lines.js?v=aa7c2f1117"></script>
+<script src="js/wire.js?v=aa7c2f1117"></script>
+<script src="js/towns.js?v=aa7c2f1117"></script>
+<script src="js/blasts.js?v=aa7c2f1117"></script>
+<script src="js/sky.js?v=aa7c2f1117"></script>
+<script src="js/ships.js?v=aa7c2f1117"></script>
+<script src="js/ground.js?v=aa7c2f1117"></script>
+<script src="js/sight-table.js?v=aa7c2f1117"></script>
+<script src="js/sight.js?v=aa7c2f1117"></script>
+<script src="js/tools.js?v=aa7c2f1117"></script>
+<script src="js/opening.js?v=aa7c2f1117"></script>
+<script src="js/links.js?v=aa7c2f1117"></script>
+<script src="js/plan.js?v=aa7c2f1117"></script>
+<script src="js/tour.js?v=aa7c2f1117"></script>
+<script src="js/embed.js?v=aa7c2f1117"></script>
+<script src="js/app.js?v=aa7c2f1117"></script>
 </body>
 </html>
