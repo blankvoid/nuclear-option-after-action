@@ -299,7 +299,7 @@
   }
   // A waypoint with no size can't be reached: it's a signpost, put there to say where something is
   const signpost = (o) => o.type === 'ReachWaypoints' && !o.way && o.spots.length > 0 && o.spots.every((s) => !s.r && !s.base && !s.o);
-  // Or which way: "Kestrel 01 | Borealis outbound 239°" is somewhere on that line out of Borealis,
+  // Or which way: "Site 01 | Northgate outbound 231°" is somewhere on that line out of Northgate,
   // and the mark is only where the line runs to. That's so only if there's such a base, and the mark
   // does lie that way from it, for every one: { name, lon, lat, to: [{ name, brg, sp }] }, else null
   function bearings(o, bases) {
