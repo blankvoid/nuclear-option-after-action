@@ -71,10 +71,12 @@ test('every small map opens, with its ground and bases and nothing else of the g
   assert.strictEqual(await page(['js/game.js']).Game.simple('terrain_modded'), false);
 });
 
-test("what stands in the sea off Inverno comes with its ground, as outlines at their own height; a map without any, or no list, is still a map", async () => {
+test("what stands in the sea off Inverno, and Ignus's small islets, come with the ground as outlines; a map without any, or no list, is still a map", async () => {
   const { Game } = page(['js/game.js']); await Game.init();
   const at = async (G, k) => G.relief(G.mapFor('NuclearOption.' + k)), R = await at(Game, 'terrain_inland1');
   assert.strictEqual(R.works.length, 1); assert.strictEqual((await at(Game, 'terrain1')).works.length, 0);
+  const atoll = (await at(Game, 'terrain_naval')).works.find((w) => { const xs = w.filter((v, i) => i % 2 === 1); return Math.min(...xs) < -59700 && Math.max(...xs) > -59700; });
+  assert.ok(atoll && atoll[0] === 0 && atoll.length > 20);   // (the resupply point's islet, too small for the heights: its own shore, at the sea's height)
   const [h, ...p] = R.works[0]; assert.ok(h > 5 && h < 100); assert.strictEqual(p.length % 2, 0);
   const inside = (x, z) => { let n = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; if ((p[i + 1] > z) !== (p[j + 1] > z) && x < p[i] + (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1])) n++; } return n % 2 === 1; };
   for (const [x, z] of [[-23524, 63800], [-21695, 63692], [-19899, 63335], [-18165, 62746], [-16522, 61936], [-14999, 60919], [-13622, 59711]]) {

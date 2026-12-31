@@ -125,8 +125,8 @@
     return finer(new Int8Array(u.buffer), m);
   }
   // What stands in the sea but isn't in the heights, being models of their own (Inverno's round
-  // platforms and their bridge): outlines, [height, x, z, x, z, ...] each, for the small maps and
-  // the game's own ground alike. None, if they can't be had: the map's still good without
+  // platforms and their bridge) or too small for them (an islet or two off Ignus, their height 0):
+  // outlines, [height, x, z, x, z, ...] each, for the small maps and the game's own ground alike. None, if they can't be had: the map's still good without
   let works = null;
   async function worksOf(key) {
     works = works || smallFile('works');

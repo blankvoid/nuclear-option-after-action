@@ -230,12 +230,21 @@
   }
   // A block of the wireframe: its lines (kinds 0 to 3, brighter the higher they run; none
   // over the sea), then, after the split, the coast, where the ground crosses sea level
+  // (Where an islet's own shore is known, in R.works, it's drawn instead of what the heights make of it)
+  function shores(R) {
+    return (R.works || []).filter((w) => !w[0]).map((w) => {
+      const b = [Infinity, Infinity, -Infinity, -Infinity], by = 400;
+      for (let i = 1; i < w.length; i += 2) { b[0] = Math.min(b[0], w[i]); b[1] = Math.min(b[1], w[i + 1]); b[2] = Math.max(b[2], w[i]); b[3] = Math.max(b[3], w[i + 1]); }
+      return [U((b[0] - by) / DEG), V((b[3] + by) / DEG), U((b[2] + by) / DEG), V((b[1] - by) / DEG)];
+    });
+  }
   const MESH = 32, meshKey = (step, bi, bj) => 'm|' + step + '|' + bi + '|' + bj;
   function meshSet(R, step, bi, bj, m) {
     return keep(R, meshKey(step, bi, bj), () => {
       const mesh = [], coast = [], H = R.heights, span = Math.max(1, R.hi), n = MESH + 1, c0 = bi * MESH * step, r0 = bj * MESH * step;
       const u = [], v = [];
       for (let i = 0; i < n; i++) { u.push(U(lonOf(R, m, c0 + i * step))); v.push(V(latOf(R, m, r0 + i * step))); }
+      const own = shores(R);
       const has = (i, j) => c0 + i * step < R.w && r0 + j * step < R.h, h = (i, j) => H[(r0 + j * step) * R.w + c0 + i * step];
       const seg = (i, j, i2, j2) => {
         if (!has(i2, j2)) return;
@@ -253,6 +262,7 @@
         if (!has(i, j)) continue;
         seg(i, j, i + 1, j); seg(i, j, i, j + 1);
         if (!has(i + 1, j + 1)) continue;
+        if (own.some((b) => u[i] > b[0] && u[i + 1] < b[2] && v[j] > b[1] && v[j + 1] < b[3])) continue;
         const p = [];
         edge(i, j, i + 1, j, p); edge(i + 1, j, i + 1, j + 1, p); edge(i + 1, j + 1, i, j + 1, p); edge(i, j + 1, i, j, p);
         for (let q = 0; q + 5 < p.length; q += 6) coast.push(p[q], p[q + 1], p[q + 2], p[q + 3], p[q + 4], p[q + 5], 0, 0);

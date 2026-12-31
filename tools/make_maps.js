@@ -37,10 +37,12 @@ function smaller(R, m) {
 }
 
 // What the heights haven't got, by map and the names of its models: Inverno's round platforms
-// off Borealis and the bridge that joins them.
+// off Borealis and the bridge that joins them; and
+// two islets off Ignus the grid makes a sliver of or misses (one's the resupply point in the
+// game's Breaking the Atoll). `shore`: it's natural, so its outline is at the sea's own height.
 // `top`: nothing higher than that (metres) is looked at: a bridge's deck, not its pylons
-const WORKS = { terrain_inland1: [{ of: /^terrain_inland1_(habitats_bases|habitatBridge)$/, top: 75 }] };
-const FINE = 8, CLOSE = 5, LEAST = 20000;   // metres: a cell of the drawing they're traced from; how far a line may stray; (square) the smallest outline kept
+const WORKS = { terrain_inland1: [{ of: /^terrain_inland1_(habitats_bases|habitatBridge)$/, top: 75 }], terrain_naval: [{ of: /^terrain_naval_island1[67]$/, top: Infinity, shore: true }] };
+const FINE = 8, CLOSE = 5, LEAST = 5000;   // metres: a cell of the drawing they're traced from; how far a line may stray; (square) the smallest outline kept
 
 // A model's points and triangles. (Unity's Mesh: its name, its parts (first byte, how many
 // indices, shape, first vertex added, ...: 48 bytes each), and further on its indices, after
@@ -105,7 +107,7 @@ function simpler(pts) {
 }
 async function worksOf(w, src, m, list) {
   const f = await w.Unity.open(src, m.level), sc = await f.scene(), opened = new Map(), out = [];
-  for (const { of, top } of list) {
+  for (const { of, top, shore } of list) {
     const tris = [];
     for (const mf of sc.meshes) {
       const name = mf.file && mf.file <= f.externals.length ? f.externals[mf.file - 1] : '';
@@ -119,7 +121,7 @@ async function worksOf(w, src, m, list) {
       for (let i = 0; i + 2 < q.tri.length; i += 3) { const t = [pts[q.tri[i]], pts[q.tri[i + 1]], pts[q.tri[i + 2]]]; if (t.some((a) => a[1] > 0) && t.every((a) => a[1] <= top)) tris.push(t); }
     }
     if (!tris.length) throw new Error('Nothing named ' + of + ' on ' + m.name + ' any more');
-    out.push(...outlines(tris));
+    out.push(...outlines(tris).map((q) => (shore ? [0, ...q.slice(1)] : q)));
   }
   return out;
 }
