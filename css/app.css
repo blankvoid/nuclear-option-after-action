@@ -203,6 +203,9 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
 #plcaption .sky { color: var(--sel); font-size: 12px; }
 #plcaption.in { animation: plcap .7s ease-out; }
+/* how long the step on screen has left, when a briefing plays by itself (hold.js): under its caption */
+#plhold { position: absolute; left: 50%; bottom: 57px; transform: translateX(-50%); z-index: 6; width: 240px; height: 10px; pointer-events: none; transition: left .6s ease; }
+#plhold[hidden], body:not(.presenting) #plhold, body.titled #plhold, body.opening #plhold, body.ended #plhold { display: none; }
 @keyframes plcap { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { #plcaption.in { animation: none; } #plcaption { transition: none; } }
 /* the squadron list: bottom right, under the unit list, and up while presenting too */
@@ -221,7 +224,7 @@ body.presenting #status, body.presenting #gridref, body.presenting #roster, body
 body.presenting #bar, body.presenting #planpanel, body.presenting #toolrail, body.presenting #toolhint, body.presenting:not(.roaming) #brief,
 body.presenting #sub { display: none !important; }
 /* (--big: bigger on a big window, as the units are: see sizeUp in app.js) */
-body.presenting #plcaption { bottom: 64px; }
+body.presenting #plcaption { bottom: 72px; }
 body.presenting #plcount span { font-size: calc(13px * var(--big, 1)); }
 body.presenting #head h1 { font-size: calc(30px * var(--big, 1)); }
 body.presenting #head .kicker { font-size: calc(12px * var(--big, 1)); }
@@ -804,7 +807,8 @@ body.embed .maplibregl-cooperative-gesture-screen { z-index: 7; font: 600 16px v
   body.embed #plnotes { left: 8px; top: 60px; max-width: 62vw; max-height: 34vh; }
   body.embed #ckey { display: none; }
   body.embed.presenting #head h1 { font-size: 17px; }
-  body.embed.presenting #plcaption { bottom: 52px; width: max-content; max-width: calc(100vw - 24px); }
+  body.embed.presenting #plhold { bottom: 46px; width: 180px; height: 8px; }
+  body.embed.presenting #plcaption { bottom: 58px; width: max-content; max-width: calc(100vw - 24px); }
   body.embed.presenting #plcaption span { font-size: 11px; letter-spacing: .06em; }
 }
 /* a light look with the page gone dark behind it (Carcosa's end): what has no panel under it */

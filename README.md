@@ -45,7 +45,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 Place units, draw the arrows and zones, add a step, move things. Then **PRESENT**:
 
 - **It makes an entrance.** Each look opens its own way: Retro boots up, Casefile gets inked by hand, Colour does the corporate slideshow.
-- **Click, Space or →** for the next step. Units fly to where they're going.
+- **Click, Space or →** for the next step. Units fly to where they're going. Or press **PLAY** (P) and it goes through them by itself, with a bar for how long each step has left.
 - **The camera helps.** If something new turns up off screen, it pulls back to show it, then returns to where you were. Pick a squadron and it follows them.
 - **Brief both sides from one plan.** Mark things as BDF only, PALA only or just for you. Choose **FOR BDF** or **FOR PALA** and the other side's come off the map while you work; **ALL SIDES** shows everything. **EXPORT** can save a file for one side, with the other side's things left out of it.
 - **Highlight objectives, step by step.** Pick them in the mission briefing (**B**) or on the map and press **HIGHLIGHT AT STEP**: they stand out there and the others fade. Untick **OBJECTIVES** to show only those. When presenting, the camera goes out to any that are off the screen, unless the step has a view of its own. Embeds show them too, for custom missions.
@@ -153,6 +153,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | --- | --- |
 | `server.py` | Serves the page; lists recordings and custom missions |
 | `js/acmi.js` | Reads Tacview recordings |
+| `js/hold.js` | How long each step is held when a briefing plays by itself, and each look's bar for it |
 | `js/embed.js`, `maps/` | A briefing in somebody else's web page, and the simplified maps it's drawn on (`tools/make_maps.js` makes them) |
 | `js/unity.js`, `js/game.js` | Read the maps, unit names and missions from the game's files |
 | `looks/` | The looks, a file each: colours, shapes, hits, blasts, opening and closing. [Making one](docs/LOOKS.md) |

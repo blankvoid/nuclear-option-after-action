@@ -413,7 +413,7 @@
     const html = on ? noteHtml(cur()) : '';
     if (el) { el.hidden = !html; if (html && el.innerHTML !== html) el.innerHTML = html; }
     if (html && !part.due && !part.aims && heading < 0 && html.includes('data-part')) {   // (there, and not on the way)
-      const mine = part; mine.due = setTimeout(() => { if (part === mine) { mine.notes = false; mine.aims = true; notes(); } }, Math.max(3000, 1000 + 45 * plan.steps[cur()].notes.length));
+      const mine = part; mine.due = setTimeout(() => { if (part === mine) { mine.notes = false; mine.aims = true; notes(); } }, Math.max(2500, 1000 + Hold.PER_LETTER * plan.steps[cur()].notes.length));
     }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s, i) => s.notes || aimsFor(i).length); b.classList.toggle('on', !notesOff); }
   }
@@ -436,7 +436,8 @@
   }
   function navigate(b) {
     b.blur();
-    if (b.id === 'pn-back') backward();
+    if (b.id === 'pn-back') { pause(); backward(); }
+    else if (b.id === 'pn-play') { if (playing) pause(); else playOn(); }
     else if (b.id === 'pn-on') onward();
     else if (b.id === 'pn-notes') noNotes(!notesOff);
     else if (b.id === 'pn-full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { b.textContent = 'PRESS F11'; }); }   // (the browser wouldn't: its own key does it)
@@ -652,7 +653,7 @@
         camTo(there, dur, true); rush = () => camTo(there, HURRY, true);
       } else stopCam();
     }
-    const arrive = () => { heading = -1; if (held && back) app.state.touring = true; document.body.classList.remove('titled'); if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
+    const arrive = () => { heading = -1; if (held && back) app.state.touring = true; document.body.classList.remove('titled'); tourFor = look ? look + homeward : 0; if (look) tourTimer = setTimeout(goBack, look, homeward); app.seek(to); sync(true); const st = plan.steps[i]; const ph = phaseAt(i); app.say((ph ? 'PHASE ' + ph.n + ' · ' : '') + 'STEP ' + (i + 1) + '/' + plan.steps.length + (st.title ? ' · ' + st.title.toUpperCase() : '')); };
     if (!smooth || Math.abs(to - from) < 0.01) { arrive(); return; }
     // Nuclear strikes at the step: on to just before the first goes off, then slower, for it to be seen
     const booms = on ? (app.state.rec.blasts || []).filter((b) => b.at === to) : [], first = Math.min(...booms.map((b) => b.t)) - 0.2, stop = booms.length && first > from ? first : to, slow = stop < to ? (presenting ? 2600 : 1500) : 0;
@@ -823,7 +824,7 @@
     app.say('STEP ' + (cur() + 1) + ' OPENS ON THIS VIEW WHEN PRESENTED');
   }
   let camJob = 0;
-  let back = null, held = false, tourTimer = 0;   // back: the view to go back to, while looking round at what's new; held: it's staying out till the next step
+  let back = null, held = false, tourTimer = 0, tourFor = 0;   // back: the view to go back to, while looking round at what's new; held: it's staying out till the next step
   const lookingRound = () => !!back && !held;
   function stopCam() { cancelAnimationFrame(camJob); clearTimeout(tourTimer); app.state.gliding = app.state.touring = false; }
   function endTour() { if (back) { stopCam(); back = null; } }
@@ -2118,6 +2119,37 @@
     }
     return best;
   }
+  // ---------- played by itself ----------
+  // The step on screen, held for as long as it takes to read, and the camera's look round if that's
+  // longer, with the bar filling (hold.js). on: whether it's still wanted; live: whether the time
+  // counts just now. True if it had its time; false if it was stopped, or stepped on from by hand
+  async function holdAt(on, live = () => true) {
+    const i = cur(), here = () => on() && !!plan && cur() === i && heading < 0 && !roaming && !Opening.ended(), toured = lookingRound(), all = Math.max(Hold.stay(plan.steps[i].title, toRead(i)), toured ? tourFor : 0);
+    let gone = 0, t = performance.now();
+    while (here() && (gone < all || lookingRound())) {
+      Hold.show(gone / all, app.state.look, $('plcaption'));
+      await new Promise((r) => setTimeout(r, 40));
+      const now = performance.now(); if (live()) gone += now - t; t = now;
+    }
+    if (here() && toured) await new Promise((r) => setTimeout(r, 300));   // (a moment back where it was)
+    Hold.hide();
+    return here();
+  }
+  // PLAY, presenting: on through the steps to the end. NEXT, a click or a key goes on early and it
+  // goes on playing; PAUSE, or going back, leaves the steps to you
+  let playing = 0;
+  function pause() { playing = 0; const b = $('pn-play'); if (b) { b.textContent = '▶ PLAY'; b.classList.remove('on'); } }
+  async function playOn() {
+    const me = playing = performance.now() || 1, on = () => presenting && playing === me, b = $('pn-play');
+    if (b) { b.textContent = '❚❚ PAUSE'; b.classList.add('on'); }
+    if (roaming || Opening.ended()) goStep(0, false);
+    while (on()) {
+      while (on() && (heading >= 0 || Opening.on())) await new Promise((r) => setTimeout(r, 50));
+      if (!on() || roaming || Opening.ended()) break;
+      if (await holdAt(on, () => !document.hidden)) onward();
+    }
+    if (playing === me) pause();
+  }
   // ---------- the plan as a video: presented by itself ----------
   // Each step held long enough to read, until the last; or (mine) until you step on, as when
   // presenting, for talking over it. Esc ends it
@@ -2129,9 +2161,7 @@
     if (cut()) { present(false); return; }
     while (mine && presenting && !cut()) await wait(50);
     while (!mine) {
-      const i = cur(), until = performance.now() + 2500 + 45 * ((plan.steps[i].title || '') + toRead(i)).length, toured = lookingRound();
-      while (presenting && (lookingRound() || performance.now() < until) && !cut()) await wait(50);
-      if (toured && presenting && !cut()) await wait(300);   // (a moment back where it was)
+      const i = cur(); await holdAt(() => presenting && !cut());
       if (!presenting || cut() || i >= plan.steps.length - 1) break;
       goStep(i + 1, true);
       while (presenting && heading >= 0 && !cut()) await wait(50);
@@ -2381,7 +2411,8 @@
   function present(on, film) {
     if (on === presenting || !plan || (window.EMBED && !on)) return;   // (one in somebody else's page is always presented)
     if (!on && filming) { filming = null; app.stopFilm(); }   // (before anything the briefing keeps back shows again)
-    presenting = on; filming = on && film || null; near = null;
+    presenting = on; filming = on && film || null; near = null; pause(); Hold.hide();
+    if ($('pn-play')) $('pn-play').hidden = plan.steps.length < 2;
     document.body.classList.toggle('presenting', on);
     if (!on && roaming) unroam();
     // the map's own keys (arrows pan, + and - zoom) wait: the arrows step the briefing
@@ -2409,7 +2440,7 @@
   function openUp() {
     const begin = () => {
       if (!presenting || filming === 'auto' || window.EMBED) return;   // (that has buttons)
-      const h = $('plkeys'); h.textContent = filming ? 'CLICK, SPACE OR → NEXT · ← BACK · ESC SAVES THE VIDEO' : 'CLICK FOR THE NEXT STEP · MOVE THE MOUSE FOR THE BUTTONS · ESC ENDS'; h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
+      const h = $('plkeys'); h.textContent = filming ? 'CLICK, SPACE OR → NEXT · ← BACK · ESC SAVES THE VIDEO' : 'CLICK FOR THE NEXT STEP · P PLAYS IT BY ITSELF · MOVE THE MOUSE FOR THE BUTTONS · ESC ENDS'; h.hidden = false; h.classList.remove('gone'); clearTimeout(endTimer); endTimer = setTimeout(() => h.classList.add('gone'), 4000);
     };
     // the first of the phases has its title too, once the map's up; then its step's caption
     const done = () => {
@@ -2447,10 +2478,11 @@
       if (Opening.on() && k !== 'Escape') { if (!/^(F\d+|Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k)) { Opening.stop(); e.preventDefault(); } return true; }   // (on to the first step)
       if (k === 'Escape') { if (!roaming || !letGo()) present(false); }
       else if (k === ' ' || k === '.' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'Enter') { if (e.shiftKey && aim() < plan.steps.length - 1) goStep(aim() + 1, false); else if (!e.repeat) onward(); }   // (held down a moment too long, it's still one press)
-      else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') backward();
-      else if (k === 'Home') goStep(0, false);
+      else if (k === ',' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { pause(); backward(); }
+      else if (k === 'Home') { pause(); goStep(0, false); }
+      else if ((k === 'p' || k === 'P') && !window.EMBED && !filming) { if (!e.repeat) { if (playing) pause(); else playOn(); } }
       else if (k === 'o' || k === 'O') openUp();
-      else if (k === 'End') goStep(plan.steps.length - 1, false);
+      else if (k === 'End') { pause(); goStep(plan.steps.length - 1, false); }
       else return true;   // nothing else while presenting: the tools' and the app's keys wait
       if (window.EMBED) { Embed.stop(); Embed.moved(); }
       e.preventDefault();
@@ -3021,13 +3053,13 @@
     const said = document.createElement('div'); said.id = 'plnotes'; said.className = 'panel'; said.hidden = true;
     document.body.appendChild(said); $('plnotes').onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) fold(b); };
     const nav = document.createElement('div'); nav.id = 'plnav'; nav.className = 'panel';
-    nav.innerHTML = '<button id="pn-back" title="The step before (←)">◀ BACK</button><button id="pn-on" title="The next step (Space or →)">NEXT ▶</button><button id="pn-notes" title="Show or hide the notes" hidden>NOTES</button><button id="pn-full" title="Full screen, or out of it (F11)">FULL SCREEN</button><button id="pn-end" title="Stop presenting (Esc)">END</button>';
+    nav.innerHTML = '<button id="pn-back" title="The step before (←)">◀ BACK</button><button id="pn-play" title="Go through the steps by itself, or stop (P)">▶ PLAY</button><button id="pn-on" title="The next step (Space or →)">NEXT ▶</button><button id="pn-notes" title="Show or hide the notes" hidden>NOTES</button><button id="pn-full" title="Full screen, or out of it (F11)">FULL SCREEN</button><button id="pn-end" title="Stop presenting (Esc)">END</button>';
     nav.onclick = (e) => { const b = e.target.closest('button'); if (b) navigate(b); };
     document.body.appendChild(nav);
     addEventListener('mousemove', navUp); addEventListener('resize', () => { if (presenting) notes(); });
     listen();
   }
-  window.Plan = { noNotes, toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printPlan, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, holdAt, arriving: () => heading >= 0 || Opening.on(), toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printPlan, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, phase: phaseAt(cur()), ties: (phaseAt(cur()) && plan.steps[phaseAt(cur()).at].ties) || [], about: (ids) => stepsAbout(ids, plan.steps), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at

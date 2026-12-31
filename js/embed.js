@@ -34,9 +34,6 @@
     addEventListener('hashchange', () => location.reload());
   }
   let app = null, playing = 0, full = '', low = 0, tip = null, plan = null, first = false, seen = true;   // (first: its first time through; seen: scrolled to, in the page it's in)
-  // how long step i is held, playing: longer with more to read (its notes too, if they're up)
-  const stay = (s, notes) => STILL + PER_LETTER * ((s.title || '') + (notes || '')).length;   // (notes: what else there is to read)
-  const STILL = 2500, PER_LETTER = 45;   // ms a step is held while it plays: and longer to read a longer title
 
   async function start(a) {
     app = a;
@@ -122,15 +119,11 @@
   async function play(p, here) {   // (here: from this step, even the last)
     const me = playing = performance.now() || 1, wait = (ms) => new Promise((r) => setTimeout(r, ms)), on = () => playing === me;
     $('em-play').innerHTML = '❚❚<span> PAUSE</span>';
-    // (time out of sight isn't time to read)
-    const hold = async (ms) => { for (let t = performance.now(); on() && ms > 0;) { await wait(100); const now = performance.now(); if (seen && !document.hidden) ms -= now - t; t = now; } };
     if (!here && Plan.at() >= p.steps.length - 1) Plan.toStep(0, false);
     while (on()) {
-      while (on() && (Plan.moving() || Opening.titled())) await wait(50);
+      while (on() && (Plan.arriving() || Opening.titled())) await wait(50);
       const i = Plan.at();
-      if (!on()) break;
-      await hold(stay(p.steps[i], Plan.toRead(i)));
-      if (!on()) break;
+      if (!on() || !await Plan.holdAt(on, () => seen && !document.hidden)) break;   // (time out of sight isn't time to read)
       if (i >= p.steps.length - 1) { Plan.onward(); moved(); break; }
       Plan.toStep(i + 1, true); moved();
     }
@@ -177,5 +170,5 @@
     const n = $('plnotes'); if (n && n.offsetHeight) el.style.top = n.offsetTop + n.offsetHeight + 8 + 'px';   // (under the notes, if there are some)
     hint(true); hinted = setTimeout(() => hint(false), 7000);
   }
-  window.Embed = { start, moved: () => { if (window.EMBED) { moved(); goOn(); } }, stop, tap, passes, foot: () => low, stay, code, address, wear: (a) => { app = a; } };   // (wear: for the tests)
+  window.Embed = { start, moved: () => { if (window.EMBED) { moved(); goOn(); } }, stop, tap, passes, foot: () => low, code, address, wear: (a) => { app = a; } };   // (wear: for the tests)
 })();

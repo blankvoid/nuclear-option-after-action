@@ -44,7 +44,7 @@ function page({ kept = new Map(), files = new Map(), room = Infinity, others = [
   w.Game = { ready: () => true, small: () => false, maps: () => ({ terrain1: { key: 'Terrain1', name: 'HEARTLAND' } }), names: () => ({ jet: { name: 'Jet', kind: 'aircraft' } }), missions: () => ({}), statsOf: () => null };
   let lines = [];
   vm.createContext(w);
-  for (const f of ['js/store.js', 'js/lists.js', 'js/replays.js', 'js/missions.js', 'js/acmi.js', 'js/links.js', 'js/plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
+  for (const f of ['js/store.js', 'js/lists.js', 'js/replays.js', 'js/missions.js', 'js/acmi.js', 'js/links.js', 'js/hold.js', 'js/plan.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), w, { filename: f });
   const state = { t: 0, rec: null, group: [], selected: null }, store = Object.assign({}, w.Store);
   w.Opening = { over: null, ending(i) { w.Opening.over = i; }, ended: () => !!w.Opening.over, on: () => false, start(i) { w.Opening.begun = i; }, stop() {}, up: null, titled: () => !!w.Opening.up, untitle() { w.Opening.up = null; w.Opening.over = null; }, title(info, then) { w.Opening.up = { info, then }; }, hurry() { const u = w.Opening.up; w.Opening.up = null; if (u) u.then(); return !!u; } };
   w.Tools = { active: () => false, tool: () => null, lines: () => lines, picked: () => [], stop() {}, stepChanged() {}, letGo() {}, saveLines: () => store.set(state.rec.linesKey, lines), listsAny: () => true, allPlaces: () => [], unlight: () => false, aimAt: () => false };
@@ -462,6 +462,20 @@ test('going on from the last step says the briefing is over, and it stays till i
   w.Plan.toStep(1, false); press(); press('Escape'); assert.equal(over(), null); assert.ok(!w.Plan.presenting());
 });
 
+test('PLAY goes through the steps by itself to the end, a press goes on early, and going back or P stops it', async (t) => {
+  const w = page(); await wait(5); let shown = 0, hidden = 0; t.after(() => w.Plan.present(false));
+  w.requestAnimationFrame = (f) => setTimeout(() => f(performance.now() + 20000), 5); w.cancelAnimationFrame = clearTimeout;   // (there at once)
+  Object.assign(w.Hold, { stay: () => 150, show: (f) => { assert.ok(f >= 0 && f <= 1.5); shown++; }, hide: () => { hidden++; } });
+  const press = (key) => w.Plan.key({ key, preventDefault() {} }), at = () => w.state.t / 60 + 1, till = async (f) => { for (let i = 0; i < 160 && !f(); i++) await wait(25); assert.ok(f()); };
+  await w.open(plan({ steps: ['s1', 's2', 's3'].map((id) => ({ id, title: id })) })); await wait(5);
+  w.Plan.present(); press('p'); await till(() => at() === 2 && !w.Plan.moving()); assert.ok(shown > 1 && hidden > 0);
+  await till(() => w.Opening.over); await wait(80); assert.ok(w.Plan.presenting()); assert.equal(at(), 3);
+  press('p'); assert.equal(w.Opening.over, null); assert.equal(at(), 1); press('ArrowRight'); press('ArrowRight'); await till(() => w.Opening.over);   // (again from the start; gone on early, it plays on)
+  press('Home'); await wait(300); assert.equal(at(), 1); assert.ok(!w.Plan.moving(), 'gone back: the steps are yours');
+  press('p'); press('p'); await wait(300); assert.equal(at(), 1); assert.ok(!w.Plan.moving());
+  press('p'); press('Escape'); await wait(300); assert.equal(at(), 1); assert.ok(!w.Plan.presenting());
+});
+
 test('on from the end card there is a free look at the whole plan, and back from it is the last step', async () => {
   const w = page(); await wait(5);
   let now = 5000; w.performance = { now: () => now }; w.matchMedia = () => ({ matches: false });
@@ -634,7 +648,7 @@ test("beside a step's notes are the objectives it highlights, or else those atta
   assert.ok(el.hidden); w.Plan.present();
   const at = (i) => { w.Plan.toStep(i, false); return said(); };
   let due = []; w.setTimeout = (f, ms) => due.push([f, ms]); w.clearTimeout = (n) => { if (n > 0) due[n - 1] = null; };
-  const turn = () => { for (const d of due.splice(0)) if (d && d[1] === 3000) d[0](); }, click = (k) => el.onclick({ target: { closest: () => ({ dataset: { part: k }, blur() {} }) } });
+  const turn = () => { for (const d of due.splice(0)) if (d && d[1] === 2500) d[0](); }, click = (k) => el.onclick({ target: { closest: () => ({ dataset: { part: k }, blur() {} }) } });
   const first = 'NOTESGo &amp; lookOBJECTIVES · 2', then = 'NOTESOBJECTIVES · 2|1REACH &lt;a&gt;|2REACH &lt;b&gt;';
   const all2 = first + then.slice(then.indexOf('|'));
   at(1); due = []; assert.equal(at(0), all2); turn(); assert.equal(said(), all2, 'both stay, with room for them'); click('aims'); assert.equal(said(), first);

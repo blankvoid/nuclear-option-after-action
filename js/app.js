@@ -2518,6 +2518,7 @@
         }
       }
     }
+    const hb = Hold.canvas(), hr = hb && hb.getBoundingClientRect(); if (hr && hr.width) { g.shadowBlur = 0; g.drawImage(hb, hr.left, hr.top, hr.width, hr.height); }   // (how long the step has left)
     g.restore();
     if (Opening.canvas()) g.drawImage(Opening.canvas(), 0, 0, W, H);   // (a replay closing, or a phase's title: over it all)
   }
