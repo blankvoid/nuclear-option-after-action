@@ -2005,7 +2005,7 @@
     if (want && Looks.LOOKS[want]) {
       if (want !== state.look) changeLook(want, true);
       autoLook = true;
-      const g = Looks.get(want).ground;   // the ground the look is meant for, if it has one
+      const g = !window.EMBED && Looks.get(want).ground;   // the ground the look is meant for, if it has one (a page's own is the one it was copied in: embed.js)
       if (g && GROUNDS.includes(g)) { if (g !== state.ground) setGround(g, true); autoGround = true; }
       else restoreGround();
     } else {
