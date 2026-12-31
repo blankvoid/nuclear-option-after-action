@@ -35,7 +35,7 @@ A short tour runs the first time. **?** has help for whatever you're doing.
 - **Only what your side saw:** in **VIEW**. The enemy's units appear only once your side could have spotted them ([more below](#only-what-your-side-saw)).
 - **An ending:** play a replay to its end and it closes in the look's own way, with what each side lost. It stays up till you click or press a key, and **VIEW** turns it off.
 - **Bookmarks:** **/** marks a moment with a note; Page Up and Page Down step between them.
-- **SHARE:** save a picture or a video of the map, without the panels. For a plan, print a page per squadron too.
+- **SHARE:** save a picture or a video of the map, without the panels. A plan can also be printed, or saved as a PDF: an overview, each step's map beside its notes and objectives, and a card per squadron.
 - **Make it yours:** nine looks (**M**), three grounds (**G**), and **VIEW** for what's shown. Right-click a player to mark them as your squadron.
 
 ## What it looks like
@@ -168,6 +168,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `js/opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
 | `js/flights.js` | What's known of each recording without opening it: its map, length and side, skimmed from the file's two ends, your score once it's been opened, and your stars |
 | `js/loading.js` | The box that says what's still loading, in each look's own words (`wait` in its file) |
+| `js/print.js` | A plan on paper, or as a PDF |
 | `js/lists.js` | Finding things in the lists of recordings and plans: by name or date, and with the keyboard |
 | `js/replays.js`, `js/missions.js` | The recordings folder a website remembers, and the folders of missions you add |
 | `js/store.js` | Keeps settings and plans in the browser |

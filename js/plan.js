@@ -692,7 +692,7 @@
     else for (const side of ['Violet', 'Orange']) add(called(side), kinds(of(side)));
     add('UNKNOWN', kinds(of('Grey')));
     // the weather and time, from the mission's first to its last
-    const sky = [Tools.skyFirst && Tools.skyFirst()].concat(plan.steps.map((s) => s.sky)).filter(Boolean), a = sky[0], b = sky[sky.length - 1], turn = (f) => { const x = f(a), y = f(b); return !y || x === y ? x : x ? x + ' \u2192 ' + y : y; };
+    const sky = [!plan.steps[0].sky && Tools.skyFirst && Tools.skyFirst()].concat(plan.steps.map((s) => s.sky)).filter(Boolean), a = sky[0], b = sky[sky.length - 1], turn = (f) => { const x = f(a), y = f(b); return !y || x === y ? x : x ? x + ' \u2192 ' + y : y; };
     if (a) {
       const time = (e) => { if (typeof e.time !== 'number') return ''; const m = Math.round(e.time * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       const pc = (e) => (typeof e.weather === 'number' ? Math.round(e.weather * 100) + '%' : '');   // (a change is the figures alone: short enough to read)
@@ -2014,10 +2014,9 @@
       '<table><tr>' + HEADS.map((h) => '<th>' + h + '</th>').join('') + '</tr>' + c.rows.map((r) => '<tr>' + cells(r).map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</table><button onclick="print()">Print</button>');
     w.document.close();
   }
-  // ---------- a page for each squadron, to print ----------
-  // Made only from what's in the plan: the squadron's way on a plain map, its waypoints
-  // under their phases, and who else is flying. For the side the plan is for (every side's,
-  // for ALL SIDES), without what's kept from it, as presented
+  // ---------- the plan on paper (print.js) ----------
+  // The squadrons, for a card each: of the side the plan is for (every side's, for ALL SIDES),
+  // without what's kept from it, as presented
   function squadPages() {
     const by = new Map(), done = new Set();
     if (!plan || !app.state.rec) return [];
@@ -2032,94 +2031,17 @@
     return [...by.values()].filter((q) => q.tks.length > 1).sort((a, b) => a.side.localeCompare(b.side) || a.name.localeCompare(b.name));
   }
   const typesOf = (tks) => { const n = new Map(); for (const t of tks) { const k = typeOf(t.type).name; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, c]) => c + ' × ' + k).join(', '); };
-  const PW = 720, PH = 470;   // the map on the page
-  // A side's pages in a shade of its own look, dark enough to read on white paper:
-  // Boscali's grey-green, PALA's orange. [the ink, a tint of it to go behind text]
-  const PAPER = { Violet: ['#2c5e4c', '#e8f0ec'], Orange: ['#a84f08', '#fbefe0'] };
-  // The ground all the pages share: everything in the plan, and a margin round it
-  function pageMap(lines) {
-    const at = [];
-    for (const t of plan.tokens) if (!hidden_(t)) plan.steps.forEach((s, i) => { const q = i <= untilIdx(t) && poseAt(t, i); if (!q) return; const r = ktOf(t.type) ? Blasts.size(ktOf(t.type)).reach / DEG : 0; at.push([q.lon - r, q.lat - r], [q.lon + r, q.lat + r]); });
-    for (const L of lines) for (const p of L.pts) at.push(p);
-    let [w, e, s, n] = [0, 0, 1, 1].map((k, i) => at.reduce((a, p) => (i % 2 ? Math.max(a, p[k]) : Math.min(a, p[k])), i % 2 ? -Infinity : Infinity));
-    const cx = (w + e) / 2, cy = (s + n) / 2, deg = Math.max((e - w) * 1.16 / PW, (n - s) * 1.16 / PH, 20000 / DEG / PW);   // (degrees to a pixel; 20 km across at least)
-    const X = (lon) => (lon - cx) / deg + PW / 2, Y = (lat) => PH / 2 - (lat - cy) / deg;
-    const c = document.createElement('canvas'); c.width = PW; c.height = PH;
-    const g = c.getContext('2d'), im = g.createImageData(PW, PH), H = new Float32Array(PW * PH);
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) H[y * PW + x] = app.groundAt(cx + (x - PW / 2) * deg, cy + (PH / 2 - y) * deg) || 0;
-    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-      const i = y * PW + x, h = H[i], r = x < PW - 1 ? H[i + 1] : h, d = y < PH - 1 ? H[i + PW] : h;
-      const shore = (h > 0) !== (r > 0) || (h > 0) !== (d > 0), hill = Math.max(-1, Math.min(1, (h - d + h - r) / (deg * DEG) * 1.5));
-      const v = shore ? 90 : h > 0 ? 246 - Math.round(16 * Math.max(0, -hill)) - Math.min(26, Math.round(h / 60)) : 222;
-      im.data[i * 4] = v; im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = h > 0 || shore ? v : v + 8; im.data[i * 4 + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    return { X, Y, deg, west: cx - PW / 2 * deg, north: cy + PH / 2 * deg, src: c.toDataURL('image/png') };
-  }
-  function pageSvg(m, q, all, lines) {
-    const { X, Y } = m, f = (v) => v.toFixed(1), xy = (p) => f(X(p[0])) + ',' + f(Y(p[1]));
-    const text = (x, y, s, o = '') => '<text x="' + f(x) + '" y="' + f(y) + '" ' + o + '>' + esc(s) + '</text>';
-    let s = '<svg viewBox="0 0 ' + PW + ' ' + PH + '" role="img" aria-label="' + esc(q.name) + ' on the map"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#777"/></marker></defs><image href="' + m.src + '" width="' + PW + '" height="' + PH + '"/><rect class="tint" width="' + PW + '" height="' + PH + '"/>';
-    // names go on last, the squadron's own first; one that would land on another is left out
-    let marks = '';   // (the units' and waypoints' marks go over the names)
-    const names = [], put = (rank, x, y, str, cls, at = 0) => names.push({ rank, x, y, str, cls, at, w: str.length * (cls === 'wl' ? 7.5 : 5) });   // (at: -1 it ends at x, 0 its middle's there, 1 it starts there)
-    // the game's grid, every 10 km, its squares named along the top and left
-    for (const w of app.works()) { let d = ''; for (let i = 1; i < w.length; i += 2) d += (d ? 'L' : 'M') + xy([w[i] / DEG, w[i + 1] / DEG]); s += '<path class="wk" d="' + d + 'Z"/>'; }
-    const K = 10000 / DEG;
-    for (let a = Math.ceil(m.west / K); X(a * K) < PW; a++) { const x = X(a * K); s += '<path class="g" d="M' + f(x) + ' 0V' + PH + '"/>' + text(x + X(K / 2) - X(0), 11, app.gridRef([(a + 0.5) * K, 0]).replace(/^\D+/, '').slice(0, -1), 'class="gl"'); }
-    for (let a = Math.floor(m.north / K); Y(a * K) < PH; a--) { const y = Y(a * K); s += '<path class="g" d="M0 ' + f(y) + 'H' + PW + '"/>' + text(9, y + Y(0) - Y(K / 2) + 4, app.gridRef([0, (a - 0.5) * K]).slice(0, 1), 'class="gl"'); }
-    for (const b of app.bases()) { const x = X(b.x / DEG), y = Y(b.z / DEG); if (x > 0 && x < PW && y > 0 && y < PH) s += '<path class="b" d="M' + f(x - 3) + ' ' + f(y) + 'h6m-3 -3v6"/>'; put(3, x, y + 13, b.name, 'bl'); }
-    for (const L of lines) {
-      if (L.kind === 'zone' && L.shape === 'circle') s += '<circle class="d" cx="' + f(X(L.pts[0][0])) + '" cy="' + f(Y(L.pts[0][1])) + '" r="' + f(Math.hypot(X(L.pts[1][0]) - X(L.pts[0][0]), Y(L.pts[1][1]) - Y(L.pts[0][1]))) + '"/>';
-      else if (L.kind === 'zone') s += '<polygon class="d" points="' + L.pts.map(xy).join(' ') + '"/>';
-      else s += '<polyline class="d ' + (L.kind === 'axis' ? 'a" marker-end="url(#ah)' : '') + '" points="' + L.pts.map(xy).join(' ') + '"/>';
-      if (L.name) { const n = L.shape === 'circle' ? 1 : L.pts.length; put(2, L.pts.slice(0, n).reduce((a, p) => a + X(p[0]), 0) / n, L.shape === 'circle' ? Y(L.pts[0][1]) : Math.min(...L.pts.map((p) => Y(p[1]))) - 4, L.name, 'dl'); }
-    }
-    // the other side where it starts, or first shows: a diamond
-    for (const t of plan.tokens) if (!hidden_(t) && ktOf(t.type)) {   // a strike: a ring round all it reaches
-      const x = X(t.lon), y = Y(t.lat), r = Blasts.size(ktOf(t.type)).reach / DEG / m.deg;
-      s += '<circle class="d" cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r) + '"/>'; put(1, x, y + r + 11, ktOf(t.type) + ' KT, STEP ' + (fromIdx(t) + 1), 'dl');
-    }
-    for (const t of plan.tokens) if (!hidden_(t) && !ktOf(t.type) && t.side !== q.side) { const p = poseAt(t, fromIdx(t)); if (p) { const x = X(p.lon), y = Y(p.lat); marks += '<path class="e" d="M' + f(x) + ' ' + f(y - 4.5) + 'l4.5 4.5l-4.5 4.5l-4.5 -4.5z"/>'; } }
-    const way = (sq, cls) => { const w = squadPath(flat, sq.tks); return [w, w.legs.filter(Boolean).map((pts) => '<polyline class="' + cls + '" points="' + pts.map(xy).join(' ') + '"/>').join('')]; };
-    for (const o of all) if (o !== q && o.side === q.side) { const [w, p] = way(o, 'o'), a = w.points[0]; s += p; if (a) put(1, X(a.at[0]) + 5, Y(a.at[1]) - 4, o.name, 'ol', 1); }
-    const [w, p] = way(q, 'r');
-    s += p; marks += w.points.map((o) => { const x = X(o.at[0]), y = Y(o.at[1]); return '<circle class="w" cx="' + f(x) + '" cy="' + f(y) + '" r="4.5"/>'; }).join('');
-    for (const o of w.points) { const x = X(o.at[0]), left = x > PW - 60; put(0, x + (left ? -8 : 8), Y(o.at[1]) - 6, stepNumbers(o.steps), 'wl', left ? -1 : 1); }
-    const taken = [];
-    for (const n of names.sort((a, b) => a.rank - b.rank)) {
-      const x0 = n.x + (n.at === 1 ? 0 : n.at ? -n.w : -n.w / 2);
-      if (n.rank && taken.some((r) => x0 < r[1] && r[0] < x0 + n.w && Math.abs(r[2] - n.y) < 10)) continue;
-      taken.push([x0, x0 + n.w, n.y]);
-      s += text(n.x, n.y, n.str, 'class="' + n.cls + '" text-anchor="' + (n.at === 1 ? 'start' : n.at ? 'end' : 'middle') + '"');
-    }
-    return s + marks + '</svg>';
-  }
-  function printSquads() {
-    const all = squadPages();
-    if (!all.length) { app.say('NO SQUADRONS TO PRINT: GIVE UNITS CALLSIGNS LIKE VIPER 1, VIPER 2'); return; }
-    const w = window.open('', '_blank');
-    if (!w) { app.say('THE BROWSER BLOCKED THE PAGES: ALLOW POP-UPS HERE'); return; }
-    const lines = Tools.lines().filter((L) => !hidden_(L) && Array.isArray(L.pts) && L.pts.length > 1), m = pageMap(lines), kt = app.state.imperial;
-    const page = (q) => {
-      const c = cardRows(q), pace = paceOf(q.tks), H = HEADS.map((h, i) => i).filter((i) => (i !== 5 || c.times.set) && (i !== 4 || c.rows.some((r) => r.agl)));   // (no times without a speed, no heights on the ground)
-      let last = null;
-      const rows = c.rows.map((r) => {
-        const ph = phaseAt(r.i), head = ph && ph.at !== last ? '<tr class="ph"><td colspan="' + H.length + '">PHASE ' + ph.n + ' · ' + esc(ph.name.toUpperCase()) + '</td></tr>' : '';
-        if (ph) last = ph.at;
-        const v = cells(r); return head + '<tr>' + H.map((i) => '<td>' + esc(v[i]) + '</td>').join('') + '</tr>';
-      }).join('');
-      const own = new Set(all.flatMap((o) => o.tks)), rest = plan.tokens.filter((t) => t.side === q.side && !ktOf(t.type) && !hidden_(t) && !own.has(t));
-      const nukes = plan.tokens.filter((t) => ktOf(t.type) && !hidden_(t)).sort((a, b) => fromIdx(a) - fromIdx(b)).map((t) => ktOf(t.type) + ' KT at step ' + (fromIdx(t) + 1) + (app.gridRef([t.lon, t.lat]) ? ', ' + app.gridRef([t.lon, t.lat]) : '') + ', reaching ' + app.reachText(Blasts.size(ktOf(t.type)).reach));
-      const others = all.filter((o) => o !== q && o.side === q.side).map((o) => '<b>' + esc(o.name) + '</b> ' + esc(typesOf(o.tks))).concat(rest.length ? [esc(rest.map((t) => (t.label ? t.label + ' (' + typeOf(t.type).name + ')' : typeOf(t.type).name)).join(', '))] : []);
-      const ink = PAPER[q.side], k = ink && Emblems.ofSide(q.side.toLowerCase());
-      return '<section' + (ink ? ' style="--c:' + ink[0] + ';--t:' + ink[1] + '"' : '') + '><header>' + (k ? Emblems.html(k) : '') + '<h1>' + esc(q.name) + '</h1>' + (k ? '<b>' + esc(Emblems.short(k)) + '</b>' : '') + '</header><p>' + esc(plan.title) + ' · ' + esc(typesOf(q.tks)) + (pace.spd ? ' · ' + Math.round(pace.spd * (kt ? 1.94384 : 3.6)) + (kt ? ' KT' : ' KM/H') : '') + ' · ' + c.total + ' in all</p>' + pageSvg(m, q, all, lines) +
-        '<table><tr>' + H.map((i) => '<th>' + HEADS[i] + '</th>').join('') + '</tr>' + rows + '</table>' + (others.length ? '<p class="with">With you: ' + others.join(' · ') + '</p>' : '') + (nukes.length ? '<p class="with"><b>Nuclear strike' + (nukes.length > 1 ? 's' : '') + '</b>: ' + esc(nukes.join(' · ')) + '</p>' : '') + (plan.tokens.some((t) => t.side !== q.side && !ktOf(t.type) && !hidden_(t)) ? '<p class="with"><span style="color:#c33">◆</span> Enemy and unknown units, where they start</p>' : '') + '</section>';
-    };
-    w.document.write('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>' + esc(plan.title) + ' squadrons</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:24px auto;max-width:720px;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}section{--c:#111;--t:#eee;break-after:page;margin-bottom:48px}section:last-of-type{break-after:auto}header{display:flex;align-items:center;gap:10px;color:var(--c);border-bottom:3px solid var(--c);padding-bottom:6px;margin-bottom:6px}header b{margin-left:auto;letter-spacing:.12em}.emb{width:30px;height:30px;fill:currentColor}h1{font-size:24px;margin:0}p{margin:4px 0 10px}section>svg{display:block;width:100%;border:1px solid var(--c)}.tint{fill:var(--c);opacity:.07}' +
-      'text{font:600 10px system-ui,sans-serif;fill:#111;stroke:#fff;stroke-width:3px;paint-order:stroke}.g{stroke:#999;stroke-width:.4;fill:none}.gl{font-size:9px;fill:#666;text-anchor:middle}.wk{fill:#f6f6f6;stroke:#5a5a5a;stroke-width:.8}.b{stroke:#555;fill:none}.bl{font-size:8px;font-weight:400;fill:#555}.d{fill:none;stroke:#777;stroke-width:1.2;stroke-dasharray:5 3}.d.a{stroke-width:3;stroke-dasharray:none}.dl{font-size:9px;fill:#555}.e{fill:#c33;stroke:#fff;stroke-width:.8}.o{fill:none;stroke:#888;stroke-width:1.4}.ol{font-size:9px;fill:#666}.r{fill:none;stroke:var(--c);stroke-width:2.8;stroke-linejoin:round}.w{fill:#fff;stroke:var(--c);stroke-width:2}.wl{font-size:12px;font-weight:700;fill:var(--c)}' +
-      'table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:var(--c);border-color:var(--c);color:#fff;font-size:11px}.ph td{font-weight:700;font-size:11px;color:var(--c);background:var(--t)}tr{break-inside:avoid}.with{margin-top:10px;color:#333}button{padding:7px 16px;margin-bottom:18px}@media print{body{margin:0}button{display:none}}</style><body><button onclick="print()">Print, or save as a PDF</button>' + all.map(page).join('') + '</body></html>');
-    w.document.close();
+  function printPlan() {
+    if (!plan || !app.state.rec) return;
+    const own = FACTION[plan.side] || '', tokens = plan.tokens.filter((t) => !hidden_(t)), lines = Tools.lines().filter((L) => !hidden_(L) && Array.isArray(L.pts) && L.pts.length > 1), reach = (kt) => Blasts.size(kt).reach;
+    // everywhere anything in it goes
+    const everywhere = lines.flatMap((L) => L.pts);
+    for (const t of tokens) plan.steps.forEach((s, i) => { const q = i <= untilIdx(t) && poseAt(t, i); if (!q) return; const r = ktOf(t.type) ? reach(ktOf(t.type)) / DEG : 0; everywhere.push([q.lon - r, q.lat - r], [q.lon + r, q.lat + r]); });
+    const badgeOf = (side) => (Object.values(FACTION).includes(side) ? Emblems.ofSide(side.toLowerCase()) : null), clockOf = (h) => { const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    PlanPrint.open({ app, plan, own, tokens, lines, everywhere, reach, squads: squadPages(), ktOf, typeOf, typesOf, flies, fromIdx, untilIdx, poseAt, phaseAt, cardRows, paceOf, stepNumbers, HEADS, cells, facts, aims: aimsFor, badgeOf, badge: badgeOf(own),
+      path: (tks) => squadPath(flat, tks), foe: (side) => (own ? side !== own : false), map: (Game.mapFor(plan.map) || {}).name || '',
+      // the time and weather, at the steps that change them
+      sky: (i) => { const s = plan.steps[i].sky; return s ? [typeof s.time === 'number' && clockOf(s.time) + ' local', typeof s.weather === 'number' && Sky.level(s.weather).toLowerCase(), s.cloud && s.weather >= 0.005 && 'cloud base ' + app.fmtAlt(s.cloud)].filter(Boolean).join(' · ') : ''; } });
   }
   // ---------- a plan over a recording ----------
   // One of your plans' routes and waypoints under the replay, to see what was flown
@@ -3105,7 +3027,7 @@
     addEventListener('mousemove', navUp); addEventListener('resize', () => { if (presenting) notes(); });
     listen();
   }
-  window.Plan = { noNotes, toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printPlan, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
     steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, phase: phaseAt(cur()), ties: (phaseAt(cur()) && plan.steps[phaseAt(cur()).at].ties) || [], about: (ids) => stepsAbout(ids, plan.steps), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at

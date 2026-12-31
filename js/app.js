@@ -3389,7 +3389,7 @@
     ['film', 'RECORD A VIDEO', '', () => !!film && !mineNow, () => { closeMenus(); toggleFilm(); }],
     ['filmstep', 'RECORD IT AS YOU STEP THROUGH', '', () => !!film && mineNow, () => { closeMenus(); toggleFilm(true); }],
     ['export', 'EXPORT THE PLAN: FILE, LINK OR EMBED', '', null, () => Plan.export()],
-    ['squads', 'PRINT SQUADRON PAGES', '', null, () => Plan.printSquads()],
+    ['print', 'PRINT THE PLAN, OR SAVE A PDF', '', null, () => Plan.printPlan()],
   ];
   $('looks').insertAdjacentHTML('beforeend', '<hr><div id="lookx"></div>');
   const SWITCHES = [['views', VIEW], ['lookx', LOOKX], ['shares', SHARE]];
@@ -3418,7 +3418,7 @@
       if (v[0] === 'picture' || v[0] === 'film') b.disabled = !state.rec;
       if (v[0] === 'film') b.querySelector('span').textContent = Plan.active() ? 'RECORD IT PLAYING BY ITSELF' : 'RECORD A VIDEO';
       if (v[0] === 'filmstep') b.hidden = !Plan.active();
-      if (v[0] === 'export' || v[0] === 'squads') b.disabled = !Plan.active();
+      if (v[0] === 'export' || v[0] === 'print') b.disabled = !Plan.active();
     }
     const d = $('toolrail') && $('toolrail').querySelector('button[data-a=debrief]');
     if (d) { d.classList.toggle('on', !$('debrief').hidden); d.disabled = !state.rec; }

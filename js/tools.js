@@ -404,7 +404,7 @@
   // some objectives by their ids, as the notes beside a briefing's map list them
   function rowsFor(ids) {
     const want = new Set(ids);
-    return objectives.filter((o) => !secret(o) && o.ids.some((id) => want.has(id))).sort((a, b) => numberOf(a) - numberOf(b)).map((o) => ({ n: numberOf(o), col: factionColour(o.faction), name: say(o),
+    return objectives.filter((o) => !secret(o) && o.ids.some((id) => want.has(id))).sort((a, b) => numberOf(a) - numberOf(b)).map((o) => ({ of: o, n: numberOf(o), col: factionColour(o.faction), name: say(o),
       count: o.way ? o.way.pts.length + ' WAYPOINTS' : o.from ? o.from.to.length + (o.from.to.length === 1 ? ' BEARING' : ' BEARINGS') : '', ends: ends(o).slice(3) }));
   }
   // which of some stand out: those picked, else the step's own
