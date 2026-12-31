@@ -551,3 +551,20 @@ test('an aircraft of no set type is an aircraft, and goes by its callsign alone'
   const label = vm.runInNewContext('const ARMS = {}, Game = { names: () => ({ jet: { name: "Jet" } }) };' + cut('  const NUKE = ', '\n') + cut('  const UNKNOWN_NAME', '\n  }\n') + cut('  function label(o) {', '\n  }\n') + 'label');
   assert.deepStrictEqual(Array.from(w.recorded(), label), ['VIPER 1', 'DUSTOFF', 'AIRCRAFT', 'Jet · BRAVO 1']);
 });
+
+test("choosing a side takes what's the other side's only off the map while planning, and leaves it in the plan", async () => {
+  const w = page(); await wait(5);
+  const at = { type: 'jet', lon: 0, lat: 0, agl: 1000, hdg: 0 }, T = (id, side, see) => Object.assign({ id, side, label: id.toUpperCase() }, at, see ? { see } : {});
+  await w.open(plan({ tokens: [T('ours', 'Violet', 'Boscali'), T('theirs', 'Orange', 'Primeva'), T('known', 'Orange'), T('musing', 'Grey', 'none')], lines: [{ pts: [[0, 0], [1, 1]], name: 'TRAP', see: 'Primeva' }] })); await wait(5);
+  const shown = () => w.recorded().map((o) => o.planTok).filter(Boolean).map((t) => t.id).sort().join(), pick = (v) => { const s = w.element('pl-for'); s.value = v; s.onchange(); };
+  assert.equal(shown(), 'known,musing,ours,theirs');
+  w.state.selected = w.recorded().find((o) => o.planTok && o.planTok.id === 'theirs');
+  pick('Boscali'); assert.equal(shown(), 'known,musing,ours');
+  assert.ok(w.Plan.hides({ see: 'Primeva' })); assert.ok(!w.Plan.hides({ see: 'Boscali' })); assert.ok(!w.Plan.hides({ see: 'none' }));
+  assert.match(w.element('pl-hint').textContent, /1 UNIT AND 1 DRAWING HIDDEN \(PALA ONLY\)/);
+  w.element('pl-see').value = ''; w.element('pl-see').onchange();   // (it was picked: hidden, a change mustn't reach it)
+  pick('Primeva'); assert.equal(shown(), 'known,musing,theirs');
+  pick(''); assert.equal(shown(), 'known,musing,ours,theirs');
+  w.Plan.leave(true); await wait(20);
+  assert.deepStrictEqual(onFile(w, 'Strike').tokens.map((t) => t.id + (t.see || '')), ['oursBoscali', 'theirsPrimeva', 'known', 'musingnone']);
+});
