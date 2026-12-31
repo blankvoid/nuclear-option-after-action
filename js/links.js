@@ -83,7 +83,7 @@
       num(L.w ? 1 : 0); if (L.w) for (const v of L.w) num(v * 100);
     }
     // (since 28 December 2026: who has the bases at each step, where a mission hands any over)
-    const lit = p.steps.some((s) => s.lit), dead = lit || p.tokens.some((t) => t.dead), extra = dead || !!p.brief || p.steps.some((s) => s.notes), later = extra || p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
+    const ties = p.steps.some((s) => s.ties), lit = ties || p.steps.some((s) => s.lit), dead = lit || p.tokens.some((t) => t.dead), extra = dead || !!p.brief || p.steps.some((s) => s.notes), later = extra || p.steps.some((s) => s.sky) || p.tokens.some((t) => t.seen);
     if (later || p.steps.some((s) => s.holds)) for (const s of p.steps) {
       const held = Object.entries(s.holds || {}); num(s.holds ? held.length + 1 : 0);
       for (const [b, h] of held) { word(b); num(h.faction === undefined ? 0 : 1); if (h.faction !== undefined) word(h.faction); for (const k of ['off', 'capturable']) num(h[k] === undefined ? 0 : h[k] ? 2 : 1); }
@@ -102,6 +102,8 @@
     if (dead) for (const t of p.tokens) num(t.dead ? 1 : 0);
     // (and after that, 31 December: the objectives each step highlights)
     if (lit) for (const s of p.steps) { num((s.lit || []).length); (s.lit || []).forEach(word); }
+    // (and those attached to the phase it opens)
+    if (ties) for (const s of p.steps) { num((s.ties || []).length); (s.ties || []).forEach(word); }
     return w;
   }
   function unwrite(nums, words) {   // (what comes out still goes through clean)
@@ -146,6 +148,7 @@
     }
     if (r.more()) for (const t of p.tokens) if (num()) t.dead = true;
     if (r.more()) for (const s of p.steps) { const l = times(num(), word); if (l.length) s.lit = l; }
+    if (r.more()) for (const s of p.steps) { const l = times(num(), word); if (l.length) s.ties = l; }
     return p;
   }
 
@@ -204,7 +207,7 @@
       if (show.length) t.show = Object.fromEntries(show);
       if (Array.isArray(v.c) && v.c.length === 2 && v.c.every(place) && ['z', 'p', 'b', 'w', 'h'].every((k) => num(v[k]))) t.view = { c: v.c, z: v.z, p: v.p, b: v.b, w: v.w, h: v.h };
       if (Array.isArray(s.aims)) t.aims = list(s.aims, 200).map((a) => text(a, 120)).filter(Boolean);
-      if (Array.isArray(s.lit)) { const l = list(s.lit, 200).map((a) => text(a, 120)).filter(Boolean); if (l.length) t.lit = l; }
+      for (const k of ['lit', 'ties']) if (Array.isArray(s[k]) && (k === 'lit' || t.phase)) { const l = list(s[k], 200).map((a) => text(a, 120)).filter(Boolean); if (l.length) t[k] = l; }
       if (s.sky) { const k = Object.fromEntries(SKY.filter((x) => num(obj(s.sky)[x])).map((x) => [x, s.sky[x]])); if (Object.keys(k).length) t.sky = k; }
       if (s.holds) t.holds = Object.fromEntries(Object.entries(obj(s.holds)).slice(0, 200).filter(([b]) => text(b, 120) && b !== '__proto__').map(([b, h]) => {
         const q = {}; h = obj(h); if (typeof h.faction === 'string') q.faction = text(h.faction, 40);

@@ -427,12 +427,15 @@
   // Under the list, in a plan: those picked kept as this step's highlight, or its highlight taken off
   function keepRow() {
     const el = $('brief').querySelector('.keep'), s = stepNow(); if (!el || !s) return;
-    const kept = standOut(objectives, stepLit(), lit, true), hand = objectives.filter(isLit), n = s.cur + 1, same = hand.length === kept.length && hand.every((o) => kept.includes(o));
-    for (const li of $('brief').querySelectorAll('li[data-i]')) li.classList.toggle('kept', kept.includes(objectives[+li.dataset.i]));
+    const kept = standOut(objectives, stepLit(), lit, true), hand = objectives.filter(isLit), n = s.cur + 1, same = hand.length === kept.length && hand.every((o) => kept.includes(o)), tied = objectives.filter((o) => o.ids.some((id) => s.ties.includes(id))), all = hand.every((o) => tied.includes(o));
+    for (const li of $('brief').querySelectorAll('li[data-i]')) { const o = objectives[+li.dataset.i], on = !free() && tied.includes(o); li.classList.toggle('kept', kept.includes(o)); if (on) li.dataset.tied = 'ATTACHED TO PHASE ' + s.phase.n; else delete li.dataset.tied; }
     el.innerHTML = '<small>' + (hand.length && !same ? hand.length + ' PICKED' : kept.length ? 'STEP ' + n + ' HIGHLIGHTS ' + (kept.length === 1 ? 'ONE' : kept.length) : 'PICK OBJECTIVES TO HIGHLIGHT THEM AT STEP ' + n) + '</small>' +
       (hand.length && !same ? '<button class="btn" data-keep="1" title="They stand out at this step when the plan is presented, filmed, exported or embedded. With OBJECTIVES off, they are the only ones shown">HIGHLIGHT AT STEP ' + n + '</button>' : '') +
-      (kept.length ? '<button class="btn" data-keep="" title="Nothing stands out at this step">NO HIGHLIGHT</button>' : '');
-    for (const b of el.querySelectorAll('button')) b.onclick = () => { const ids = b.dataset.keep ? hand.map((o) => o.ids[0]) : []; b.blur(); lit.clear(); Plan.setLit(ids); markLit(); app.say(ids.length ? 'HIGHLIGHTED AT STEP ' + n : 'NO HIGHLIGHT AT STEP ' + n); };
+      (kept.length ? '<button class="btn" data-keep="" title="Nothing stands out at this step">NO HIGHLIGHT</button>' : '') +
+      (hand.length && s.phase ? '<button class="btn" data-tie="' + (all ? '' : 1) + '" title="' + (all ? 'Its drawings no longer come up with ' + (hand.length > 1 ? 'these' : 'this one') : 'In the free look after the briefing, picking ' + (hand.length > 1 ? 'one of these' : 'this one') + ' brings up the phase\'s drawings: at the steps that highlight it, or all of the phase\'s if none does') + '">' + (all ? 'DETACH FROM' : 'ATTACH TO') + ' PHASE ' + s.phase.n + ': ' + esc(s.phase.name.toUpperCase()) + '</button>' : '');
+    const tie = el.querySelector('[data-tie]');
+    if (tie) tie.onclick = () => { const on = !!tie.dataset.tie; tie.blur(); for (const o of hand) Plan.tie(o.ids, on); markLit(); app.say((on ? 'ATTACHED TO PHASE ' : 'DETACHED FROM PHASE ') + s.phase.n); };
+    for (const b of el.querySelectorAll('[data-keep]')) b.onclick = () => { const ids = b.dataset.keep ? hand.map((o) => o.ids[0]) : []; b.blur(); lit.clear(); Plan.setLit(ids); markLit(); app.say(ids.length ? 'HIGHLIGHTED AT STEP ' + n : 'NO HIGHLIGHT AT STEP ' + n); };
   }
   // What an embedded briefing needs for the highlights in it, and no more: every id of those objectives,
   // with its number, and the bases they're at or that their bearings are from
@@ -553,9 +556,12 @@
     const pts = (here.length ? here : ob.spots).map((s) => (s.o && ACMI.stateAt(s.o, app.state.t)) || s).filter((p) => p && typeof p.lon === 'number');
     if (!pts.length) return;
     if (ob.from) pts.push(ob.from);
+    const s = stepNow();   // (and what it brings up with it)
+    if (s && brought(s)) for (const L of lines) if (seen(L)) for (const p of L.kind === 'zone' ? outline(L) : L.pts) pts.push({ lon: p[0], lat: p[1] });
+    if (free()) { Plan.frame(pts.map((p) => [[p.lon, p.lat]])); return; }   // (tilted or not, clear of the lists)
     if (pts.length === 1) { app.map.easeTo({ center: [pts[0].lon, pts[0].lat], zoom: Math.max(app.map.getZoom(), 12), duration: 700 }); return; }
     const lo = [Math.min(...pts.map((p) => p.lon)), Math.min(...pts.map((p) => p.lat))], hi = [Math.max(...pts.map((p) => p.lon)), Math.max(...pts.map((p) => p.lat))];
-    app.map.fitBounds([lo, hi], { padding: free() ? app.roomy() : 140, duration: 700, maxZoom: 13, bearing: app.map.getBearing(), pitch: app.map.getPitch() });
+    app.map.fitBounds([lo, hi], { padding: 140, duration: 700, maxZoom: 13, bearing: app.map.getBearing(), pitch: app.map.getPitch() });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   function toggleBrief() {
@@ -600,8 +606,23 @@
     if (window.Plan && Plan.hides(L)) return false;   // (kept from the side it's presented to)
     const s = stepNow();
     if (!s) return true;
-    const f = L.from ? Math.max(0, s.ids.indexOf(L.from)) : 0, u = L.until ? s.ids.indexOf(L.until) : -1;
-    return s.cur >= f && (u < 0 || s.cur <= u);
+    const about = brought(s);
+    return about ? [...about].some((i) => during(L, i, s.ids)) : during(L, s.cur, s.ids);
+  }
+  function during(L, i, ids) {
+    const f = L.from ? Math.max(0, ids.indexOf(L.from)) : 0, u = L.until ? ids.indexOf(L.until) : -1;
+    return i >= f && (u < 0 || i <= u);
+  }
+  // Looking round after the briefing, the last step's drawings are up, till an objective's picked:
+  // then those of the steps it belongs to instead (stepsAbout in plan.js), if they have any
+  let bring = { key: '', steps: null };
+  function brought(s) {
+    if (!free() || !lit.size) { bring.key = ''; return null; }
+    const key = [...lit].join('\n'); if (key === bring.key) return bring.steps;
+    const on = new Set(objectives.filter(isLit).flatMap((o) => [...s.about(o.ids)]));
+    const any = lines.some((L) => !Plan.hides(L) && [...on].some((i) => during(L, i, s.ids)));
+    bring = { key, steps: any ? on : null };
+    return bring.steps;
   }
   function stamp(L) { const s = stepNow(); if (s && s.cur > 0) L.from = s.ids[s.cur]; return L; }
   // a setting, as the step on screen has it (outside a plan, or not set at any step: d)

@@ -460,6 +460,26 @@
     if (ids.length) st.lit = ids.slice(); else delete st.lit;
     save();
   }
+  // The objectives a phase is about (st.ties, at the step that opens it): on, those of one more objective
+  // as well; off, without them. Looking round after the briefing, picking one brings up the phase's drawings
+  function tie(ids, on) {
+    const ph = phaseAt(cur()); if (!ph) return;
+    const st = plan.steps[ph.at], l = (st.ties || []).filter((id) => !ids.includes(id)).concat(on ? ids.slice(0, 1) : []);
+    if (l.length) st.ties = l; else delete st.ties;
+    save();
+  }
+  // The steps an objective (its ids) belongs to: those that highlight it, and all of any phase
+  // it's attached to, unless some in that phase highlight it: then those say which it's about
+  function stepsAbout(ids, steps) {
+    const has = (l) => (l || []).some((id) => ids.includes(id)), out = new Set();
+    steps.forEach((s, i) => { if (has(s.lit)) out.add(i); });
+    steps.forEach((s, i) => {
+      if (!s.phase || !has(s.ties)) return;
+      const run = [i]; for (let j = i + 1; j < steps.length && !steps[j].phase; j++) run.push(j);
+      if (!run.some((j) => has(steps[j].lit))) for (const j of run) out.add(j);
+    });
+    return out;
+  }
   // a unit's, or with none picked a drawn line's, last step: here, or not
   function toggleLast() {   // all that's picked, units and drawings
     const units = pickedAll(), ls = Tools.picked(), all = units.concat(ls); if (!all.length) return;
@@ -692,9 +712,9 @@
     Tools.unlight(); app.select(null); redraw(); $('brief').hidden = briefWas; app.updateSquads();
     counter(); notes();
   }
-  // all of it on the screen, clear of the lists
-  function overview(ms) {
-    const all = gathered(plan).tokens.filter((t) => !hidden_(t)).map((t) => [[t.lon, t.lat]]).concat(Tools.allPlaces()), pts = all.flat(), now = viewNow();
+  // all of it on the screen, clear of the lists; or only some places (each a list of points)
+  function overview(ms, only) {
+    const all = only || gathered(plan).tokens.filter((t) => !hidden_(t)).map((t) => [[t.lon, t.lat]]).concat(only ? [] : Tools.allPlaces()), pts = all.flat(), now = viewNow();
     if (!pts.length) return;
     const lon = pts.map((p) => p[0]), lat = pts.map((p) => p[1]), W = app.map.getContainer().clientWidth, wide = (id, on) => { const e = $(id); return on && e && e.getClientRects().length ? e.offsetWidth + 40 : W * 0.06; };
     const home = { c: [(Math.min(...lon) + Math.max(...lon)) / 2, (Math.min(...lat) + Math.max(...lat)) / 2], z: 12, p: Math.min(now.p, 45), b: now.b, e: now.e, follow: false };
@@ -937,7 +957,7 @@
     }
     plan.tokens = plan.tokens.filter((tk) => !born.includes(tk));
     // a phase it opens opens at the step after instead, unless that one opens its own
-    if (st.phase && after && !after.phase) after.phase = st.phase;
+    if (st.phase && after && !after.phase) { after.phase = st.phase; if (st.ties) after.ties = st.ties; }
     // lines drawn at it start at the step after; those that ended at it, at the one before
     for (const L of Tools.lines()) {
       if (L.from === st.id) { if (after) L.from = after.id; else delete L.from; }
@@ -1017,7 +1037,7 @@
     for (const tk of plan.tokens) { delete tk.from; delete tk.until; delete tk.dead; delete tk.keys; delete tk.seen; }
     for (const L of Tools.lines()) { delete L.from; delete L.until; }
     Tools.saveLines();
-    delete first.aims; delete first.lit; delete first.holds; delete first.sky; first.title = ''; delete first.phase;
+    delete first.aims; delete first.lit; delete first.holds; delete first.sky; first.title = ''; delete first.phase; delete first.ties;
     plan.steps = [first];
     rebuild(); goStep(0, false);
   }
@@ -2762,7 +2782,7 @@
   function useMission(m, file) {
     if (m && mapKey(m.map) !== mapKey(plan.map)) { app.say('THAT MISSION IS ON ANOTHER MAP: ' + String((Game.maps()[mapKey(m.map)] || {}).name || m.map).toUpperCase()); return false; }
     const name = m ? m.name : '';
-    if (name !== plan.mission) for (const s of plan.steps) { delete s.aims; delete s.lit; delete s.holds; delete s.sky; }   // (the last mission's)
+    if (name !== plan.mission) for (const s of plan.steps) { delete s.aims; delete s.lit; delete s.ties; delete s.holds; delete s.sky; }   // (the last mission's)
     plan.mission = name; delete plan.brief;
     if (file) { const b = briefFor('*'); if (b) plan.brief = b; }
     $('planpick').hidden = true; rebuild(); sync(true);
@@ -2848,9 +2868,9 @@
     if (plan.still) out.still = true;
     out.steps = plan.steps.map((s) => {
       const t = {};
-      for (const k of ['id', 'title', 'phase', 'notes', 'show', 'view', 'aims', 'lit', 'holds', 'sky']) if (s[k] !== undefined && (k !== 'notes' || noteToo)) t[k] = s[k];
+      for (const k of ['id', 'title', 'phase', 'notes', 'show', 'view', 'aims', 'lit', 'ties', 'holds', 'sky']) if (s[k] !== undefined && (k !== 'notes' || noteToo)) t[k] = s[k];
       if (t.aims) { if (aims) t.aims = t.aims.filter((id) => !FACTION[aims.get(id)] || aims.get(id) === who); else delete t.aims; }   // (not what the enemy is after)
-      if (t.lit) { t.lit = t.lit.filter((id) => aims && aims.has(id) && !secret.has(id) && (!FACTION[aims.get(id)] || aims.get(id) === who)); if (!t.lit.length) delete t.lit; }
+      for (const k of ['lit', 'ties']) if (t[k]) { t[k] = t[k].filter((id) => aims && aims.has(id) && !secret.has(id) && (!FACTION[aims.get(id)] || aims.get(id) === who)); if (!t[k].length) delete t[k]; }
       return t;
     });
     // a unit's moves only while it's there: ones at steps since deleted, or after it's gone, stay behind in the plan
@@ -2905,7 +2925,7 @@
       }
       const b = briefFor(who), noted = plan.steps.filter((s) => s.notes).length;
       if (noted) h += part('NOTES (' + noted + (noted > 1 ? ' STEPS' : ' STEP') + ')', full ? '<small>They go with the plan, for whoever opens it to read.</small>' : '<label><input type="checkbox" data-notes' + (noteToo ? ' checked' : '') + '> Include them</label><small>' + (noteToo ? 'Whoever opens it can read them, so check that none of them gives ' + them + '\'s plans away.' : 'Left out of a copy for one side, in case they say more than it should know.') + '</small>', !full && noteToo);
-      const high = (full ? plan : copyFor(who)).steps.filter((s) => s.lit).length;
+      const high = (full ? plan : copyFor(who)).steps.filter((s) => s.lit || s.ties).length;
       if (high) h += part('HIGHLIGHTED OBJECTIVES (' + high + (high > 1 ? ' STEPS' : ' STEP') + ')', '<small>' + (b ? 'They stand out in the file, the link and the embed. An embed has these objectives and no others.' : 'They stand out for anyone who has the mission in their own game. An embed goes without.') + '</small>');
       if (b) h += part('THE MISSION\'S BRIEFING', b.objectives.length + (b.objectives.length === 1 ? ' objective' : ' objectives') + (b.description ? ' and its briefing text' : '') + '<small>They go with the file or the link, so people who haven\'t got the mission see them too.</small>');
       else if (plan.mission) h += part('THE MISSION\'S BRIEFING', '<small>Not in the file or the link: its objectives show for anyone who has the mission in their own game.</small>');
@@ -2929,12 +2949,12 @@
   }
   function shared() { if (app.store.get('planShown', false) && !app.store.get('planGuided', false)) { app.store.set('planGuided', true); guide(); } }   // (the guide's last step)
   const DISCORD = 2000;   // the most characters in a message there
-  // On a web page there's no briefing to open, so its code has only the objectives its steps highlight
+  // On a web page there's no briefing to open, so its code has only the objectives its steps highlight, or its phases have attached
   function forPage(p) {
-    const b = p.brief, all = Tools.forHighlights(b ? p.steps.flatMap((s) => s.lit || []) : []);
+    const b = p.brief, all = Tools.forHighlights(b ? p.steps.flatMap((s) => (s.lit || []).concat(s.ties || [])) : []);
     p = Object.assign({}, p, { brief: undefined });
     if (all.ids.size) p.brief = { side: b.side, bases: (b.bases || []).filter((x) => all.bases.has(x.id)), env: {}, objectives: b.objectives.filter((o) => all.ids.has(o.id) && !o.hidden).map((o) => Object.assign({}, o, { no: all.ids.get(o.id) })) };
-    p.steps = p.steps.map((s) => { const t = Object.assign({}, s); if (t.lit) { t.lit = t.lit.filter((id) => all.ids.has(id)); if (!t.lit.length) delete t.lit; } return t; });
+    p.steps = p.steps.map((s) => { const t = Object.assign({}, s); for (const k of ['lit', 'ties']) if (t[k]) { t[k] = t[k].filter((id) => all.ids.has(id)); if (!t[k].length) delete t[k]; } return t; });
     return p;
   }
   const linkFor = (who, page) => { const p = who === '*' ? whole() : copyFor(who); return PlanLink.pack(page ? forPage(p) : p); };
@@ -2970,7 +2990,7 @@
     const code = Embed.code(link, plan.title, look, app.state.ground);
     try { await navigator.clipboard.writeText(code); } catch (e) { Ask.copy('Copy this code:', code); }
     shared();
-    el.textContent = 'Embed code copied: paste it into a web page\'s HTML, and the plan is a briefing there, for people without the game too. It\'s drawn on a simpler map, in contours or wireframe' + (!plan.mission && !plan.brief ? '' : briefFor(who) && (who === '*' ? plan : copyFor(who)).steps.some((s) => s.lit) ? ', with only the objectives your steps highlight' : ', without the mission\'s own objectives') + '. Anyone who can see the page can get the whole plan out of it, so choose above who it\'s for. ';
+    el.textContent = 'Embed code copied: paste it into a web page\'s HTML, and the plan is a briefing there, for people without the game too. It\'s drawn on a simpler map, in contours or wireframe' + (!plan.mission && !plan.brief ? '' : briefFor(who) && (who === '*' ? plan : copyFor(who)).steps.some((s) => s.lit || s.ties) ? ', with only the objectives your steps highlight or your phases have attached' : ', without the mission\'s own objectives') + '. Anyone who can see the page can get the whole plan out of it, so choose above who it\'s for. ';
     const a = document.createElement('a'); a.href = location.pathname + new URL(Embed.address(link, look, app.state.ground)).hash; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'SEE HOW IT LOOKS ↗';
     el.appendChild(a);
   }
@@ -3050,9 +3070,9 @@
     addEventListener('mousemove', navUp);
     listen();
   }
-  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
+  window.Plan = { noNotes, litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,
     // for the tools: the step on screen, the steps' ids, what shows at it
-    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
+    steps: () => (plan ? { cur: cur(), ids: plan.steps.map((x) => x.id), flag: (k) => flag(k), lit: plan.steps[cur()].lit, phase: phaseAt(cur()), ties: (phaseAt(cur()) && plan.steps[phaseAt(cur()).at].ties) || [], about: (ids) => stepsAbout(ids, plan.steps), aims: aimsAt(), holds: holdsAt(), held: cur() ? holdsAt(cur() - 1) : {}, sky: skyAt(), skyWas: cur() ? skyAt(cur() - 1) : null,
       first: (ids) => plan.steps.findIndex((x) => x.aims && ids.some((id) => x.aims.includes(id))),   // the step they first come up at
-      later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, setLit, click, cursor, key, sync, reliefReady, importFile, leave };
+      later: (ids) => plan.steps.some((x, i) => i > cur() && x.aims && ids.some((id) => x.aims.includes(id))) } : null), setFlag, setLit, tie, click, cursor, key, sync, reliefReady, importFile, leave };
 })();
