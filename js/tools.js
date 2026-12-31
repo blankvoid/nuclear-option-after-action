@@ -279,7 +279,7 @@
       if (ob.way) { into.way = into.way || { first: ob.way, pts: [], names: [] }; if (into.way.first === ob.way) for (const sp of spots) { const p = into.way.pts, l = p[p.length - 1]; if (!l || metres([l.lon, l.lat], [sp.lon, sp.lat]) > 60) { p.push(sp); into.way.names.push(tidy(ob.name)); } } }
       if (points) (into.points = into.points || []).push(tidy(ob.name));
       for (const sp of spots) {
-        sp.ids = [ob.id];
+        sp.ids = [ob.id]; sp.says = tidy(ob.name);
         const k = Math.round(sp.lon * 1e5) + ':' + Math.round(sp.lat * 1e5);
         if (!into.at.has(k)) { into.at.set(k, sp); into.spots.push(sp); } else into.at.get(k).ids.push(ob.id);
       }
@@ -294,7 +294,24 @@
     bases = mission.bases.filter((b) => b.at && b.r > 0).map((b) => ({ lon: b.at[0] / DEG, lat: b.at[1] / DEG, r: b.r, id: b.id, faction: b.faction, name: b.name, capturable: b.capturable, off: !!b.off }));
     // (a base's ring is its owner's colour: whoever has what changes hands inside it)
     for (const b of bases) b.held = (rec.turned || []).find((o) => metres([o.slon[0], o.slat[0]], [b.lon, b.lat]) < b.r) || null;
+    for (const o of objectives) if (signpost(o)) { o.sign = true; o.from = bearings(o, bases); }
     routes = mission.routes.map((r) => ({ faction: r.faction, type: r.type, kind: r.kind, pts: r.pts.map((p) => [p[0] / DEG, p[1] / DEG]) }));
+  }
+  // A waypoint with no size can't be reached: it's a signpost, put there to say where something is
+  const signpost = (o) => o.type === 'ReachWaypoints' && !o.way && o.spots.length > 0 && o.spots.every((s) => !s.r && !s.base && !s.o);
+  // Or which way: "Kestrel 01 | Borealis outbound 239°" is somewhere on that line out of Borealis,
+  // and the mark is only where the line runs to. That's so only if there's such a base, and the mark
+  // does lie that way from it, for every one: { name, lon, lat, to: [{ name, brg, sp }] }, else null
+  function bearings(o, bases) {
+    let base = null; const to = [];
+    for (const sp of o.spots) {
+      const m = /^(.*\S)\s*[|:·,–-]\s*(\S.*?)\s+(?:(?:outbound|bearing|radial|heading)\s+)?(\d{1,3})\s*(?:°|deg)/i.exec(sp.says || '');
+      if (!m) return null;
+      const b = bases.find((x) => (x.name || '').toLowerCase().startsWith(m[2].toLowerCase()) && Math.abs((Math.atan2(sp.lon - x.lon, sp.lat - x.lat) * 180 / Math.PI - m[3] + 540) % 360 - 180) < 2);
+      if (!b || (base && b !== base)) return null;
+      base = b; to.push({ name: m[1], brg: String(+m[3] % 360).padStart(3, '0') + '°', sp });
+    }
+    return base && { name: base.name, lon: base.lon, lat: base.lat, to };
   }
   // In a plan made of a mission's phases, each step has the aims under way at it: whether
   // this one is, or it's yet to come, or behind ('' outside one)
@@ -321,6 +338,8 @@
     // its attackers, and "DESTROY · DEFEND THE BASE" says the opposite)
     if (ob.way) return 'ROUTE · ' + full;
     if (OWN_VERB.test(full)) return full;
+    if (ob.from) return 'FIND · ' + full;
+    if (ob.sign) return full || 'MARKER';   // (its own words: there's nothing to reach)
     let n = full.replace(/^(DESTROY|CAPTURE|SPOT|REACH)\s+/, '');
     if (!n || /^(AIRBASE|FACTION ?SCORE)$/.test(n)) return verb;
     return verb + ' · ' + n;
@@ -353,6 +372,7 @@
     const when = whenOf(ob);
     if (when === 'later' || when === 'done') return when.toUpperCase();
     if (ob.way) { const n = ob.way.pts.length, i = when ? ob.way.pts.findIndex(underWay) : -1; return i >= 0 ? 'WAYPOINT ' + (i + 1) + ' OF ' + n : n + ' WAYPOINTS'; }
+    if (ob.from) return ob.from.to.length + (ob.from.to.length === 1 ? ' BEARING' : ' BEARINGS');
     const units = ob.spots.filter((s) => s.o && underWay(s));
     if (units.length && units.every((s) => s.o.planTok)) return units.length + (units.length === 1 ? ' UNIT' : ' UNITS');   // (a plan: nothing's been destroyed)
     if ((ob.type === 'DestroyUnits') && units.length) {
@@ -386,7 +406,7 @@
     if (!mission || (!ways.length && !placards.length)) return false;
     const r = app.map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const tab = placards.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
-    const near = tab ? [tab.ob] : ways.map(({ ob, s }) => [ob, offLine(s, x, y)]).filter((q) => q[1] < 9).map((q) => q[0]).sort((a, b) => numberOf(a) - numberOf(b));   // (not as drawn: the picked one's drawn last)
+    const near = tab ? [tab.ob] : [...new Set(ways.map(({ ob, s }) => [ob, offLine(s, x, y)]).filter((q) => q[1] < 9).map((q) => q[0]))].sort((a, b) => numberOf(a) - numberOf(b));   // (not as drawn: the picked one's drawn last)
     if (!near.length) return false;
     if (look) return true;
     const more = e.shiftKey || e.ctrlKey || e.metaKey, at = more ? -1 : near.findIndex(isLit);
@@ -453,7 +473,7 @@
     const row = (o) => (goals.includes(o) ?
       '<li class="goal" title="An overall goal, with no one place on the map"><i style="background:' + factionColour(o.faction) + '">★</i><b>' + esc(o.name.toUpperCase()) + '</b><span class="st">' + (o.score ? 'TO ' + o.score + ' POINTS' : '') + '</span>' + (o.hidden ? '<small>HIDDEN</small>' : '') + '</li>' :
       '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" role="button" title="Click to pick it out on the map, again to let it go. Shift-click picks more than one"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' + esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
-        [(o.hidden ? ' · HIDDEN' : '') + ends(o)].filter(Boolean).map((t) => '<small>' + esc(t.slice(3)) + '</small>').join('') + (o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>');
+        [(o.hidden ? ' · HIDDEN' : '') + ends(o)].filter(Boolean).map((t) => '<small>' + esc(t.slice(3)) + '</small>').join('') + (o.from ? '<small>FROM ' + esc(o.from.name.toUpperCase()) + ', ANY DISTANCE<br>' + o.from.to.map((b) => esc(b.name.toUpperCase()) + ' · ' + b.brg).join('<br>') + '</small>' : o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>');
     const theirs = show.hidden ? 0 : objectives.filter((o) => !o.hidden && enemyOf(o)).length;
     const mark = briefFor && Emblems.html(Emblems.ofSide(FACTION_SIDE[briefFor]));
     el.innerHTML =
@@ -487,6 +507,7 @@
     const here = ob.spots.filter((s) => underWay(s));
     const pts = (here.length ? here : ob.spots).map((s) => (s.o && ACMI.stateAt(s.o, app.state.t)) || s).filter((p) => p && typeof p.lon === 'number');
     if (!pts.length) return;
+    if (ob.from) pts.push(ob.from);
     if (pts.length === 1) { app.map.easeTo({ center: [pts[0].lon, pts[0].lat], zoom: Math.max(app.map.getZoom(), 12), duration: 700 }); return; }
     const lo = [Math.min(...pts.map((p) => p.lon)), Math.min(...pts.map((p) => p.lat))], hi = [Math.max(...pts.map((p) => p.lon)), Math.max(...pts.map((p) => p.lat))];
     app.map.fitBounds([lo, hi], { padding: 140, duration: 700, maxZoom: 13, bearing: app.map.getBearing(), pitch: app.map.getPitch() });
@@ -1253,6 +1274,24 @@
     const at = inView(A) ? A : inView(B) ? B : s.find(inView);
     if (at) plates.push({ ob, fade, lit: on, n: String(numberOf(ob)), text: say(ob), count: '', col, x: at[0], y: at[1] - d, met: false, others: at === A && inView(B) ? [[B[0], B[1] - d]] : [], was: was.plate });
   }
+  // Bearings to search along: a dashed line each, out from the base, with no mark at its end as
+  // there's nothing there. The picked one's say which each is
+  function drawBearings(env, ob, { fade = 1, lit: on = false } = {}) {
+    const { ctx, P, big } = env, col = factionColour(ob.faction), F = ob.from, d = 11 * big, list = F.to.filter((b) => underWay(b.sp));
+    const inView = (p) => p[2] && p[0] > d && p[1] > 3 * d && p[0] < innerWidth - d && p[1] < innerHeight - d;
+    let at = null; const names = [];   // (at: where the plate goes, the one nearest the middle, clear of the panels)
+    for (const { name, brg, sp } of list) {
+      const line = Array.from({ length: 25 }, (_, i) => [F.lon + (sp.lon - F.lon) * i / 24, F.lat + (sp.lat - F.lat) * i / 24]), s = line.map(([x, y]) => P(x, y, gz(env, x, y)));
+      ways.push({ ob, s });
+      ctx.lineCap = 'butt';
+      for (const [w, c, a] of on ? [[6, env.look.ui.bg, 0.7], [2.8, col, 1]] : [[3.6, env.look.ui.bg, 0.4], [1.4, col, 0.7]]) { ctx.setLineDash([9 * big, 6 * big]); ctx.beginPath(); groundPath(env, [[F.lon, F.lat], [sp.lon, sp.lat]]); ctx.strokeStyle = c; ctx.lineWidth = w * big; ctx.globalAlpha = a * fade; ctx.stroke(); }
+      const end = s.slice(4).reverse().find(inView);   // (as far out along it as is on the screen)
+      if (end) { if (!at || Math.abs(end[0] - innerWidth / 2) < Math.abs(at[0] - innerWidth / 2)) at = end; names.push([name.toUpperCase() + ' · ' + brg, end]); }
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (on) for (const [text, p] of names) label(env, text, Math.max(70, Math.min(innerWidth - 70, p[0])), p[1] + (p === at ? 14 : -6) * big, col);
+    if (at) plates.push({ ob, fade, lit: on, n: String(numberOf(ob)), text: say(ob), count: list.length > 1 ? '×' + list.length : '', col, x: at[0], y: at[1], met: false, others: [], was: wasOf(ob).plate });
+  }
   // Many targets close together are one place to go: an outline round them, in place of a
   // bracket each, till you're near enough to tell them apart. Solid round what's to be destroyed,
   // dotted round what's to be found, and with a rampart's teeth round your own to be kept safe
@@ -1313,6 +1352,7 @@
   function drawTargets(env, ob, how = {}) {
     const { fade = 1, lit: on = false } = how;
     if (ob.way && ob.way.pts.length > 1) { if (ob.spots.some(underWay)) drawWay(env, ob, how); return; }
+    if (ob.from) { drawBearings(env, ob, how); return; }
     const { ctx, P, t, big } = env, col = ob.col || factionColour(ob.faction), d = 13 * big, seen = [], was = wasOf(ob.key || ob);
     let units = 0, lost = 0;
     const replay = !(window.Plan && Plan.active()), mine = ob.type === 'CaptureAirbase' && replay ? sideOfFaction(ob.faction) : '';

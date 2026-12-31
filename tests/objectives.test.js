@@ -40,3 +40,18 @@ test('routes picked together are set apart across the way they run', () => {
   const [x, y] = sideways([[[0, 0], [0, 10]], [[0, 10], [0, 0]]]); assert.ok(Math.abs(x) > 0.7);
   const [u, v] = sideways([[[0, 0], [10, 0]]]); assert.ok(Math.abs(v) > 0.7);
 });
+
+const cut = src.slice(src.indexOf('  const signpost = '), src.indexOf("  // In a plan made of a mission's phases"));
+const { signpost, bearings } = new Function(cut + '\nreturn { signpost, bearings };')();
+test('a waypoint with no size is a signpost; one with a size, or on a route, is somewhere to reach', () => {
+  const o = (r, more) => Object.assign({ type: 'ReachWaypoints', spots: [{ lon: 0, lat: 0, r }] }, more);
+  assert.ok(signpost(o(0))); assert.ok(!signpost(o(500))); assert.ok(!signpost(o(0, { way: {} }))); assert.ok(!signpost(o(0, { type: 'DestroyUnits' }))); assert.ok(!signpost(o(0, { spots: [] })));
+});
+test('bearings are known by their names, if the base is there and they do lie that way from it', () => {
+  const bases = [{ name: 'Larix', lon: 5, lat: 5 }, { name: 'Borealis International Airport', lon: 1, lat: 1 }];
+  const at = (brg, says = 'Kestrel 01 | Borealis outbound ' + brg + '°') => ({ says, lon: 1 + Math.sin(brg * Math.PI / 180), lat: 1 + Math.cos(brg * Math.PI / 180) });
+  const got = bearings({ spots: [at(239), at(4, 'Bore 2: Borealis 4°'), at(359)] }, bases);
+  assert.equal(got.name, bases[1].name); assert.deepStrictEqual(got.to.map((b) => b.name + ' ' + b.brg), ['Kestrel 01 239°', 'Bore 2 004°', 'Kestrel 01 359°']);
+  assert.equal(bearings({ spots: [at(239), at(100, 'Kestrel 02 | Borealis outbound 140°')] }, bases), null);
+  assert.equal(bearings({ spots: [at(239)] }, bases.slice(0, 1)), null); assert.equal(bearings({ spots: [at(90, 'Defend K92')] }, bases), null);
+});
