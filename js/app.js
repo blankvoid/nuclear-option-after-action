@@ -2360,7 +2360,7 @@
       }
       g.restore();
     }
-    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes :is(p, h3, i, b, span, small), #bookcap')) {
+    for (const el of document.querySelectorAll('#title, #plcaption small, #plcaption b, #plcaption span, #plcount span, #plnotes :is(p, h3, button, i, b, span, small), #bookcap')) {
       const n = el.firstChild;
       if (!n || n.nodeType !== 3 || !el.getClientRects().length) continue;
       const s = getComputedStyle(el);

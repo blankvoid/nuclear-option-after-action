@@ -561,6 +561,9 @@ body:not(.stepped) #planpanel .many, #planpanel:not(.more) .xtra { display: none
 #plnotes { position: absolute; left: 22px; top: calc(96px * var(--big, 1)); z-index: 6; width: calc(300px * var(--big, 1)); max-width: 40vw; max-height: 56vh; overflow: auto; padding: 10px 14px; box-sizing: border-box; box-shadow: inset 3px 0 0 var(--sel); }
 #plnotes p { margin: 0; font: calc(14px * var(--big, 1))/1.5 var(--font); color: var(--ui-hi); white-space: pre-wrap; overflow-wrap: anywhere; }
 #plnotes h3 { margin: 0 0 4px; font: 700 calc(12px * var(--big, 1)) var(--head); color: var(--dim); letter-spacing: .12em; } #plnotes p + h3 { margin-top: 12px; }
+#plnotes button { display: flex; width: 100%; justify-content: space-between; margin: 0; padding: 0; border: 0; background: none; text-align: left; font: 700 calc(12px * var(--big, 1)) var(--head); color: var(--dim); letter-spacing: .12em; }
+#plnotes button:hover, #plnotes button[aria-expanded=true] { color: var(--ui-hi); } #plnotes button::after { content: '▸'; } #plnotes button[aria-expanded=true]::after { content: '▾'; }
+#plnotes button + p, #plnotes button + ol { margin-top: 6px; } #plnotes :is(p, button) + button { margin-top: 10px; }
 #plnotes li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; padding: 2px 0; font: calc(12px * var(--big, 1))/1.5 var(--font); }
 body:not(.presenting) #plnotes, body.opening #plnotes, body.titled #plnotes, #plnotes[hidden] { display: none; }
 /* and the buttons to present by, up while the mouse moves */

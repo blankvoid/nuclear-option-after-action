@@ -633,7 +633,13 @@ test("beside a step's notes are the objectives it highlights, or else those atta
   await w.open(plan({ steps: [{ id: 's1', title: '', phase: 'In', ties: ['a', 'b'], notes: 'Go & look' }, { id: 's2', title: '', lit: ['b'] }, { id: 's3', title: '', lit: ['gone'] }, { id: 's4', title: '', phase: 'Out' }, { id: 's5', title: '', lit: many }] })); await wait(5);
   assert.ok(el.hidden); w.Plan.present();
   const at = (i) => { w.Plan.toStep(i, false); return said(); };
-  assert.equal(at(0), 'Go &amp; lookOBJECTIVES|1REACH &lt;a&gt;|2REACH &lt;b&gt;'); assert.equal(at(1), 'OBJECTIVE|2REACH &lt;b&gt;');
+  let due = []; w.setTimeout = (f, ms) => due.push([f, ms]); w.clearTimeout = (n) => { if (n > 0) due[n - 1] = null; };
+  const turn = () => { for (const d of due.splice(0)) if (d && d[1] === 3000) d[0](); }, click = (k) => el.onclick({ target: { closest: () => ({ dataset: { part: k }, blur() {} }) } });
+  const first = 'NOTESGo &amp; lookOBJECTIVES · 2', then = 'NOTESOBJECTIVES · 2|1REACH &lt;a&gt;|2REACH &lt;b&gt;';
+  at(1); due = []; assert.equal(at(0), first); turn(); assert.equal(said(), then);   // (time to read the notes, and over it goes)
+  at(1); due = []; assert.equal(at(0), first); click('aims'); assert.equal(said(), first + then.slice(then.indexOf('|'))); click('notes'); assert.equal(said(), then);
+  click('aims'); turn(); assert.equal(said(), 'NOTESOBJECTIVES · 2', 'not once one is clicked');
+  assert.equal(at(1), 'OBJECTIVE|2REACH &lt;b&gt;');
   assert.equal(at(2), 'OBJECTIVES|1REACH &lt;a&gt;|2REACH &lt;b&gt;'); assert.equal(at(3), '');
   assert.ok(at(4).endsWith('|9REACH &lt;m6&gt;|+ 3 MORE')); assert.equal(w.Plan.toRead(1), 'REACH <b>');
   w.Plan.noNotes(true); assert.equal(said(), ''); assert.equal(w.Plan.toRead(1), '');
