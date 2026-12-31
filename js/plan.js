@@ -377,8 +377,8 @@
   }
   // A step's notes: what's to be said at it, up beside the map as it's presented (NOTES puts them away),
   // and under them the objectives it's about: those it highlights, or with none, those attached to its phase.
-  // With both, each folds to its heading at a click. The notes are open first, and once there's been time to
-  // read them the objectives are instead: once a step, and not if one's been clicked there
+  // With both, each folds to its heading at a click. Both are open if there's room; if not, the notes are first,
+  // and once there's been time to read them the objectives are instead: once a step, and not if one's been clicked there
   function aimsFor(i) {
     const s = plan && plan.steps[i], ph = s && phaseAt(i); if (!s || !Tools.listed) return [];
     const own = s.lit ? Tools.listed(s.lit) : [];
@@ -398,12 +398,21 @@
   // what there is to read at a step but its title, for how long it's held as it plays by itself
   const toRead = (i) => (notesOff ? '' : (plan.steps[i].notes || '') + aimsFor(i).slice(0, AIMS).map((o) => o.name).join(''));
   let notesOff = false;
+  // what `see` makes of the box with each of these in it (put there and taken away again before anything's drawn)
+  function tryIn(el, htmls, see) {
+    const was = [el.innerHTML, el.hidden];
+    el.hidden = false; el.style.setProperty('display', 'block', 'important');
+    const got = htmls.map((h) => { el.innerHTML = h; return see(el); });
+    el.innerHTML = was[0]; el.hidden = was[1]; el.style.removeProperty('display');
+    return got;
+  }
+  const BOTH = { notes: true, aims: true }, roomy = (el, i) => tryIn(el, [noteHtml(i, BOTH)], (e) => !(e.scrollHeight > e.clientHeight + 1))[0];
   function notes() {
-    const el = $('plnotes'), on = presenting && !roaming && !notesOff && !!plan, key = presenting && plan ? plan.id + '|' + plan.steps[cur()].id : '';
-    if (key !== part.key) { clearTimeout(part.due); part = { key, notes: true, aims: false, due: 0 }; }
+    const el = $('plnotes'), on = presenting && !roaming && !notesOff && !!plan, key = presenting && plan ? plan.id + '|' + plan.steps[cur()].id : '', size = window.innerWidth + '|' + window.innerHeight;
+    if (key !== part.key || (size !== part.size && part.due !== -1)) { clearTimeout(part.due); part = { key, size, notes: true, aims: !!key && !!el && roomy(el, cur()), due: 0 }; }
     const html = on ? noteHtml(cur()) : '';
     if (el) { el.hidden = !html; if (html && el.innerHTML !== html) el.innerHTML = html; }
-    if (html && !part.due && heading < 0 && html.includes('data-part')) {   // (there, and not on the way)
+    if (html && !part.due && !part.aims && heading < 0 && html.includes('data-part')) {   // (there, and not on the way)
       const mine = part; mine.due = setTimeout(() => { if (part === mine) { mine.notes = false; mine.aims = true; notes(); } }, Math.max(3000, 1000 + 45 * plan.steps[cur()].notes.length));
     }
     const b = $('pn-notes'); if (b) { b.hidden = !plan || !plan.steps.some((s, i) => s.notes || aimsFor(i).length); b.classList.toggle('on', !notesOff); }
@@ -414,13 +423,9 @@
   }
   // how much of the map a step's notes will cover, whichever's open: [left, top, right, bottom], or null without any
   function noteBox(i) {
-    const el = $('plnotes'), sides = notesOff ? [] : [noteHtml(i, { notes: true }), noteHtml(i, { aims: true })], html = sides[0];
-    if (!el || !html) return null;
-    const was = [el.innerHTML, el.hidden], at = app.map.getContainer().getBoundingClientRect();
-    el.innerHTML = html; el.hidden = false; el.style.setProperty('display', 'block', 'important');   // (put there and taken away again before anything's drawn)
-    const r = el.getBoundingClientRect(); el.innerHTML = sides[1]; const low = Math.max(r.bottom, el.getBoundingClientRect().bottom);
-    el.innerHTML = was[0]; el.hidden = was[1]; el.style.removeProperty('display');
-    return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, low - at.top] : null;
+    const el = $('plnotes'); if (!el || notesOff || !noteHtml(i)) return null;
+    const at = app.map.getContainer().getBoundingClientRect(), rs = tryIn(el, (roomy(el, i) ? [BOTH] : [{ notes: true }, { aims: true }]).map((o) => noteHtml(i, o)), (e) => e.getBoundingClientRect()), r = rs[0];
+    return r.width ? [r.left - at.left, r.top - at.top, r.right - at.left, Math.max(...rs.map((q) => q.bottom)) - at.top] : null;
   }
   function noNotes(off) { notesOff = off; notes(); }
   // Presenting, the buttons for whoever has only a mouse: they come up as it moves
@@ -3097,7 +3102,7 @@
     nav.innerHTML = '<button id="pn-back" title="The step before (←)">◀ BACK</button><button id="pn-on" title="The next step (Space or →)">NEXT ▶</button><button id="pn-notes" title="Show or hide the notes" hidden>NOTES</button><button id="pn-full" title="Full screen, or out of it (F11)">FULL SCREEN</button><button id="pn-end" title="Stop presenting (Esc)">END</button>';
     nav.onclick = (e) => { const b = e.target.closest('button'); if (b) navigate(b); };
     document.body.appendChild(nav);
-    addEventListener('mousemove', navUp);
+    addEventListener('mousemove', navUp); addEventListener('resize', () => { if (presenting) notes(); });
     listen();
   }
   window.Plan = { noNotes, toRead: (i) => (plan && plan.steps[i] ? toRead(i) : ''), litPlaces: () => (plan ? plan.steps.flatMap((s, i) => litAt(i).flat()) : []), useMission: (name) => (plan ? useMission(name ? Game.missions()[name.toLowerCase()] : null) : false), facts: () => (plan ? facts() : []), STEP, brief, struck: () => (presenting ? (performance.now() - struck) / 1000 : -1), show, folded, lookBack, present: () => present(true), ended: () => Opening.ended(), roaming: () => roaming, frame: (all) => overview(700, all), stepOf: (t) => stepAt(t), toStep: (i, smooth) => { if (Opening.on()) Opening.stop(); goStep(i, smooth); }, onward: () => { if (Opening.on()) Opening.stop(); onward(); }, at: () => aim(), moving: () => heading >= 0 || lookingRound() || Opening.on(), goBack: goBack_, id: () => plan && plan.id, onDisk: () => !!disk, resume, gameReady, guide: showGuide, export: exportPlan, copyFor, fromLink, printSquads, hides, asSeen, playThrough, recOpened, offPlan, over: () => over, clearOver: () => setOver(null), init, open, draw, drawUnder, turnsUnit, grabs, next: () => plan && nextStep(), active: () => !!plan, presenting: () => presenting,

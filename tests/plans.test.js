@@ -636,6 +636,9 @@ test("beside a step's notes are the objectives it highlights, or else those atta
   let due = []; w.setTimeout = (f, ms) => due.push([f, ms]); w.clearTimeout = (n) => { if (n > 0) due[n - 1] = null; };
   const turn = () => { for (const d of due.splice(0)) if (d && d[1] === 3000) d[0](); }, click = (k) => el.onclick({ target: { closest: () => ({ dataset: { part: k }, blur() {} }) } });
   const first = 'NOTESGo &amp; lookOBJECTIVES · 2', then = 'NOTESOBJECTIVES · 2|1REACH &lt;a&gt;|2REACH &lt;b&gt;';
+  const all2 = first + then.slice(then.indexOf('|'));
+  at(1); due = []; assert.equal(at(0), all2); turn(); assert.equal(said(), all2, 'both stay, with room for them'); click('aims'); assert.equal(said(), first);
+  Object.defineProperty(el, 'scrollHeight', { get: () => (/<p>.*<ol/s.test(el.innerHTML) ? 900 : 100) }); Object.defineProperty(el, 'clientHeight', { get: () => 400 });   // (too long, the two together)
   at(1); due = []; assert.equal(at(0), first); turn(); assert.equal(said(), then);   // (time to read the notes, and over it goes)
   at(1); due = []; assert.equal(at(0), first); click('aims'); assert.equal(said(), first + then.slice(then.indexOf('|'))); click('notes'); assert.equal(said(), then);
   click('aims'); turn(); assert.equal(said(), 'NOTESOBJECTIVES · 2', 'not once one is clicked');
