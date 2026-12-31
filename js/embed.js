@@ -49,9 +49,9 @@
     full = location.pathname + PLAN.replace('#show=', '#plan=');
     plan = p; manners(); addEventListener('fullscreenchange', manners);
     const n = p.steps.length, map = (Game.mapFor(p.map) || {}).name || '';
-    // everywhere anything in it goes, units and drawings
+    // everywhere anything in it goes: units, drawings and what's highlighted
     const all = p.tokens.flatMap((t) => [[t.lon, t.lat], ...Object.values(t.keys || {}).filter((k) => k.lon !== undefined && k.lat !== undefined).map((k) => [k.lon, k.lat])]).concat(p.lines.flatMap((L) => L.pts));
-    await Plan.show(p, () => fill(all));
+    await Plan.show(p, () => fill(all.concat(Plan.litPlaces())));
     history.replaceState(null, '', location.pathname + HASH);   // (opening a plan takes it off: loaded again, the page should show it again)
     bar(p);
     box.innerHTML = '<div class="panel"><small>REMOTE ACCESS' + (map ? ' · ' + esc(map) : '') + '</small><h2></h2><p>' + (n > 1 ? 'BRIEFING IN ' + n + ' STEPS' : 'BRIEFING') + '</p><button class="btn go">START BRIEFING</button></div>';

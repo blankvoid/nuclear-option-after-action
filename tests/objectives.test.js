@@ -62,3 +62,14 @@ test("a step's own highlight stands out, till others are picked by hand; present
   assert.deepStrictEqual(got(['a2'], new Set(), false), ['a']); assert.deepStrictEqual(got(['a'], new Set(['b']), false), ['b']);
   assert.deepStrictEqual(got(['a'], new Set(['b']), true), ['a']); assert.deepStrictEqual(got([], new Set(['b']), true), []);
 });
+
+test("the camera is told where a step's highlighted objectives are, and nothing of the hidden ones or the other side's", () => {
+  const list = [{ ids: ['a'], spots: [{ lon: 1, lat: 2, r: 111319.49 }] }, { ids: ['b'], hidden: true, spots: [{ lon: 9, lat: 9 }] }, { ids: ['c'], enemy: true, spots: [{ lon: 8, lat: 8 }] },
+    { ids: ['d'], spots: [{ lon: 3, lat: 3, o: 'gone by now' }], from: { lon: 0, lat: 0 } }, { ids: ['e', 'f'], spots: [{ lon: 5, lat: 5, ids: ['e'] }, { lon: 6, lat: 6, ids: ['f'] }] }];
+  const make = (hidden) => new Function('objectives', 'enemyOf', 'show', 'ACMI', 'DEG', src.slice(src.indexOf('  function placesOf('), src.indexOf('  function light(')) + '\nreturn placesOf;')(list, (o) => !!o.enemy, { hidden }, { stateAt: (o, t) => (t < 60 ? { lon: 4, lat: 4 } : null) }, 111319.49);
+  const at = make(false);
+  assert.deepStrictEqual(at(['a'], null, 0), [[[0, 2], [2, 2], [1, 1], [1, 3]]]);
+  assert.deepStrictEqual(at(['b', 'c'], null, 0), []); assert.deepStrictEqual(make(true)(['b'], null, 0), [[[9, 9]]]);
+  assert.deepStrictEqual(at(['d'], null, 0), [[[4, 4], [0, 0]]]); assert.deepStrictEqual(at(['d'], null, 60), [[[3, 3], [0, 0]]]);
+  assert.deepStrictEqual(at(['e'], ['x'], 0), [[[5, 5]]]); assert.deepStrictEqual(at(['e'], null, 0), [[[5, 5], [6, 6]]]);
+});

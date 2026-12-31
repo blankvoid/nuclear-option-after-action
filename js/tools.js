@@ -403,6 +403,17 @@
     const ids = picked.size && !shown ? picked : new Set(kept);
     return list.filter((ob) => ob.ids && ob.ids.some((id) => ids.has(id)));
   }
+  // where a step's highlighted ones are, for the camera to take in: each one's places, and what's round them, at that time
+  function placesOf(ids, aims, t) {
+    const want = new Set(ids);
+    return objectives.filter((ob) => (!(ob.hidden || enemyOf(ob)) || show.hidden) && ob.ids.some((id) => want.has(id))).map((ob) => {
+      const now = ob.spots.filter((s) => !aims || !s.ids || s.ids.some((id) => aims.includes(id) || want.has(id)));
+      return now.flatMap((s) => {
+        const p = (s.o && ACMI.stateAt(s.o, t)) || s, r = (s.r || 0) / DEG;
+        return r ? [[p.lon - r, p.lat], [p.lon + r, p.lat], [p.lon, p.lat - r], [p.lon, p.lat + r]] : [[p.lon, p.lat]];
+      }).concat(ob.from && now.length ? [[ob.from.lon, ob.from.lat]] : []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    }).filter((l) => l.length);
+  }
   function light(ob, more) {
     if (ob && more && !lit.size) for (const o of standOut(objectives, stepLit(), lit, true)) lit.add(o.ids[0]);   // (added to the step's own)
     const s = ob ? picking(lit, ob.ids[0], more) : new Set();
@@ -2013,6 +2024,6 @@
     ctx.restore();
   }
 
-  window.Tools = { pen, forHighlights, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { pen, forHighlights, placesOf, init, setRecording, draw, click, cursor, key, active, aimAt, unlight: () => { const had = lit.size > 0; if (had) light(null); return had; }, stop: () => { stop(); touched = null; if (lit.size) light(null); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();
