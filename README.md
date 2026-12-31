@@ -149,7 +149,7 @@ A website can't look round your computer, so each visitor gets the built-in maps
 
 ## Sharing
 
-The repo has none of the game's files, pictures or models: everyone reads their own copy of the game. The one exception is `maps/`, for briefings embedded in web pages: simplified ground heights, the outline of the platforms off Inverno's coast, airbase names and places, and unit names, sizes and ranges. Settings, squadron marks, drawings and plans are kept per browser.
+The repo has none of the game's files, pictures or models: everyone reads their own copy of the game. The one exception is `maps/`, for briefings embedded in web pages: simplified ground heights, the outlines of the platforms off Inverno's coast and two islets off Ignus, airbase names and places, and unit names, sizes and ranges. Settings, squadron marks, drawings and plans are kept per browser.
 
 ## Files
 
