@@ -197,7 +197,7 @@ button:hover, .btn:hover { background: var(--wash-hi); color: var(--ui-hi); }
 #ticks i.phase b { position: absolute; left: 5px; bottom: 14px; font: 600 10px var(--head); letter-spacing: .14em; color: var(--sel); white-space: nowrap; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
 #ticks i.phase.end b { left: auto; right: 5px; }
 /* a plan's phase and step, over the map, as a briefing captions them */
-#plcaption { position: absolute; left: 50%; bottom: calc(118px + var(--low)); transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }
+#plcaption { position: absolute; left: 50%; bottom: calc(118px + var(--low)); transform: translateX(-50%); z-index: 6; width: max-content; max-width: 50vw; text-align: center; text-wrap: balance; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 3px var(--bg); }   /* (as wide wherever it's moved to: left to itself, the edge would squeeze it) */
 #plcaption small { display: block; font: 600 12px var(--head); letter-spacing: .4em; color: var(--sel); }
 #plcaption b { display: block; font: 700 30px var(--head); letter-spacing: .24em; color: var(--ui-hi); line-height: 1.1; }
 #plcaption span { display: block; margin-top: 3px; font: 13px var(--font); letter-spacing: .16em; color: var(--ui); }
