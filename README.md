@@ -18,6 +18,8 @@ This is AI slop at its finest by the way, it's really something I made for my ow
 2. **Unzip it and run it.** Windows: double-click `start.bat`. Linux, Steam Deck, macOS: `./start.sh`. It opens in your browser (Chrome, Edge or Firefox).
 3. **Press TRY THE DEMO**, or pick one of your flights.
 
+The recordings (**O**) are listed by day, a mission flown several times that day folded into one row. Find one by name or date, the words in any order (`cold front 28 dec`), then **↓** and **Enter**: after watching one, **O**, **↓**, **Enter** opens the flight before it.
+
 To have flights to pick: in the game's settings, **TACVIEW** tab, turn on **auto-start recording**, then fly.
 
 A short tour runs the first time. **?** has help for whatever you're doing.
@@ -168,6 +170,7 @@ The repo has none of the game's files, pictures or models: everyone reads their 
 | `js/app.js` | The map, units, timeline and panels |
 | `js/tools.js`, `js/plan.js`, `js/tour.js` | The tools, planning, the tour |
 | `js/opening.js` | Runs a look's opening when a briefing is presented, and its closing when a replay has played to its end |
+| `js/lists.js` | Finding things in the lists of recordings and plans: by name or date, and with the keyboard |
 | `js/replays.js`, `js/missions.js` | The recordings folder a website remembers, and the folders of missions you add |
 | `js/store.js` | Keeps settings and plans in the browser |
 | `js/emblems.js`, `emblems/` | The factions' and makers' marks: one-colour SVGs, tinted by each look |

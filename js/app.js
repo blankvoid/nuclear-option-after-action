@@ -1774,7 +1774,7 @@
     try { rec = await ACMI.loadStream(r, reading(label, me), !!f.live); }
     catch (e) { if (me === turn) setStatus('COULD NOT READ ' + label.toUpperCase() + ': ' + e.message); return; }
     if (me !== turn) return;
-    store.set('last', f.id);
+    store.set('last', f.id); rec.listed = lastOpened = f.id;
     history.replaceState(null, '', f.handle ? location.pathname : '?id=' + encodeURIComponent(f.id));   // (a website's link to it would only work here)
     rec.unfinished = !!f.unfinished || /\.tmp\.acmi$/i.test(f.name);
     rec.live = !!rec.grow;   // (the game's still writing it: see follow)
@@ -3466,6 +3466,8 @@
   $('planbtn').onclick = (e) => { e.currentTarget.blur(); if (Plan.active()) Plan.open(); else Plan.goBack(); };
   $('planfrom').onclick = () => { $('picker').hidden = true; Plan.open(); };
   $('recfind').oninput = sift;
+  Lists.keys($('picker').querySelector('.inner'), () => $('recfind'), '#files li[data-row]');
+  $('picker').querySelector('.inner').addEventListener('scroll', (e) => { if (e.target.offsetParent) place = e.target.scrollTop; });
   $('recfind').onkeydown = (e) => { if (e.key === 'Escape') $('picker').hidden = true; };
   readyFolds();
   $('tourbtn').onclick = () => Tour.start();
@@ -3570,8 +3572,8 @@
     else if (k === 'k' || k === 'K') toggleLocks();
     else if (k === 'r' || k === 'R') toggleRoster();
     else if (k === 'u' || k === 'U') toggleUnits();
-    else if (k === 'o' || k === 'O') showPicker();
-    else if (k === 'j' || k === 'J') Plan.open();
+    else if (k === 'o' || k === 'O') { e.preventDefault(); showPicker(); }
+    else if (k === 'j' || k === 'J') { e.preventDefault(); Plan.open(); }   // (or the letter lands in the search)
     else if (k === 'q' || k === 'Q') toggleDebrief();
     else if (k === '/') { addBook(); e.preventDefault(); }
     else if (k === 'PageDown' || k === 'PageUp') { stepBook(k === 'PageDown' ? 1 : -1); e.preventDefault(); }
@@ -3603,17 +3605,72 @@
     const bare = (s) => s.replace(/(\.(tmp|zip|txt))*\.acmi$|\.(zip|txt)$/i, '') || s;
     const at = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : new Date(f.modified * 1000);
     const day = at.toLocaleDateString(undefined, Object.assign({ day: 'numeric', month: 'short' }, at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
-    return { name: bare(m ? m[7] : f.name), when: day + ', ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) };
+    const time = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return { name: bare(m ? m[7] : f.name), at, time, when: day + ', ' + time };
   }
   // Documents\Tacview is shared: DCS and others record there too, as Tacview-<when>-DCS-<mission>.
   // Any file whose name hasn't that shape (renamed, say) counts as Nuclear Option's
   const fromOther = (f) => /^Tacview-\d{8}-\d{6}-(?!NuclearOption\b)/i.test(f.name) && !/NuclearOption/i.test(f.folder || '');
   // The rows to show: what's searched for, whoever's it is; or else all but the other games',
   // which wait behind a row of their own
-  let others = false;
+  let others = false, recRows = [];   // rows: { li, f, n: recName's, other, more: the fold it's in, day: its heading } and the folds and headings, { li, is }
+  let lastOpened = null, shownFor = null, place = 0;   // the one opened last, and how far down the list was, for coming back to it
+  const unfolded = new Set(), ROWS = '#files li[data-row]';
   function sift() {
-    const q = $('recfind').value.trim().toLowerCase();
-    for (const li of $('files').children) li.hidden = q ? li.classList.contains('fold') || !li.textContent.toLowerCase().includes(q) : li.classList.contains('other') && !others;
+    const q = $('recfind').value.trim(); let n = 0;
+    for (const r of recRows) if (r.f) { r.li.hidden = q ? !Lists.match(q, r.n.name + (r.f.live ? ' live now' : r.f.unfinished ? ' unfinished' : ''), Lists.days(r.n.at)) : r.other ? !others : !!r.more && !unfolded.has(r.more); if (!r.li.hidden) n++; }
+    for (const r of recRows) if (!r.f) r.li.hidden = r.is === 'found' ? !q : r.is === 'day' ? !recRows.some((x) => x.day === r && !x.li.hidden) && !!q : !!q;
+    for (const r of recRows) if (r.is === 'found') r.li.textContent = n ? n + ' OF ' + recRows.filter((x) => x.f).length : 'NOTHING MATCHES THAT';
+    for (const r of recRows) if (r.is === 'day') { const k = recRows.filter((x) => x.day === r && (!q || !x.li.hidden)).length; r.li.lastChild.textContent = k + (k === 1 ? ' FLIGHT' : ' FLIGHTS'); }
+    $('files').classList.toggle('finding', !!q);
+    Lists.reach($('files'), ROWS);
+  }
+  // The rows: a heading for each day, newest first, and a mission flown again and again in one day
+  // folded into one row, which opens. The other games' at the end, behind a row of their own
+  function listRecs(ul, recs) {
+    const sides = store.get('recSides', {}), all = recs.map((f) => ({ f, n: recName(f), other: fromOther(f) })).sort((a, b) => b.n.at - a.n.at);
+    const now = all.filter((r) => r.f.live && !r.other), ours = all.filter((r) => !r.other && !r.f.live), theirs = all.filter((r) => r.other);
+    recRows = [];
+    const add = (r, cls, click) => { r.li = document.createElement('li'); if (cls) r.li.className = cls; if (click) { r.li.dataset.row = ''; r.li.tabIndex = -1; r.li.setAttribute('role', 'button'); r.li.onclick = click; } ul.appendChild(r.li); recRows.push(r); return r; };
+    const two = (r, a, b) => { r.li.innerHTML = '<span></span><small></small>'; r.li.firstChild.textContent = a; r.li.lastChild.textContent = b; };
+    // in its player's side's colour, once it's been opened here; unfinished ones hatched
+    const rec = (r, cls) => {
+      const f = r.f, side = sides[f.name], open = !!state.rec && state.rec.listed === f.id;
+      add(r, [cls, r.other && 'other', side && 'sided', f.live ? 'live' : f.unfinished && 'unfinished', open && 'open'].filter(Boolean).join(' '), () => openFromServer(f));
+      if (side) r.li.style.setProperty('--row', 'var(--' + side + ')');
+      two(r, r.n.name + (open ? ' · OPEN' : ''), (f.live ? '● LIVE NOW · ' : f.unfinished ? 'UNFINISHED · ' : '') + (r.other ? r.n.when : r.n.time) + ' · ' + (f.size / 1048576).toFixed(1) + ' MB');
+      r.li.title = f.name + '\nin ' + f.folder + (f.live ? '\nBeing played now: opens a second or two behind it' : f.unfinished ? '\nThe game didn\'t close this one: it plays as far as it goes' : '');
+    };
+    if (theirs.length && !ours.length && !now.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No Nuclear Option recordings here yet, only other games\'.'; ul.appendChild(li); }
+    add({ is: 'found' }, 'empty');
+    for (const r of now) rec(r);   // (one being played now, first)
+    const byDay = new Map();
+    for (const r of ours) { const k = r.n.at.toDateString(); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(r); }
+    for (const [k, list] of byDay) {
+      const at = list[0].n.at, ago = Lists.since(at), day = add({ is: 'day' }, 'day');
+      const date = at.toLocaleDateString(undefined, Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
+      two(day, (ago === 0 ? 'TODAY · ' : ago === 1 ? 'YESTERDAY · ' : '') + date.toUpperCase(), '');
+      const done = new Set();
+      for (const r of list) {
+        if (done.has(r.n.name)) continue;
+        done.add(r.n.name);
+        const same = list.filter((x) => x.n.name === r.n.name);
+        for (const x of same) x.day = day;
+        if (same.length < 2) { rec(r); continue; }
+        const key = k + '/' + r.n.name, cut = same.filter((x) => x.f.unfinished).length;
+        if (same.some((x) => x.f.id === lastOpened)) unfolded.add(key);
+        const say = () => { const o = unfolded.has(key); two(m, (o ? '▾ ' : '▸ ') + r.n.name + ' × ' + same.length, (cut ? cut + ' UNFINISHED · ' : '') + same[same.length - 1].n.time + ' TO ' + same[0].n.time); m.li.setAttribute('aria-expanded', o); };
+        const m = add({ is: 'more' }, 'more', () => { if (!unfolded.delete(key)) unfolded.add(key); say(); sift(); });
+        say();
+        for (const x of same) { x.more = key; rec(x, 'in'); }
+      }
+    }
+    if (theirs.length) {
+      const say = () => { b.li.textContent = (others ? '▾ HIDE ' : '▸ SHOW ') + theirs.length + ' FROM OTHER GAMES'; };
+      const b = add({ is: 'fold' }, 'fold', () => { others = !others; say(); sift(); });
+      b.li.title = 'They play, on a plain grid: the maps and unit names here are Nuclear Option\'s'; say();
+      for (const r of theirs) rec(r);
+    }
   }
   async function fetchList() {
     try { if (window.HOSTED) return listing = Object.assign(await Replays.list(), { offline: true }); const r = await fetch('/api/recordings'); listing = await r.json(); }
@@ -3632,10 +3689,12 @@
     try { if (await Replays.choose()) showPicker(); }
     catch (e) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'The browser wouldn\'t open that folder: ' + e.message; $('files').prepend(li); }
   }
-  async function showPicker() {
+  async function showPicker(quiet) {   // (quiet, as the page opens: the keys stay the map's, J for a plan among them)
     onlyOpen('picker'); $('picker').hidden = false;
-    const ul = $('files'); ul.innerHTML = '<li class="empty">LOOKING…</li>';
+    const ul = $('files'), kept = place;
+    if (!recRows.length) ul.innerHTML = '<li class="empty">LOOKING…</li>';
     const l = await fetchList();
+    place = kept;
     ul.innerHTML = '';
     $('recdir').hidden = !Replays.can;
     if (l.ask) {   // chosen on an earlier visit: the browser asks before the page can read it again
@@ -3649,30 +3708,18 @@
       li.textContent = window.HOSTED ? hostedNote(l) : l.offline ? 'The recordings list needs the server: start it with start.bat (or start.sh), or use OPEN A FILE above.' : 'No recordings yet. In the game\'s settings, on the TACVIEW tab, turn on auto-start recording, then fly. Or try the DEMO above.';
       ul.appendChild(li);
     }
-    // each in its player's side's colour, once it's been opened here; unfinished ones hatched
-    const sides = store.get('recSides', {});
-    const theirs = l.recordings.filter(fromOther), ours = l.recordings.filter((f) => !fromOther(f)).sort((a, b) => !!b.live - !!a.live);   // (one being played now, first)
-    if (theirs.length && !ours.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'No Nuclear Option recordings here yet, only other games\'.'; ul.appendChild(li); }
-    for (const f of ours.concat(theirs)) {
-      if (f === theirs[0]) {
-        const b = document.createElement('li'); b.className = 'fold';
-        const say = () => { b.textContent = (others ? '▾ HIDE ' : '▸ SHOW ') + theirs.length + ' FROM OTHER GAMES'; };
-        b.title = 'They play, on a plain grid: the maps and unit names here are Nuclear Option\'s'; b.onclick = () => { others = !others; say(); sift(); };
-        say(); ul.appendChild(b);
-      }
-      const li = document.createElement('li'); if (theirs.includes(f)) li.classList.add('other');
-      li.innerHTML = '<span></span><small></small>';
-      const side = sides[f.name];
-      if (side) { li.classList.add('sided'); li.style.setProperty('--row', 'var(--' + side + ')'); }
-      if (f.live) li.classList.add('live'); else if (f.unfinished) li.classList.add('unfinished');
-      const n = recName(f);
-      li.firstChild.textContent = n.name;
-      li.lastChild.textContent = (f.live ? '● LIVE NOW · ' : f.unfinished ? 'UNFINISHED · ' : '') + n.when + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
-      li.title = f.name + '\nin ' + f.folder + (f.live ? '\nBeing played now: opens a second or two behind it' : f.unfinished ? '\nThe game didn\'t close this one: it plays as far as it goes' : '');
-      li.onclick = () => openFromServer(f);
-      ul.appendChild(li);
+    listRecs(ul, l.recordings);
+    $('recfind').hidden = l.recordings.length < 9; if ($('recfind').hidden) $('recfind').value = '';
+    sift();
+    // back where it was, the one that's open in view and ready for the arrows
+    const box = ul.closest('.inner'), at = recRows.find((r) => r.f && r.f.id === lastOpened && !r.li.hidden);
+    box.scrollTop = place;
+    const inView = () => { const a = at.li.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; };
+    if (at && shownFor !== lastOpened && !inView()) at.li.scrollIntoView({ block: 'center' });   // (once: scrolled away from since, it's left there)
+    shownFor = lastOpened;
+    if (!quiet && !$('picker').hidden && window.matchMedia && matchMedia('(pointer: fine)').matches) {
+      if (at && inView()) at.li.focus({ preventScroll: true }); else if (!$('recfind').hidden) { $('recfind').focus({ preventScroll: true }); $('recfind').select(); }
     }
-    $('recfind').hidden = l.recordings.length < 9; $('recfind').value = ''; sift();
     // the folders searched, folded away: only those that are there (all of them from an older server)
     const fl = $('folders'); fl.textContent = '';
     const there = l.folders.filter((x, i) => x && (!l.exists || l.exists[i]));
@@ -3739,7 +3786,7 @@
     // (by its name as well: links from before 2026.12.23 numbered the folders)
     const f = (want && (l.recordings.find((r) => r.id === want) || l.recordings.find((r) => r.name === String(want).replace(/^\d+\//, '')))) || null;
     if (f) await openFromServer(f);
-    else showPicker();
+    else showPicker(true);
   }
 
   window.aar = { state, map, setLook, close: () => { watched = 9; close(state.rec); }, ground: () => ({ relief, terrainMap, look, draped }) };   // for poking at from the console
