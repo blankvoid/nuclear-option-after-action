@@ -1,0 +1,25 @@
+/* The objectives list in the briefing panel (tools.js). Run: node --test tests/objectives.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'tools.js'), 'utf8');
+const bySide = new Function(src.slice(src.indexOf('  function bySide('), src.indexOf('  const sideTitle =')) + '\nreturn bySide;')();
+const list = [{ faction: 'Primeva', n: 1 }, { n: 2 }, { faction: 'Boscali', n: 3 }, { faction: 'Primeva', n: 4 }];
+const got = (first, l = list) => bySide(l, first).map((g) => [g.faction, g.items.map((o) => o.n)]);
+
+test('objectives are listed by side, each in its own order, and what is for both comes last', () => {
+  assert.deepStrictEqual(got(null), [['Boscali', [3]], ['Primeva', [1, 4]], ['', [2]]]);
+});
+test('the side the briefing is for comes first', () => {
+  assert.deepStrictEqual(got('Primeva').map((g) => g[0]), ['Primeva', 'Boscali', '']);
+});
+test('one side alone is one list, and none is none', () => {
+  assert.equal(got('Boscali', [{ faction: 'Boscali', n: 1 }, { faction: 'Boscali', n: 2 }]).length, 1);
+  assert.deepStrictEqual(got(null, []), []);
+});
+
+const numbered = new Function(src.slice(src.indexOf('  function numbered('), src.indexOf('  function numberOf(')) + '\nreturn numbered;')();
+test("each side's numbers run from 1 in the order they come up, the hidden ones last", () => {
+  const o = [{ id: 'a', faction: 'Primeva', up: 2 }, { id: 'b', faction: 'Boscali', up: -1 }, { id: 'c', faction: 'Primeva', up: 0 }, { id: 'd', faction: 'Primeva', up: 0, hidden: true }, { id: 'e', faction: 'Boscali', up: -1 }, { id: 'f', up: 1 }];
+  const n = numbered(o, (x) => x.up);
+  assert.deepStrictEqual(o.map((x) => x.id + n.get(x)), ['a2', 'b1', 'c1', 'd3', 'e2', 'f1']);
+});

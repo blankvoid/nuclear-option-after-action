@@ -205,10 +205,13 @@
     if (was !== storeKey()) past = [];
     picks = same ? at.map((i) => lines[i]).filter(Boolean) : [];
     touched = same && lines[one] || null;
-    objectives = []; goals = []; routes = []; bases = [];
+    objectives = []; goals = []; routes = []; bases = []; numbers = null;
     if (mission) place();
     renderBrief();
-    if (!mission) $('brief').hidden = true;
+    // A plan's objectives are up from the start, unless you've put them away before (B): for a mission
+    // with any to list for this side. One opened again as it's edited stays as it was
+    if (!mission) { $('brief').hidden = true; listed = ''; }
+    else if (listed !== storeKey()) { listed = storeKey(); $('brief').hidden = !(briefOpen() && anyListed()); }
     mark();
   }
   // Each objective's targets put on the map: the recorded unit that started where the
@@ -333,8 +336,18 @@
   function factionColour(f) {
     return app.colorOf(dispOf(sideOfFaction(f)), true);   // the side's full colour: the mission's marks are few and should read
   }
-  // its number, in the briefing and on the map: the same at every step
-  const numberOf = (ob) => objectives.indexOf(ob) + 1;
+  // its number, in the briefing and on the map: the same at every step. Each side's run from 1, in
+  // the order they come up in the plan (else the mission's own order), the hidden ones after the rest
+  let numbers = null;
+  function numbered(list, first) {
+    const at = new Map(list.map((o, i) => [o, i])), up = new Map(list.map((o) => { const n = first(o); return [o, n < 0 ? 1e6 : n]; })), last = new Map(), out = new Map();
+    for (const o of list.slice().sort((a, b) => !!a.hidden - !!b.hidden || up.get(a) - up.get(b) || at.get(a) - at.get(b))) { const f = o.faction || '', n = (last.get(f) || 0) + 1; last.set(f, n); out.set(o, n); }
+    return out;
+  }
+  function numberOf(ob) {
+    if (!numbers) { const s = stepNow(); numbers = numbered(objectives, (o) => (s ? s.first(o.ids) : -1)); }
+    return numbers.get(ob) || 0;
+  }
   // How an objective stands at time t, from the recording, where it can be told
   function standing(ob, t) {
     const when = whenOf(ob);
@@ -352,6 +365,11 @@
   }
 
   // ---------- the briefing panel (B) ----------
+  let listed = '';   // the recording or plan it was last opened, or left closed, for
+  // (a replay's stays shut till it's asked for: the picked unit's card is there. So does a phone's, for want of room)
+  const briefKey = () => (stepNow() ? 'briefOpen' : 'briefReplay');
+  const briefOpen = () => app.store.get(briefKey(), !!stepNow() && !(innerWidth <= 720 || innerHeight <= 460));
+  const anyListed = () => objectives.concat(goals).some((o) => show.hidden || (!o.hidden && !enemyOf(o)));
   const show = { objectives: true, bases: true, routes: false, hidden: false };
   // The time and weather in words. weather is how bad it is, as the mission's editor has it: in its words
   function skyBits(e) {
@@ -377,27 +395,34 @@
     const n = o.way.names, last = (s) => s.replace(/^.*?\d+(\s*\/\s*\d+)?[\s|:·.-]*/, '') || s;
     return n[0] === n[n.length - 1] ? '' : ' · ' + last(n[0]) + ' → ' + last(n[n.length - 1]);
   }
+  // The objectives by whose they are: your side's first (else BDF's, PALA's), then what's for both
+  function bySide(list, first) {
+    const order = [first, 'Boscali', 'Primeva'].filter(Boolean), at = (f) => { const i = order.indexOf(f); return i >= 0 ? i : f ? 8 : 9; }, by = new Map();
+    for (const o of list) { const f = o.faction || ''; if (!by.has(f)) by.set(f, []); by.get(f).push(o); }
+    return [...by].sort((a, b) => at(a[0]) - at(b[0])).map(([faction, items]) => ({ faction, items }));
+  }
+  const sideTitle = (f) => (f === 'Boscali' ? 'BDF · BOSCALI' : f === 'Primeva' ? 'PALA · PRIMEVA' : f ? f.toUpperCase() : 'BOTH SIDES');
   function renderBrief() {
     const el = $('brief');
     if (!mission) { el.innerHTML = ''; return; }
     const st0 = stepNow(), bits = skyBits((st0 && st0.sky) || mission.env || {});
-    // (in a mission's phases: this step's first, then those to come, then those behind)
+    // (in a mission's phases: this step's are bright, those to come and those behind it dimmed)
     const RANK = { '': 0, now: 0, later: 1, done: 2 };
-    const list = objectives.filter((o) => show.hidden || (!o.hidden && !enemyOf(o))).sort((a, b) => RANK[whenOf(a)] - RANK[whenOf(b)]);
+    const ours = (o) => show.hidden || (!o.hidden && !enemyOf(o)), list = goals.filter(ours).concat(objectives.filter(ours).sort((a, b) => numberOf(a) - numberOf(b)));
+    const row = (o) => (goals.includes(o) ?
+      '<li class="goal" title="An overall goal, with no one place on the map"><i style="background:' + factionColour(o.faction) + '">★</i><b>' + esc(o.name.toUpperCase()) + '</b><span class="st">' + (o.score ? 'TO ' + o.score + ' POINTS' : '') + '</span>' + (o.hidden ? '<small>HIDDEN</small>' : '') + '</li>' :
+      '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' + esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
+        [(o.hidden ? ' · HIDDEN' : '') + ends(o)].filter(Boolean).map((t) => '<small>' + esc(t.slice(3)) + '</small>').join('') + (o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>');
     const theirs = show.hidden ? 0 : objectives.filter((o) => !o.hidden && enemyOf(o)).length;
     const mark = briefFor && Emblems.html(Emblems.ofSide(FACTION_SIDE[briefFor]));
     el.innerHTML =
       '<h2>MISSION // ' + esc(mission.name.toUpperCase()) + '</h2>' +
       (briefFor ? '<div class="for">' + (mark || '') + '<span>' + esc(Emblems.name(Emblems.ofSide(FACTION_SIDE[briefFor])) || briefFor.toUpperCase()) + ' · YOUR BRIEFING</span></div>' : '') +
       '<div class="cond"' + (st0 && st0.sky ? ' title="As this step has them: the mission changes them as it goes"' : '') + '>' + bits.join(' · ') + '</div>' +
-      (mission.description ? '<p class="desc">' + esc(mission.description) + '</p>' : '') +
-      (goals.some((g) => show.hidden || !enemyOf(g)) ? '<h3>OVERALL</h3><ol class="obj">' + goals.filter((g) => show.hidden || !enemyOf(g)).map((g) => '<li class="goal"><i style="background:' + factionColour(g.faction) + '">★</i><b>' + esc(g.name.toUpperCase()) + '</b><span class="st">' + (g.score ? 'TO ' + g.score + ' POINTS' : '') + '</span><small>' + esc((g.faction || 'BOTH').toUpperCase()) + '</small></li>').join('') + '</ol>' : '') +
-      '<h3>OBJECTIVES</h3><ol class="obj">' +
-      (list.length ? list.map((o) => '<li' + (RANK[whenOf(o)] ? ' class="off"' : '') + ' data-i="' + objectives.indexOf(o) + '" title="Click to see it on the map"><i style="background:' + factionColour(o.faction) + '">' + numberOf(o) + '</i><b>' +
-        esc(say(o)) + '</b><span class="st" data-st="' + objectives.indexOf(o) + '"></span>' +
-        '<small>' + esc((o.faction || 'BOTH').toUpperCase() + (o.hidden ? ' · HIDDEN' : '') + ends(o)) + '</small>' + (o.points ? '<small>' + o.points.map((n) => esc(n.toUpperCase())).join('<br>') + '</small>' : '') + '</li>').join('') : '<li class="none">NONE THAT SHOW ON THE MAP</li>') +
-      '</ol>' +
+      bySide(list, briefFor).map(({ faction, items }, n, all) => '<h3' + (all.length > 1 ? ' class="side" style="color:' + factionColour(faction) + '"' : '') + '>' + (all.length > 1 ? esc(sideTitle(faction)) : 'OBJECTIVES') + '</h3><ol class="obj">' + items.map(row).join('') + '</ol>').join('') +
+      (list.length ? '' : '<h3>OBJECTIVES</h3><ol class="obj"><li class="none">NONE THAT SHOW ON THE MAP</li></ol>') +
       (theirs ? '<p class="src">+ ' + theirs + ' OF THE ENEMY\'S, NOT IN YOUR BRIEFING: TICK ' + 'HIDDEN AND THE ENEMY\'S TO SEE THEM.</p>' : '') +
+      (mission.description ? '<h3>THE BRIEFING</h3><p class="desc">' + esc(mission.description) + '</p>' : '') +
       '<div class="show">' + [['objectives', 'OBJECTIVES'], ['bases', 'CAPTURE RINGS'], ['routes', 'UNIT ROUTES'], ['hidden', briefFor ? 'HIDDEN AND THE ENEMY\'S' : 'HIDDEN ONES']]
         .map(([k, t]) => '<label><input type="checkbox" data-k="' + k + '"' + ((k === 'hidden' ? show[k] : at(k, show[k])) ? ' checked' : '') + '> ' + t + '</label>').join('') + '</div>' +
       (stepNow() ? '<p class="src">IN A PLAN, THESE ARE SET FROM THE STEP ON SCREEN ON.</p>' : '') +
@@ -406,6 +431,8 @@
     for (const li of el.querySelectorAll('ol.obj li[data-i]')) li.onclick = () => goTo(objectives[+li.dataset.i]);
     for (const c of el.querySelectorAll('.show input')) c.onchange = () => { if (c.dataset.k !== 'hidden' && stepNow()) { Plan.setFlag(c.dataset.k, c.checked); return; } show[c.dataset.k] = c.checked; app.store.set('missionShow', show); if (c.dataset.k === 'hidden') renderBrief(); };
     updateBrief(true);
+    const now = el.querySelector('li.off') && el.querySelector('ol.obj li[data-i]:not(.off)');   // (a long list: this step's in sight)
+    if (now && !el.hidden) { const a = now.getBoundingClientRect(), b = el.getBoundingClientRect(); if (a.bottom > b.bottom || a.top < b.top) el.scrollTop += a.top - b.top - 60; }
   }
   function updateBrief(force) {
     if ($('brief').hidden && !force) return;
@@ -426,6 +453,7 @@
   function toggleBrief() {
     if (!mission) { app.say(Plan.active() ? 'THIS PLAN HAS NO MISSION BRIEFING: IT\'S ON A BLANK MAP, OR ITS MISSION ISN\'T ON THIS COMPUTER' : 'NO MISSION FOUND FOR THIS RECORDING'); return; }
     $('brief').hidden = !$('brief').hidden;
+    app.store.set(briefKey(), !$('brief').hidden);
     if (!$('brief').hidden) renderBrief();
     mark();
   }
@@ -470,7 +498,7 @@
   function stamp(L) { const s = stepNow(); if (s && s.cur > 0) L.from = s.ids[s.cur]; return L; }
   // a setting, as the step on screen has it (outside a plan, or not set at any step: d)
   function at(k, d) { const s = stepNow(), v = s && s.flag(k); return v == null ? d : v; }
-  function stepChanged() { if (!$('brief').hidden) renderBrief(); mark(); }
+  function stepChanged() { numbers = null; if (!$('brief').hidden) renderBrief(); mark(); }
 
   // A colour chosen: what's picked takes it; and with a tool in use, so does what's drawn next
   function recolour(c) {
@@ -1806,6 +1834,6 @@
     ctx.restore();
   }
 
-  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; if (!$('brief').hidden) toggleBrief(); mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
+  window.Tools = { init, setRecording, draw, click, cursor, key, active, stop: () => { stop(); touched = null; mark(); }, tool: () => tool, seen, fmtLen, fmtBrg, toggleBrief, opts, show, lines: () => lines,
     recolour, rename: () => rename(), nameOf, colour: (c) => (lastEnv ? colourFor(lastEnv, c) : ''), picked, pickAt, over, dropPicked, letGo: () => { if (touched) setPicks([]); }, saveLines: () => save(), stepChanged, skyTurn, skyNow, skyFirst: () => (mission && mission.env) || null, skyBits, markOf, objectives: () => objectives, mission: () => mission };
 })();

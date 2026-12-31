@@ -144,3 +144,19 @@ test('one a nuclear strike reaches at the next step goes as the wave gets there'
 test('the ground is drawn again once the map has taken a new size', () => {
   assert.match(read('js/app.js'), /map\.on\('resize', \(\) => \{ groundSig = '';/);
 });
+
+test("a plan from a mission file keeps its objectives, for when the file can't be read again", async () => {
+  const w = page(); await wait(5);
+  const m = Object.assign({}, BRIEF, { map: 'terrain1', phases: null }); w.Game.missions = () => ({ raid: m }); w.Game.addMission = () => m;
+  await w.Plan.importFile({ name: 'Raid.json', text: async () => JSON.stringify({ JsonVersion: 6 }) }); await wait(5);
+  w.Game.missions = () => ({});   // (the page opened again)
+  const b = w.Plan.brief();
+  assert.ok(b, 'no objectives kept'); assert.ok(b.objectives.some((o) => o.name === 'Take it') && b.objectives.some((o) => o.name === 'THEIR AIM'));
+  // and one side's copy still has only its own
+  assert.ok(!JSON.stringify(w.Plan.copyFor('Boscali').brief).includes('THEIR AIM'));
+});
+
+test('a mission with hundreds of objectives keeps them all', () => {
+  const w = page(), many = Array.from({ length: 620 }, (_, i) => ({ id: 'o' + i, name: 'Gate ' + i, type: 'ReachWaypoints', faction: 'Primeva', spots: [{ at: [i, 0], r: 500 }] }));
+  assert.equal(w.PlanLink.brief({ objectives: many }).objectives.length, 620);
+});
